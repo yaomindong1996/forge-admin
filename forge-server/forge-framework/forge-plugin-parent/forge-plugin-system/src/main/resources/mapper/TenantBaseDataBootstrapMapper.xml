@@ -58,6 +58,12 @@
         ORDER BY dict_code ASC
     </select>
 
+    <select id="selectActiveResourceLinks" resultType="com.mdframe.forge.plugin.system.entity.SysResource">
+        SELECT id, parent_id, resource_type
+        FROM sys_resource
+        WHERE del_flag = 0
+    </select>
+
     <select id="selectActiveConfigs" resultType="com.mdframe.forge.plugin.system.entity.SysConfig">
         SELECT config_id, tenant_id, config_name, config_key, config_value, config_type, config_desc, sort,
                create_by, create_time, create_dept, update_by, update_time, del_flag
