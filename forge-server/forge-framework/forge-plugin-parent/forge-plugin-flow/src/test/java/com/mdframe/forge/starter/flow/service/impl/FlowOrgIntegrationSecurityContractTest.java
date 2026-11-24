@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FlowOrgIntegrationSecurityContractTest {
@@ -41,6 +42,8 @@ class FlowOrgIntegrationSecurityContractTest {
         assertTrue(service.contains("sysUserOrgRoleMapper.selectUserIdsByRoleIdsAcrossOrg"));
         assertTrue(mapper.contains("<select id=\"selectFlowUserInfo\""));
         assertTrue(mapper.contains("<select id=\"selectFlowUserInfoBatch\""));
+        assertTrue(mapper.contains("CONCAT(u.id, '')"));
+        assertFalse(mapper.toLowerCase().contains("as varchar"));
         assertTrue(mapper.contains("u.id IN"));
         assertTrue(mapper.contains("u.tenant_id = #{tenantId}"));
         assertTrue(mapper.contains("LIMIT 200"));
