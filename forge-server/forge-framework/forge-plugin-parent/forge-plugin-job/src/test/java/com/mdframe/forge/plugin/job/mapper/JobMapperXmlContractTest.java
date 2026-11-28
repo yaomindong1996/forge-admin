@@ -30,6 +30,19 @@ class JobMapperXmlContractTest {
         assertTrue(xml.contains("<update id=\"applyExecutionOutcome\""));
         assertTrue(xml.contains("last_completion_time"));
         assertTrue(xml.contains("execution.end_time &gt; job.last_completion_time"));
+        String mysqlOutcome = updateBlock(xml, "applyExecutionOutcome\"");
+        String postgresOutcome = updateBlock(xml, "applyExecutionOutcome\" databaseId=\"postgresql\"");
+        String sqlServerOutcome = updateBlock(xml, "applyExecutionOutcome\" databaseId=\"sqlserver\"");
+        assertTrue(mysqlOutcome.contains("INNER JOIN sys_job_log execution"),
+                "MySQL outcome update keeps UPDATE JOIN");
+        assertTrue(postgresOutcome.contains("FROM sys_job_log AS execution"),
+                "PostgreSQL outcome update must use UPDATE FROM");
+        assertFalse(postgresOutcome.contains("INNER JOIN"),
+                "PostgreSQL rejects MySQL UPDATE JOIN");
+        assertTrue(sqlServerOutcome.contains("UPDATE job"),
+                "SQL Server outcome update must target the alias");
+        assertTrue(sqlServerOutcome.contains("FROM sys_job_config job"),
+                "SQL Server outcome update must use UPDATE FROM");
         assertTrue(xml.contains("schedule_type = 'ONCE'"));
         assertTrue(xml.contains("status = 2"));
     }
@@ -115,6 +128,12 @@ class JobMapperXmlContractTest {
     private String selectBlock(String xml, String id) {
         int start = xml.indexOf("<select id=\"" + id + "\"");
         int end = xml.indexOf("</select>", start);
+        return xml.substring(start, end);
+    }
+
+    private String updateBlock(String xml, String idAttribute) {
+        int start = xml.indexOf("<update id=\"" + idAttribute);
+        int end = xml.indexOf("</update>", start);
         return xml.substring(start, end);
     }
 
