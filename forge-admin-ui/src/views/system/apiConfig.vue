@@ -14,7 +14,7 @@
       :columns="tableColumns"
       :edit-schema="editSchema"
       row-key="id"
-      add-button-text="新增接口配置"
+      :add-button-text="t('system.apiConfig.add')"
       :load-detail-on-edit="true"
       :edit-grid-cols="24"
       edit-label-placement="top"
@@ -37,7 +37,7 @@
           <template #icon>
             <i class="i-material-symbols:auto-awesome" />
           </template>
-          自动注册接口
+          {{ t('system.apiConfig.autoRegister') }}
         </n-button>
         <n-button
           type="warning"
@@ -47,7 +47,7 @@
           <template #icon>
             <i class="i-material-symbols:refresh" />
           </template>
-          刷新缓存
+          {{ t('system.apiConfig.refreshCache') }}
         </n-button>
       </template>
     </AiCrudPage>
@@ -55,7 +55,7 @@
     <!-- 查看详情弹窗 -->
     <n-modal
       v-model:show="detailVisible"
-      title="接口配置详情"
+      :title="t('system.apiConfig.detailTitle')"
       preset="card"
       style="width: 800px"
       :mask-closable="false"
@@ -65,49 +65,49 @@
           <n-descriptions-item label="ID">
             {{ currentConfig.id }}
           </n-descriptions-item>
-          <n-descriptions-item label="接口名称">
+          <n-descriptions-item :label="t('system.apiConfig.name')">
             {{ currentConfig.apiName }}
           </n-descriptions-item>
-          <n-descriptions-item label="接口编码">
+          <n-descriptions-item :label="t('system.apiConfig.code')">
             {{ currentConfig.apiCode }}
           </n-descriptions-item>
-          <n-descriptions-item label="请求方式">
+          <n-descriptions-item :label="t('system.apiConfig.method')">
             <DictTag :options="reqMethodOptions" :value="currentConfig.reqMethod" size="small" />
           </n-descriptions-item>
-          <n-descriptions-item label="请求路径" :span="2">
+          <n-descriptions-item :label="t('system.apiConfig.path')" :span="2">
             {{ currentConfig.urlPath }}
           </n-descriptions-item>
-          <n-descriptions-item label="版本号">
+          <n-descriptions-item :label="t('system.apiConfig.version')">
             {{ currentConfig.apiVersion || '-' }}
           </n-descriptions-item>
-          <n-descriptions-item label="业务模块">
+          <n-descriptions-item :label="t('system.apiConfig.module')">
             {{ currentConfig.moduleCode || '-' }}
           </n-descriptions-item>
-          <n-descriptions-item label="微服务ID" :span="2">
+          <n-descriptions-item :label="t('system.apiConfig.serviceId')" :span="2">
             {{ currentConfig.serviceId || '-' }}
           </n-descriptions-item>
-          <n-descriptions-item label="需认证/鉴权">
+          <n-descriptions-item :label="t('system.apiConfig.needAuthFull')">
             <DictTag :options="yesNoOptions" :value="String(currentConfig.authFlag)" size="small" />
           </n-descriptions-item>
-          <n-descriptions-item label="需报文加解密">
+          <n-descriptions-item :label="t('system.apiConfig.needEncryptFull')">
             <DictTag :options="yesNoOptions" :value="String(currentConfig.encryptFlag)" size="small" />
           </n-descriptions-item>
-          <n-descriptions-item label="启用租户隔离">
+          <n-descriptions-item :label="t('system.apiConfig.tenantIsolateFull')">
             <DictTag :options="yesNoOptions" :value="String(currentConfig.tenantFlag)" size="small" />
           </n-descriptions-item>
-          <n-descriptions-item label="开启限流">
+          <n-descriptions-item :label="t('system.apiConfig.rateLimitFull')">
             <DictTag :options="yesNoOptions" :value="String(currentConfig.limitFlag)" size="small" />
           </n-descriptions-item>
-          <n-descriptions-item label="脱敏字段" :span="2">
+          <n-descriptions-item :label="t('system.apiConfig.sensitiveFields')" :span="2">
             {{ currentConfig.sensitiveFields || '-' }}
           </n-descriptions-item>
-          <n-descriptions-item label="状态">
+          <n-descriptions-item :label="t('common.status')">
             <DictTag :options="statusOptions" :value="String(currentConfig.status)" size="small" />
           </n-descriptions-item>
-          <n-descriptions-item label="创建时间">
+          <n-descriptions-item :label="t('system.apiConfig.createTime')">
             {{ currentConfig.createTime }}
           </n-descriptions-item>
-          <n-descriptions-item label="备注说明" :span="2">
+          <n-descriptions-item :label="t('system.apiConfig.remark')" :span="2">
             {{ currentConfig.remark || '-' }}
           </n-descriptions-item>
         </n-descriptions>
@@ -115,7 +115,7 @@
       <template #footer>
         <n-space justify="end">
           <n-button @click="detailVisible = false">
-            关闭
+            {{ t('common.close') }}
           </n-button>
         </n-space>
       </template>
@@ -204,7 +204,7 @@ const searchSchema = computed(() => [
     type: 'select',
     span: 8,
     props: {
-      placeholder: '请选择',
+      placeholder: t('system.apiConfig.statusPlaceholder'),
       options: statusOptions.value,
       clearable: true,
     },
@@ -528,7 +528,7 @@ async function handleView(row) {
     }
   }
   catch {
-    window.$message.error('获取详情失败')
+    window.$message.error(t('system.apiConfig.detailFail'))
   }
 }
 
@@ -540,22 +540,22 @@ function handleEdit(row) {
 // 删除
 function handleDelete(row) {
   window.$dialog.warning({
-    title: '确认删除',
-    content: '确定要删除该接口配置吗？删除后将无法恢复！',
-    positiveText: '确定',
-    negativeText: '取消',
+    title: t('system.apiConfig.deleteTitle'),
+    content: t('system.apiConfig.deleteContent'),
+    positiveText: t('common.confirm'),
+    negativeText: t('common.cancel'),
     onPositiveClick: async () => {
       try {
         const res = await request.post('/system/apiConfig/remove', null, {
           params: { id: row.id },
         })
         if (res.code === 200) {
-          window.$message.success('删除成功')
+          window.$message.success(t('system.apiConfig.deleteSuccess'))
           crudRef.value?.refresh()
         }
       }
       catch {
-        window.$message.error('删除失败')
+        window.$message.error(t('system.apiConfig.deleteFail'))
       }
     },
   })
@@ -564,21 +564,21 @@ function handleDelete(row) {
 // 自动注册接口配置
 async function handleRegisterApiConfigs() {
   window.$dialog.warning({
-    title: '确认自动注册',
-    content: '确定要自动注册所有接口配置吗？此操作将扫描系统中的所有接口并自动生成配置。',
-    positiveText: '确定',
-    negativeText: '取消',
+    title: t('system.apiConfig.registerTitle'),
+    content: t('system.apiConfig.registerContent'),
+    positiveText: t('common.confirm'),
+    negativeText: t('common.cancel'),
     onPositiveClick: async () => {
       try {
         registerLoading.value = true
         const res = await request.post('/apiConfig/registerApiConfigs')
         if (res.code === 200) {
-          window.$message.success('接口配置自动注册任务已启动，请稍后刷新查看结果')
+          window.$message.success(t('system.apiConfig.registerSuccess'))
           crudRef.value?.refresh()
         }
       }
       catch {
-        window.$message.error('自动注册失败')
+        window.$message.error(t('system.apiConfig.registerFail'))
       }
       finally {
         registerLoading.value = false
@@ -590,20 +590,20 @@ async function handleRegisterApiConfigs() {
 // 刷新缓存
 async function handleRefreshCache() {
   window.$dialog.warning({
-    title: '确认刷新',
-    content: '确定要刷新所有API配置缓存吗？',
-    positiveText: '确定',
-    negativeText: '取消',
+    title: t('system.apiConfig.refreshTitle'),
+    content: t('system.apiConfig.refreshContent'),
+    positiveText: t('common.confirm'),
+    negativeText: t('common.cancel'),
     onPositiveClick: async () => {
       try {
         refreshLoading.value = true
         const res = await request.post('/apiConfig/refresh')
         if (res.code === 200) {
-          window.$message.success('缓存刷新成功')
+          window.$message.success(t('system.apiConfig.refreshSuccess'))
         }
       }
       catch {
-        window.$message.error('缓存刷新失败')
+        window.$message.error(t('system.apiConfig.refreshFail'))
       }
       finally {
         refreshLoading.value = false

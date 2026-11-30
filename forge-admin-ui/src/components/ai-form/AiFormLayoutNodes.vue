@@ -459,6 +459,13 @@ function resolveNodeSpan(node = {}) {
   // n-grid(cols=N) + n-gi(span=S<=N) 与 CSS grid repeat(N,1fr) + grid-column:span S 完全同义。
   // 历史上这里曾有「span>=24 或 span>=cols 时强制归 1」的补丁，导致设计态整行(span=24)预览变 1/24、
   // 半行(span>=cols)预览变一格，设计/预览严重不一致，已按统一语义移除。
+  //
+  // 搜索区默认 4 列；不少系统页仍按 24 栅格写 span（如 8≈三分之一）。
+  // 若直接 min(4, 8)→4，每个条件占满一行，搜索/重置被挤到下一行。搜索态把「大于列数」的 span 按 24→cols 换算。
+  if (props.itemContext?.isSearch === true && raw > cols) {
+    const mapped = Math.round((raw * cols) / 24)
+    return Math.max(1, Math.min(cols, mapped || 1))
+  }
   return Math.max(1, Math.min(cols, raw))
 }
 

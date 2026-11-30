@@ -15,9 +15,9 @@
       :title="`当前组织：${currentOrgName}`"
       :aria-label="`切换组织，当前为${currentOrgName}`"
     >
-      <i class="org-icon i-material-symbols:account-tree-rounded" />
+      <i class="org-icon i-lucide:network" aria-hidden="true" />
       <span class="org-name">{{ currentOrgName }}</span>
-      <i class="org-arrow i-material-symbols:expand-more-rounded" />
+      <i class="org-arrow i-lucide:chevron-down" aria-hidden="true" />
     </button>
   </n-dropdown>
 </template>
@@ -87,7 +87,10 @@ function handleSelect(key) {
 .org-icon,
 .org-arrow {
   flex-shrink: 0;
+  width: 16px;
+  height: 16px;
   font-size: 16px;
+  line-height: 1;
 }
 
 .org-name {

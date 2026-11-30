@@ -25,6 +25,28 @@
       modal-width="960px"
       add-button-text="新增字典类型"
     />
+
+    <n-drawer
+      v-model:show="dataDrawerVisible"
+      :width="dataDrawerWidth"
+      placement="right"
+      :trap-focus="false"
+      to="body"
+    >
+      <n-drawer-content
+        class="dict-data-drawer"
+        :title="dataDrawerTitle"
+        closable
+        :native-scrollbar="false"
+      >
+        <DictDataPanel
+          v-if="dataDrawerVisible && activeDictType"
+          :dict-type="activeDictType"
+          :dict-name="activeDictName"
+          :show-back="false"
+        />
+      </n-drawer-content>
+    </n-drawer>
   </div>
 </template>
 
@@ -33,12 +55,22 @@ import { NTag } from 'naive-ui'
 import { computed, h, ref } from 'vue'
 import { AiCrudPage } from '@/components/ai-form'
 import SystemTableCell from '@/components/common/SystemTableCell.vue'
-import { closeAndOpen, createAutoCodeSync, request } from '@/utils'
+import { createAutoCodeSync, request } from '@/utils'
+import DictDataPanel from './components/DictDataPanel.vue'
 import { buildSystemEditCards } from './schemas/systemEditLayout'
 
 defineOptions({ name: 'DictType' })
 
 const crudRef = ref(null)
+const dataDrawerVisible = ref(false)
+const activeDictType = ref('')
+const activeDictName = ref('')
+const dataDrawerWidth = 'min(1200px, 92vw)'
+const dataDrawerTitle = computed(() => {
+  const name = String(activeDictName.value || '').trim()
+  return name ? `字典数据 · ${name}` : '字典数据'
+})
+
 const dictTypeAutoCode = createAutoCodeSync({
   scene: 'dictType',
   targetField: 'dictType',
@@ -79,18 +111,11 @@ const searchSchema = [
   },
 ]
 
-// 管理字典数据
+// 管理字典数据：抽屉打开，避免跳页来回
 function handleManageData(row) {
-  closeAndOpen(
-    '/system/dictData',
-    {
-      path: '/system/dictData',
-      query: {
-        dictType: row.dictType,
-        dictName: row.dictName,
-      },
-    },
-  )
+  activeDictType.value = String(row?.dictType || '')
+  activeDictName.value = String(row?.dictName || '')
+  dataDrawerVisible.value = true
 }
 
 // 编辑
@@ -221,5 +246,24 @@ const editSchema = buildSystemEditCards([
 <style scoped>
 .dict-type-page {
   height: 100%;
+}
+</style>
+
+<style>
+.dict-data-drawer.n-drawer-content,
+.dict-data-drawer .n-drawer-body-content-wrapper {
+  height: 100%;
+}
+
+.dict-data-drawer .n-drawer-body-content-wrapper {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 12px 16px 16px;
+}
+
+.dict-data-drawer .dict-data-page {
+  flex: 1;
+  min-height: 0;
 }
 </style>

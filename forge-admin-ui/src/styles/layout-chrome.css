@@ -14,6 +14,12 @@
   font-size: 18px;
   cursor: pointer;
 }
+.chrome-icon-button > i {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  line-height: 1;
+}
 .chrome-icon-button:hover { background: var(--chrome-control-hover-bg, var(--bg-secondary)); }
 .chrome-icon-button:focus-visible,
 .layout-chrome-header button:focus-visible {
@@ -60,10 +66,35 @@
   font-size: 18px;
   cursor: pointer;
 }
+/* 顶栏工具图标基准 18px；搜索/铃铛按字形光学补偿，避免看起来一大一小 */
+.layout-chrome-header :is(.search-trigger, .notification-trigger, .menu-collapse-button, .menu-trigger-btn,
+  .chrome-icon-button, #toggleTheme, #fullscreen, #beginner-guide) > i {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  line-height: 1;
+}
+.layout-chrome-header .search-trigger > i {
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+}
+.layout-chrome-header .notification-trigger > i {
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+}
 .layout-chrome-header :is(.search-trigger, .notification-trigger, .menu-collapse-button, .menu-trigger-btn,
   .chrome-icon-button, #toggleTheme, #fullscreen, #beginner-guide):hover {
   background: var(--layout-header-hover-color);
   color: var(--chrome-text);
+}
+.layout-chrome-header .tenant-switcher :is(.tenant-icon, .tenant-arrow),
+.layout-chrome-header .org-switcher :is(.org-icon, .org-arrow) {
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  line-height: 1;
 }
 /* 设计图：租户浅色胶囊高亮，组织保持纯文字 */
 .layout-chrome-header .tenant-switcher {

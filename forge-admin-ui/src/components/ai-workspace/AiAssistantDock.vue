@@ -312,19 +312,19 @@ function openAgentsPage() {
 
 .assistant-panel {
   --assistant-panel-gradient:
-    radial-gradient(90% 60% at 8% -4%, rgba(147, 197, 253, 0.55), transparent 52%),
-    radial-gradient(70% 50% at 96% 8%, rgba(196, 181, 253, 0.35), transparent 46%),
-    linear-gradient(180deg, #eaf2ff 0%, #f3f6fb 38%, #f6f8fc 100%);
+    radial-gradient(90% 60% at 8% -4%, rgba(147, 197, 253, 0.42), transparent 52%),
+    radial-gradient(70% 50% at 96% 8%, rgba(196, 181, 253, 0.22), transparent 46%),
+    linear-gradient(180deg, #eef4ff 0%, #f5f7fb 42%, #f7f8fb 100%);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--border-light, #e5e7eb) 70%, transparent);
+  border-radius: 16px;
   background: var(--assistant-panel-gradient);
   backdrop-filter: blur(10px);
   box-shadow:
-    0 26px 60px color-mix(in srgb, #1a3a6e 24%, transparent),
-    0 2px 10px color-mix(in srgb, #152456 8%, transparent);
+    0 18px 40px color-mix(in srgb, #1a3a6e 16%, transparent),
+    0 2px 8px color-mix(in srgb, #152456 6%, transparent);
 }
 
 :global(.dark) .assistant-panel {
@@ -346,7 +346,7 @@ function openAgentsPage() {
   position: relative;
   flex: none;
   min-width: 0;
-  padding: 16px 16px 12px;
+  padding: 12px 12px 8px;
 }
 
 .assistant-handle {

@@ -1,11 +1,19 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
-const MARGIN = 18
-const MIN_PANEL_W = 360
-const MIN_PANEL_H = 440
+const MARGIN = 16
+const MIN_PANEL_W = 320
+const MIN_PANEL_H = 560
+const DEFAULT_PANEL_W = 380
+const MAX_PANEL_W = 480
+const MAX_PANEL_H = 900
 
 function clamp(value, min, max) {
   return Math.min(Math.max(value, min), Math.max(min, max))
+}
+
+function defaultPanelHeight(viewportHeight) {
+  // 默认尽量贴高：矮屏保底 560，常见屏约 82vh，上限 900
+  return clamp(Math.round(viewportHeight * 0.82), MIN_PANEL_H, MAX_PANEL_H)
 }
 
 export function useAssistantWindow() {
@@ -19,8 +27,8 @@ export function useAssistantWindow() {
   const panelBox = ref({
     right: MARGIN,
     bottom: MARGIN,
-    width: 440,
-    height: 680,
+    width: DEFAULT_PANEL_W,
+    height: defaultPanelHeight(viewport.value.height),
   })
 
   let activeMode = null
@@ -96,7 +104,7 @@ export function useAssistantWindow() {
     }
 
     if (activeMode === 'resize-w') {
-      const maxW = Math.min(820, vw - dragStart.right - 12)
+      const maxW = Math.min(MAX_PANEL_W, vw - dragStart.right - 12)
       panelBox.value = {
         ...panelBox.value,
         width: clamp(dragStart.width - dx, MIN_PANEL_W, maxW),
@@ -105,8 +113,8 @@ export function useAssistantWindow() {
     }
 
     if (activeMode === 'resize') {
-      const maxW = Math.min(860, vw - 24)
-      const maxH = Math.min(840, vh - 24)
+      const maxW = Math.min(MAX_PANEL_W, vw - 24)
+      const maxH = Math.min(MAX_PANEL_H, vh - 24)
       panelBox.value = {
         ...panelBox.value,
         width: clamp(dragStart.width + dx, MIN_PANEL_W, maxW),
@@ -166,15 +174,15 @@ export function useAssistantWindow() {
       return {
         right: '16px',
         bottom: '16px',
-        width: 'min(920px, calc(100vw - 32px))',
-        height: 'min(780px, calc(100vh - 32px))',
+        width: 'min(420px, calc(100vw - 32px))',
+        height: 'min(900px, calc(100vh - 32px))',
       }
     }
     return {
-      right: `${clamp(panelBox.value.right, 12, viewport.value.width - 320)}px`,
-      bottom: `${clamp(panelBox.value.bottom, 12, viewport.value.height - 320)}px`,
+      right: `${clamp(panelBox.value.right, 12, viewport.value.width - 280)}px`,
+      bottom: `${clamp(panelBox.value.bottom, 12, viewport.value.height - 280)}px`,
       width: `min(${panelBox.value.width}px, calc(100vw - 24px))`,
-      height: `min(${panelBox.value.height}px, calc(100vh - 36px))`,
+      height: `min(${panelBox.value.height}px, calc(100vh - 24px))`,
     }
   })
 

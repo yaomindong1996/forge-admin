@@ -11,9 +11,9 @@
       type="button" class="tenant-switcher" :disabled="switchingTenant"
       :title="`当前租户：${currentTenantName}`" :aria-label="`切换租户，当前为${currentTenantName}`"
     >
-      <i class="tenant-icon i-material-symbols:domain-rounded" />
+      <i class="tenant-icon i-lucide:building-2" aria-hidden="true" />
       <span class="tenant-name">{{ currentTenantName }}</span>
-      <i v-if="switchableTenantCount > 1" class="tenant-arrow i-material-symbols:expand-more-rounded" />
+      <i v-if="switchableTenantCount > 1" class="tenant-arrow i-lucide:chevron-down" aria-hidden="true" />
     </button>
   </n-dropdown>
 </template>
@@ -56,8 +56,8 @@ const dropdownOptions = computed(() => displayTenantOptions.value.map(item => ({
   disabled: switchingTenant.value || item.tenantId === currentTenantId.value,
   icon: () => h('i', {
     class: item.tenantId === currentTenantId.value
-      ? 'i-material-symbols:check-circle-rounded text-14 text-success'
-      : 'i-material-symbols:corporate-fare-rounded text-14',
+      ? 'i-lucide:check text-14 text-success'
+      : 'i-lucide:building-2 text-14',
   }),
 })))
 
@@ -173,7 +173,10 @@ watch(() => userStore.userInfo?.tenantId, () => {
 .tenant-icon,
 .tenant-arrow {
   flex-shrink: 0;
+  width: 16px;
+  height: 16px;
   font-size: 16px;
+  line-height: 1;
   color: inherit;
 }
 

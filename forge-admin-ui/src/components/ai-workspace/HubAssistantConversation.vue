@@ -415,32 +415,48 @@ defineExpose({ focus })
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-height: 0;
   min-width: 0;
 }
 
-/* 上：内容区吃满剩余高度并可滚动；下：操作区固定高度，避免被截断或中间留白 */
+/* 内容区直接铺满面板，去掉「盒中盒」白框与重阴影，滚动条尽量轻 */
 .hub-conversation-scroll {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
   min-height: 0;
-  margin: 0 16px;
+  margin: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(14px);
-  box-shadow:
-    0 12px 30px color-mix(in srgb, #1a3a6e 10%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-tertiary, #94a3b8) 45%, transparent) transparent;
+}
+
+.hub-conversation-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.hub-conversation-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.hub-conversation-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-tertiary, #94a3b8) 40%, transparent);
+}
+
+.hub-conversation-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-secondary, #64748b) 55%, transparent);
 }
 
 :global(.dark) .hub-conversation-scroll {
-  border-color: var(--border-light);
-  background: color-mix(in srgb, var(--bg-primary) 88%, transparent);
+  border-color: transparent;
+  background: transparent;
   box-shadow: none;
 }
 
@@ -450,18 +466,20 @@ defineExpose({ focus })
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  margin: 12px 12px 0;
-  padding: 4px 12px;
-  border: 1px solid color-mix(in srgb, #94a9c7 16%, transparent);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 2px 8px color-mix(in srgb, #1a3a6e 5%, transparent);
+  gap: 6px;
+  min-height: 36px;
+  margin: 0 12px;
+  padding: 0 10px 0 12px;
+  border: 1px solid color-mix(in srgb, var(--border-light, #e5e7eb) 88%, #94a3b8);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg-primary, #fff) 86%, transparent);
+  box-shadow: none;
 }
 
 .hub-agent-strip__icon {
   flex: none;
+  width: 16px;
+  height: 16px;
   color: var(--primary-color, #2563eb);
   font-size: 16px;
 }
@@ -471,23 +489,54 @@ defineExpose({ focus })
   min-width: 0;
 }
 
+/* 去掉 n-select 自身白底圆角，避免外层条 + 内层选择框叠成「盒中盒」 */
 .hub-agent-strip__select :deep(.n-base-selection) {
   --n-height: 34px !important;
   --n-font-size: 13px !important;
-  --n-border-radius: 10px !important;
+  --n-border-radius: 0 !important;
+  --n-color: transparent !important;
+  --n-color-active: transparent !important;
+  --n-color-disabled: transparent !important;
+  --n-border: none !important;
+  --n-border-active: none !important;
+  --n-border-focus: none !important;
+  --n-border-hover: none !important;
+  --n-box-shadow-active: none !important;
+  --n-box-shadow-focus: none !important;
+  --n-padding-single: 0 0 0 2px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.hub-agent-strip__select :deep(.n-base-selection-label),
+.hub-agent-strip__select :deep(.n-base-selection-placeholder),
+.hub-agent-strip__select :deep(.n-base-selection-input) {
+  background: transparent !important;
+}
+
+.hub-agent-strip__select :deep(.n-base-selection-placeholder) {
+  color: var(--text-tertiary, #94a3b8);
+}
+
+.hub-agent-strip__select :deep(.n-base-selection-label) {
+  color: var(--text-primary, #0f172a);
+}
+
+.hub-agent-strip__select :deep(.n-base-suffix) {
+  color: var(--text-tertiary, #94a3b8);
 }
 
 .hub-conversation-inner {
   display: grid;
-  gap: 14px;
+  gap: 12px;
   width: 100%;
-  padding: 12px 14px 16px;
+  padding: 8px 12px 12px;
   box-sizing: border-box;
 }
 
 .hub-welcome {
   display: grid;
-  gap: 14px;
+  gap: 12px;
 }
 
 .dock-hero {
@@ -496,27 +545,29 @@ defineExpose({ focus })
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 84px;
-  padding: 14px 16px;
+  min-height: 72px;
+  padding: 12px 14px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--primary-color, #2563eb) 16%, #c9daf5);
-  border-radius: 16px;
+  border: 0;
+  border-radius: 12px;
   background:
-    radial-gradient(120% 140% at 88% 20%, rgba(147, 197, 253, 0.55), transparent 48%),
-    linear-gradient(120deg, #e8f1ff 0%, #f4f8ff 48%, #eef4ff 100%);
+    radial-gradient(120% 140% at 88% 20%, rgba(147, 197, 253, 0.4), transparent 48%),
+    linear-gradient(120deg, #eaf2ff 0%, #f5f8ff 52%, #eef4ff 100%);
   color: inherit;
   font: inherit;
   text-align: start;
   cursor: pointer;
-  box-shadow: 0 8px 20px color-mix(in srgb, #3b82f6 12%, transparent);
+  box-shadow: none;
   transition:
     transform 150ms ease,
-    box-shadow 150ms ease;
+    background-color 150ms ease;
 }
 
 .dock-hero:hover {
   transform: translateY(-1px);
-  box-shadow: 0 12px 26px color-mix(in srgb, #3b82f6 16%, transparent);
+  background:
+    radial-gradient(120% 140% at 88% 20%, rgba(147, 197, 253, 0.52), transparent 48%),
+    linear-gradient(120deg, #e4efff 0%, #f3f7ff 52%, #eaf2ff 100%);
 }
 
 .dock-hero-avatar {
@@ -633,30 +684,28 @@ defineExpose({ focus })
 
 .dock-card {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 52px 16px;
+  grid-template-columns: 40px minmax(0, 1fr) 16px;
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 72px;
-  padding: 12px 12px 12px 12px;
-  border: 1px solid color-mix(in srgb, #94a3b8 16%, transparent);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.94);
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg-primary, #fff) 88%, transparent);
   color: inherit;
   font: inherit;
   text-align: start;
   cursor: pointer;
-  box-shadow: 0 6px 16px color-mix(in srgb, #1e293b 6%, transparent);
+  box-shadow: none;
   transition:
     transform 150ms ease,
-    border-color 150ms ease,
-    box-shadow 150ms ease;
+    background-color 150ms ease;
 }
 
 .dock-card:hover:not(:disabled) {
   transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--primary-color, #2563eb) 28%, transparent);
-  box-shadow: 0 10px 22px color-mix(in srgb, #2563eb 12%, transparent);
+  background: var(--bg-primary, #fff);
 }
 
 .dock-card:disabled {
@@ -713,55 +762,7 @@ defineExpose({ focus })
 }
 
 .dock-card-art {
-  position: relative;
-  width: 52px;
-  height: 40px;
-  overflow: hidden;
-}
-
-.card-blob {
-  position: absolute;
-  inset: 6px 4px 4px 8px;
-  border-radius: 12px;
-  opacity: 0.9;
-}
-
-.card-shape {
-  position: absolute;
-  right: 2px;
-  top: 4px;
-  width: 28px;
-  height: 28px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
-}
-
-.dock-card.is-blue .card-blob {
-  background: linear-gradient(135deg, #dbeafe, #bfdbfe);
-}
-
-.dock-card.is-blue .card-shape {
-  background: linear-gradient(160deg, #fff, #93c5fd);
-  transform: rotate(8deg);
-}
-
-.dock-card.is-purple .card-blob {
-  background: linear-gradient(135deg, #ede9fe, #ddd6fe);
-}
-
-.dock-card.is-purple .card-shape {
-  background: linear-gradient(160deg, #fff, #c4b5fd);
-  transform: rotate(-8deg);
-}
-
-.dock-card.is-green .card-blob {
-  background: linear-gradient(135deg, #d1fae5, #a7f3d0);
-}
-
-.dock-card.is-green .card-shape {
-  background: linear-gradient(160deg, #fff, #6ee7b7);
-  transform: rotate(6deg);
+  display: none;
 }
 
 .dock-card-arrow {
@@ -1046,7 +1047,7 @@ defineExpose({ focus })
 .hub-conversation-footer {
   flex: 0 0 auto;
   width: 100%;
-  padding: 0 16px 14px;
+  padding: 0 12px 12px;
   box-sizing: border-box;
 }
 
@@ -1088,21 +1089,20 @@ defineExpose({ focus })
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 34px;
-  padding: 0 13px;
-  border: 1px solid color-mix(in srgb, var(--primary-color, #2563eb) 28%, #b7c9e4);
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--primary-color, #2563eb) 18%, transparent);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.88);
+  background: color-mix(in srgb, var(--bg-primary, #fff) 82%, transparent);
   color: var(--text-primary, #111827);
   font: inherit;
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  box-shadow: 0 1px 3px color-mix(in srgb, #1a3a6e 5%, transparent);
+  box-shadow: none;
   transition:
     border-color 140ms ease,
-    background-color 140ms ease,
-    box-shadow 140ms ease;
+    background-color 140ms ease;
 }
 
 .dock-action i {
@@ -1111,9 +1111,8 @@ defineExpose({ focus })
 }
 
 .dock-action:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--primary-color, #2563eb) 48%, transparent);
-  background: #fff;
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--primary-color, #2563eb) 12%, transparent);
+  border-color: color-mix(in srgb, var(--primary-color, #2563eb) 40%, transparent);
+  background: var(--bg-primary, #fff);
 }
 
 .dock-action:disabled {
@@ -1125,22 +1124,17 @@ defineExpose({ focus })
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  min-height: 56px;
-  padding: 10px 10px 10px 18px;
-  border: 1px solid color-mix(in srgb, #8aa6c8 32%, transparent);
-  border-radius: 28px;
-  background: #fff;
-  box-shadow:
-    0 8px 22px color-mix(in srgb, #1a3a6e 10%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease;
+  min-height: 48px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid color-mix(in srgb, var(--border-light, #e5e7eb) 90%, #94a3b8);
+  border-radius: 24px;
+  background: var(--bg-primary, #fff);
+  box-shadow: none;
+  transition: border-color 150ms ease;
 }
 
 .hub-composer:focus-within {
-  border-color: color-mix(in srgb, var(--primary-color, #2563eb) 50%, transparent);
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--primary-color, #2563eb) 16%, transparent);
+  border-color: color-mix(in srgb, var(--primary-color, #2563eb) 45%, transparent);
 }
 
 .hub-composer__input {
