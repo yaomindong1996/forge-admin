@@ -37,6 +37,30 @@ public class FieldAclDecision {
         return FieldAclDecision.builder().build();
     }
 
+    public void setAccess(String field, FieldAccessLevel level, MaskRule maskRule) {
+        hiddenFields.remove(field);
+        maskedFields.remove(field);
+        readonlyFields.remove(field);
+        writableFields.remove(field);
+        clearViewFields.remove(field);
+        switch (level) {
+            case HIDDEN -> hiddenFields.add(field);
+            case MASKED -> {
+                maskedFields.put(field, maskRule);
+                readonlyFields.add(field);
+            }
+            case READ_ONLY -> {
+                readonlyFields.add(field);
+                clearViewFields.add(field);
+            }
+            case EDITABLE -> {
+                writableFields.add(field);
+                clearViewFields.add(field);
+            }
+            case INHERIT -> { }
+        }
+    }
+
     public boolean isHidden(String field) {
         return field != null && hiddenFields.contains(field);
     }
@@ -66,6 +90,12 @@ public class FieldAclDecision {
         blocked.addAll(readonlyFields);
         blocked.removeAll(writableFields);
         return Collections.unmodifiableSet(blocked);
+    }
+
+    public Set<String> blockedQueryFields() {
+        Set<String> blocked = new LinkedHashSet<>(hiddenFields);
+        blocked.addAll(maskedFields.keySet());
+        return blocked;
     }
 
     @Data

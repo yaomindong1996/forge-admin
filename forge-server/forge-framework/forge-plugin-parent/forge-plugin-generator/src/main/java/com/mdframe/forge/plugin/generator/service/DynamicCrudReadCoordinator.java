@@ -114,6 +114,7 @@ final class DynamicCrudReadCoordinator {
         
         // 4. 构建搜索条件
         Map<String, Object> searchParams = (query != null) ? query.getSearchParams() : null;
+        fieldValuePipeline.assertFieldAclQuery(config, searchParams, pageQuery.getOrderByColumn());
         searchParams = treeQueryEngine.expandIncludeChildrenParams(
                 searchParams, config, tableName, allowedSearchFields, searchTypeMap);
         treeQueryEngine.coerceMultiValueSearchTypes(searchParams, searchTypeMap);
@@ -339,6 +340,7 @@ final class DynamicCrudReadCoordinator {
                                                 String orderByColumn,
                                                 String isAsc) {
         AiCrudConfig config = getConfig(configKey);
+        fieldValuePipeline.assertReadableQueryFields(config, List.of(), orderByColumn);
         try (LowcodeRuntimeDataSourceContextHolder.Scope ignored = useRuntimeContext(config)) {
         LowcodeTreeConfig treeConfig = treeQueryEngine.resolveTreeConfig(config);
         String tableName = StringUtils.defaultIfBlank(treeConfig.getSourceTableName(), config.getTableName());
@@ -364,6 +366,7 @@ final class DynamicCrudReadCoordinator {
      */
     public Page<Map<String, Object>> selectCustomPage(String configKey, CustomQueryExecuteDTO request) {
         AiCrudConfig config = getConfig(configKey);
+        fieldValuePipeline.assertReadableQueryFields(config, customConditionFields(request), request.getOrderByColumn());
         try (LowcodeRuntimeDataSourceContextHolder.Scope ignored = useRuntimeContext(config)) {
         String tableName = config.getTableName();
         Map<String, String> columnMapping = buildRuntimeColumnMapping(config, tableName);
@@ -419,6 +422,12 @@ final class DynamicCrudReadCoordinator {
         page.setRecords(camelCaseRecords);
         return page;
         }
+    }
+
+    private List<String> customConditionFields(CustomQueryExecuteDTO request) {
+        List<CustomQueryConditionDTO> conditions = request.getConditions();
+        return conditions == null ? List.of() : conditions.stream()
+                .filter(Objects::nonNull).map(CustomQueryConditionDTO::getField).toList();
     }
 
     /**
@@ -765,6 +774,7 @@ final class DynamicCrudReadCoordinator {
         Set<String> allowedSearchFields = buildAllowedSearchFields(config);
         Map<String, String> searchTypeMap = buildEffectiveSearchTypeMap(config, query, allowedSearchFields);
         Map<String, Object> searchParams = query != null ? query.getSearchParams() : null;
+        fieldValuePipeline.assertFieldAclQuery(config, searchParams, null);
         searchParams = treeQueryEngine.expandIncludeChildrenParams(
                 searchParams, config, tableName, allowedSearchFields, searchTypeMap);
         treeQueryEngine.coerceMultiValueSearchTypes(searchParams, searchTypeMap);

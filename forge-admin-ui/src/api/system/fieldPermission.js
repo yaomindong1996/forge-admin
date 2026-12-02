@@ -13,6 +13,18 @@ export function getFieldPermissionDetail(objectCode) {
   return request.get(`/system/fieldPermission/${encodeURIComponent(objectCode)}`)
 }
 
+export function listFieldPermissionTargets(options = {}) {
+  return request.get('/system/fieldPermission/targets', options)
+}
+
+export function listFieldPermissionRoles(options = {}) {
+  return request.get('/system/fieldPermission/roles', options)
+}
+
+export function saveRoleFieldAccess(data) {
+  return request.post('/system/fieldPermission', data, { params: { scope: 'role' } })
+}
+
 export function listFieldPermissionPolicies(objectCode) {
   return request.get('/system/fieldPermission/list', { params: { objectCode } })
 }

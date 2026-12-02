@@ -1,6 +1,7 @@
 package com.mdframe.forge.starter.datascope.fieldacl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mdframe.forge.starter.core.exception.BusinessException;
 import com.mdframe.forge.starter.datascope.model.FieldAclDecision;
 import com.mdframe.forge.starter.datascope.service.IFieldPermissionService;
 import lombok.RequiredArgsConstructor;
@@ -13,7 +14,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdviceAdapter;
 
 import java.lang.reflect.Type;
-import java.util.Map;
+import java.util.Set;
 
 /**
  * 写请求体剔除无编辑权限字段，防止改包写入敏感列。
@@ -43,19 +44,18 @@ public class FieldAclRequestBodyAdvice extends RequestBodyAdviceAdapter {
             return body;
         }
         FieldAclDecision decision = fieldPermissionService.resolve(objectCode);
-        if (body instanceof Map<?, ?> mapBody) {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> casted = (Map<String, Object>) mapBody;
-            FieldAclSupport.stripWriteMap(casted, decision);
-            return casted;
+        Set<String> blocked = decision.blockedWriteFields();
+        if (blocked.isEmpty()) {
+            return body;
         }
         try {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> asMap = objectMapper.convertValue(body, Map.class);
-            FieldAclSupport.stripWriteMap(asMap, decision);
-            return objectMapper.convertValue(asMap, body.getClass());
-        } catch (Exception ignored) {
-            return body;
+            Object payload = objectMapper.convertValue(body, Object.class);
+            if (!FieldAclSupport.stripWritePayload(payload, blocked)) {
+                return body;
+            }
+            return objectMapper.convertValue(payload, objectMapper.constructType(targetType));
+        } catch (IllegalArgumentException exception) {
+            throw new BusinessException(400, "无法校验本次请求的字段权限");
         }
     }
 

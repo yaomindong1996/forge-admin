@@ -1,0 +1,232 @@
+import { useDialog, useMessage } from 'naive-ui'
+import { computed, onMounted, ref, watch } from 'vue'
+import {
+  getFieldPermissionDetail,
+  listFieldPermissionRoles,
+  listFieldPermissionTargets,
+  saveRoleFieldAccess,
+} from '@/api/system/fieldPermission'
+
+const inheritedLevel = 'INHERIT'
+
+export const fieldAccessOptions = [
+  { value: inheritedLevel, label: '沿用默认' },
+  { value: 'EDITABLE', label: '可编辑' },
+  { value: 'READ_ONLY', label: '仅查看' },
+  { value: 'MASKED', label: '脱敏' },
+  { value: 'HIDDEN', label: '隐藏' },
+]
+
+function unwrap(response) {
+  return response?.data ?? response
+}
+
+function legacyLabel(policy, grant) {
+  if (!policy || policy.mode === 'OPEN')
+    return '按页面原有权限'
+  if (Number(grant?.canEdit) === 1)
+    return '旧规则 · 可编辑'
+  if (Number(grant?.canView) === 1)
+    return '旧规则 · 仅查看'
+  return policy.unauthorizedAction === 'MASK' ? '旧规则 · 脱敏' : '旧规则 · 隐藏'
+}
+
+function readRoleFields(detail, roleId) {
+  const fields = new Map((detail?.target?.fields || []).map(field => [field.code, field]))
+  const policies = new Map((detail?.policies || []).map(policy => [policy.fieldCode, policy]))
+  const grants = new Map()
+  for (const grant of detail?.roleGrants || []) {
+    if (String(grant.roleId) !== roleId)
+      continue
+    grants.set(grant.fieldCode, grant)
+    if (grant.accessLevel && !fields.has(grant.fieldCode)) {
+      fields.set(grant.fieldCode, {
+        code: grant.fieldCode,
+        label: policies.get(grant.fieldCode)?.fieldLabel || grant.fieldCode,
+        unavailable: true,
+      })
+    }
+  }
+  return [...fields.values()].map(field => ({
+    ...field,
+    level: grants.get(field.code)?.accessLevel || inheritedLevel,
+    inherited: legacyLabel(policies.get(field.code), grants.get(field.code)),
+  }))
+}
+
+export function useRoleFieldPermissions() {
+  const dialog = useDialog()
+  const message = useMessage()
+  const roles = ref([])
+  const pages = ref([])
+  const catalogLoading = ref(false)
+  const catalogErrors = ref([])
+  const selectedRoleId = ref(null)
+  const pageCode = ref(null)
+  const selectedRole = computed(() => roles.value.find(role => role.id === selectedRoleId.value))
+  const selectedPage = computed(() => pages.value.find(page => page.value === pageCode.value))
+  const roleQuery = ref('')
+  const fieldQuery = ref('')
+  const configuredOnly = ref(false)
+  const fields = ref([])
+  const changes = ref(new Map())
+  const fieldsLoading = ref(false)
+  const fieldsError = ref('')
+  const saving = ref(false)
+  const canEdit = ref(false)
+  let loadSequence = 0
+
+  const filteredRoles = computed(() => {
+    const query = roleQuery.value.trim().toLowerCase()
+    return roles.value.filter(role => `${role.roleName} ${role.roleKey || ''}`.toLowerCase().includes(query))
+  })
+  const fieldAccess = field => changes.value.get(field.code) ?? field.level
+  const filteredFields = computed(() => {
+    const query = fieldQuery.value.trim().toLowerCase()
+    return fields.value.filter(field => (!configuredOnly.value || fieldAccess(field) !== inheritedLevel)
+      && `${field.label} ${field.code}`.toLowerCase().includes(query))
+  })
+  const pageOptions = computed(() => ['code', 'lowcode'].map(source => ({
+    type: 'group',
+    key: source,
+    label: source === 'code' ? '系统页面' : '低代码页面',
+    children: pages.value.filter(page => page.source === source),
+  })).filter(group => group.children.length))
+
+  async function loadCatalog() {
+    catalogLoading.value = true
+    catalogErrors.value = []
+    const [roleResult, pageResult] = await Promise.allSettled([
+      listFieldPermissionRoles({ needTip: false }),
+      listFieldPermissionTargets({ needTip: false }),
+    ])
+    if (roleResult.status === 'fulfilled') {
+      roles.value = (unwrap(roleResult.value) || []).map(role => ({ ...role, id: String(role.id) }))
+    }
+    else {
+      catalogErrors.value.push('角色列表')
+    }
+    if (pageResult.status === 'fulfilled') {
+      pages.value = (unwrap(pageResult.value) || []).map(target => ({
+        value: target.objectCode,
+        label: target.label,
+        source: target.source === 'LOWCODE' ? 'lowcode' : 'code',
+      }))
+    }
+    else {
+      catalogErrors.value.push('页面列表')
+    }
+    catalogLoading.value = false
+  }
+
+  async function loadFields() {
+    const sequence = ++loadSequence
+    const role = selectedRole.value
+    const page = selectedPage.value
+    fields.value = []
+    fieldsError.value = ''
+    canEdit.value = false
+    fieldsLoading.value = Boolean(role && page)
+    if (!role || !page)
+      return
+    try {
+      const detail = unwrap(await getFieldPermissionDetail(page.value))
+      if (sequence === loadSequence) {
+        canEdit.value = detail?.canEdit === true
+        fields.value = readRoleFields(detail, role.id)
+      }
+    }
+    catch (error) {
+      if (sequence === loadSequence)
+        fieldsError.value = error?.message || '字段权限加载失败'
+    }
+    finally {
+      if (sequence === loadSequence)
+        fieldsLoading.value = false
+    }
+  }
+
+  function setLevel(field, level) {
+    const updated = new Map(changes.value)
+    if (field.level === level)
+      updated.delete(field.code)
+    else
+      updated.set(field.code, level)
+    changes.value = updated
+  }
+
+  function changeSelection(selection, value) {
+    if (saving.value || selection.value === value)
+      return
+    function apply() {
+      changes.value = new Map()
+      fieldQuery.value = ''
+      configuredOnly.value = false
+      selection.value = value
+    }
+    if (!changes.value.size) {
+      apply()
+      return
+    }
+    dialog.warning({
+      title: '放弃未保存的修改？',
+      content: '切换后将清除当前角色和页面上的未保存修改。',
+      positiveText: '放弃并切换',
+      negativeText: '继续编辑',
+      onPositiveClick: apply,
+    })
+  }
+
+  async function save() {
+    if (!canEdit.value || saving.value || fieldsLoading.value || !selectedRole.value || !selectedPage.value || !changes.value.size)
+      return
+    saving.value = true
+    try {
+      await saveRoleFieldAccess({
+        objectCode: pageCode.value,
+        roleId: selectedRoleId.value,
+        changes: [...changes.value].map(([fieldCode, level]) => ({ fieldCode, level })),
+      })
+      changes.value = new Map()
+      message.success('角色字段权限已保存')
+      await loadFields()
+    }
+    catch (error) {
+      message.error(error?.message || '保存字段权限失败')
+    }
+    finally {
+      saving.value = false
+    }
+  }
+
+  watch([selectedRoleId, pageCode], loadFields)
+  onMounted(loadCatalog)
+
+  return {
+    canEdit,
+    catalogLoading,
+    catalogErrors,
+    configuredOnly,
+    changes,
+    fields,
+    fieldAccess,
+    fieldsLoading,
+    fieldsError,
+    fieldQuery,
+    filteredFields,
+    filteredRoles,
+    loadCatalog,
+    loadFields,
+    pageCode,
+    pageOptions,
+    roleQuery,
+    save,
+    saving,
+    selectedPage,
+    selectedRole,
+    selectedRoleId,
+    setLevel,
+    selectRole: id => changeSelection(selectedRoleId, id),
+    selectPage: code => changeSelection(pageCode, code),
+  }
+}

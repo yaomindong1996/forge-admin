@@ -1,15 +1,25 @@
 package com.mdframe.forge.plugin.system.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.stp.StpUtil;
 import com.mdframe.forge.plugin.system.dto.FieldPermissionSaveDTO;
+import com.mdframe.forge.plugin.system.dto.RoleFieldAccessSaveDTO;
+import com.mdframe.forge.plugin.system.entity.SysRole;
+import com.mdframe.forge.plugin.system.mapper.SysRoleMapper;
+import com.mdframe.forge.starter.core.annotation.api.ApiPermissionIgnore;
 import com.mdframe.forge.starter.core.annotation.crypto.ApiDecrypt;
 import com.mdframe.forge.starter.core.annotation.crypto.ApiEncrypt;
 import com.mdframe.forge.starter.core.annotation.log.OperationLog;
 import com.mdframe.forge.starter.core.domain.OperationType;
 import com.mdframe.forge.starter.core.domain.RespInfo;
+import com.mdframe.forge.starter.core.enums.EnableStatus;
+import com.mdframe.forge.starter.core.exception.BusinessException;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import com.mdframe.forge.starter.datascope.entity.SysFieldAccessPolicy;
 import com.mdframe.forge.starter.datascope.entity.SysRoleFieldPermission;
 import com.mdframe.forge.starter.datascope.fieldacl.FieldAclSupport;
+import com.mdframe.forge.starter.datascope.fieldacl.FieldAclCatalog;
+import com.mdframe.forge.starter.datascope.model.FieldAccessLevel;
 import com.mdframe.forge.starter.datascope.model.FieldAclDecision;
 import com.mdframe.forge.starter.datascope.service.IFieldPermissionService;
 import jakarta.validation.Valid;
@@ -28,6 +38,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -40,9 +51,14 @@ import java.util.Set;
 @ApiEncrypt
 public class SysFieldPermissionController {
 
+    private static final String QUERY_PERMISSION = "system:fieldPermission:query";
+    private static final String EDIT_PERMISSION = "system:fieldPermission:edit";
     private final IFieldPermissionService fieldPermissionService;
+    private final FieldAclCatalog fieldAclCatalog;
+    private final SysRoleMapper roleMapper;
 
     @GetMapping("/list")
+    @SaCheckPermission(QUERY_PERMISSION)
     @OperationLog(module = "字段权限", type = OperationType.QUERY, desc = "查询字段策略列表")
     public RespInfo<List<SysFieldAccessPolicy>> list(@RequestParam String objectCode) {
         Long tenantId = SessionHelper.getTenantId();
@@ -50,6 +66,7 @@ public class SysFieldPermissionController {
     }
 
     @GetMapping("/{objectCode}")
+    @SaCheckPermission(QUERY_PERMISSION)
     @OperationLog(module = "字段权限", type = OperationType.QUERY, desc = "查询对象字段权限配置")
     public RespInfo<Map<String, Object>> detail(@PathVariable String objectCode) {
         Long tenantId = SessionHelper.getTenantId();
@@ -57,14 +74,18 @@ public class SysFieldPermissionController {
         List<SysRoleFieldPermission> grants = fieldPermissionService.listRolePermissions(tenantId, objectCode);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("objectCode", objectCode);
+        payload.put("target", fieldAclCatalog.findTarget(tenantId, objectCode));
+        payload.put("canEdit", StpUtil.hasPermission(EDIT_PERMISSION));
         payload.put("policies", policies);
         payload.put("roleGrants", grants);
         return RespInfo.success(payload);
     }
 
     @GetMapping("/effective")
+    @ApiPermissionIgnore
     @OperationLog(module = "字段权限", type = OperationType.QUERY, desc = "查询当前用户生效字段权限")
     public RespInfo<Map<String, Object>> effective(@RequestParam String objectCode) {
+        StpUtil.checkLogin();
         FieldAclDecision decision = fieldPermissionService.resolve(objectCode);
         Map<String, Object> payload = FieldAclSupport.toEffectivePayload(decision);
         payload.put("objectCode", objectCode);
@@ -72,6 +93,7 @@ public class SysFieldPermissionController {
     }
 
     @PostMapping
+    @SaCheckPermission(EDIT_PERMISSION)
     @OperationLog(module = "字段权限", type = OperationType.UPDATE, desc = "保存字段权限配置")
     public RespInfo<Void> save(@Valid @RequestBody FieldPermissionSaveDTO dto) {
         Long tenantId = SessionHelper.getTenantId();
@@ -120,7 +142,60 @@ public class SysFieldPermissionController {
         return RespInfo.success();
     }
 
+    @PostMapping(params = "scope=role")
+    @SaCheckPermission(EDIT_PERMISSION)
+    @OperationLog(module = "字段权限", type = OperationType.UPDATE, desc = "保存角色字段权限")
+    public RespInfo<Void> saveRoleAccess(@Valid @RequestBody RoleFieldAccessSaveDTO dto) {
+        Long tenantId = SessionHelper.getTenantId();
+        SysRole role = roleMapper.selectRoleById(dto.roleId());
+        if (tenantId == null || role == null || !Objects.equals(tenantId, role.getTenantId())
+                || !EnableStatus.ENABLED.matches(role.getRoleStatus())) {
+            throw new BusinessException(403, "所选角色不属于当前租户或已停用");
+        }
+        FieldAclCatalog.Target target = fieldAclCatalog.findTarget(tenantId, dto.objectCode());
+        if (target == null) {
+            throw new BusinessException("该页面尚未接入角色字段权限");
+        }
+        Set<String> fields = new LinkedHashSet<>(target.fields().stream().map(FieldAclCatalog.Field::code).toList());
+        Map<String, FieldAccessLevel> changes = readRoleChanges(dto, fields);
+        fieldPermissionService.updateRoleAccess(tenantId, target.objectCode(), dto.roleId(), changes);
+        return RespInfo.success();
+    }
+
+    private Map<String, FieldAccessLevel> readRoleChanges(RoleFieldAccessSaveDTO dto, Set<String> fields) {
+        Map<String, FieldAccessLevel> changes = new LinkedHashMap<>();
+        for (RoleFieldAccessSaveDTO.Change change : dto.changes()) {
+            String code = change.fieldCode().trim();
+            if (!fields.contains(code) && change.level() != FieldAccessLevel.INHERIT) {
+                throw new BusinessException("该字段已不存在或未接入权限配置");
+            }
+            if (changes.putIfAbsent(code, change.level()) != null) {
+                throw new BusinessException(400, "同一字段只能设置一次");
+            }
+        }
+        return changes;
+    }
+
+    @GetMapping("/targets")
+    @SaCheckPermission(QUERY_PERMISSION)
+    public RespInfo<List<FieldAclCatalog.Target>> targets() {
+        return RespInfo.success(fieldAclCatalog.listTargets(SessionHelper.getTenantId()));
+    }
+
+    @GetMapping("/roles")
+    @SaCheckPermission(QUERY_PERMISSION)
+    public RespInfo<List<RoleOption>> roles() {
+        Long tenantId = SessionHelper.getTenantId();
+        List<RoleOption> roles = roleMapper.selectActiveFlowRoles(tenantId).stream()
+                .map(role -> new RoleOption(role.getId(), role.getRoleName(), role.getRoleKey()))
+                .toList();
+        return RespInfo.success(roles);
+    }
+
+    public record RoleOption(Long id, String roleName, String roleKey) { }
+
     @PostMapping("/remove")
+    @SaCheckPermission("system:fieldPermission:remove")
     @OperationLog(module = "字段权限", type = OperationType.DELETE, desc = "删除对象字段权限配置")
     public RespInfo<Void> remove(@RequestParam String objectCode) {
         Long tenantId = SessionHelper.getTenantId();
@@ -137,6 +212,7 @@ public class SysFieldPermissionController {
     }
 
     @GetMapping("/objects")
+    @SaCheckPermission(QUERY_PERMISSION)
     @OperationLog(module = "字段权限", type = OperationType.QUERY, desc = "列出可选业务对象")
     public RespInfo<List<Map<String, String>>> objects() {
         Long tenantId = SessionHelper.getTenantId();
@@ -159,6 +235,7 @@ public class SysFieldPermissionController {
      * 已配置业务对象摘要列表（列表优先，无需先选对象）。
      */
     @GetMapping("/summaries")
+    @SaCheckPermission(QUERY_PERMISSION)
     @OperationLog(module = "字段权限", type = OperationType.QUERY, desc = "已配置对象摘要")
     public RespInfo<List<Map<String, Object>>> summaries() {
         Long tenantId = SessionHelper.getTenantId();

@@ -7,6 +7,7 @@ import com.mdframe.forge.starter.datascope.entity.SysRoleFieldPermission;
 import com.mdframe.forge.starter.datascope.event.DataScopeCacheRefreshedEvent;
 import com.mdframe.forge.starter.datascope.mapper.SysFieldAccessPolicyMapper;
 import com.mdframe.forge.starter.datascope.mapper.SysRoleFieldPermissionMapper;
+import com.mdframe.forge.starter.datascope.model.FieldAccessLevel;
 import com.mdframe.forge.starter.datascope.model.FieldAclDecision;
 import com.mdframe.forge.starter.datascope.service.IFieldPermissionService;
 import jakarta.annotation.PostConstruct;
@@ -26,7 +27,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -80,84 +80,95 @@ public class FieldPermissionServiceImpl implements IFieldPermissionService {
         if (policies.isEmpty() && effectiveTenant != 1L) {
             policies = snap.policiesByTenantObject.getOrDefault(key(1L, code), List.of());
         }
-        if (policies.isEmpty()) {
-            return FieldAclDecision.empty();
-        }
-
         Set<Long> roles = roleIds == null ? Set.of() : new HashSet<>(roleIds);
-        Map<String, GrantAgg> grants = snap.grantsByTenantObject
+        Map<String, GrantAgg> currentGrants = snap.grantsByTenantObject
                 .getOrDefault(key(effectiveTenant, code), Map.of());
-        if (grants.isEmpty() && effectiveTenant != 1L) {
-            grants = snap.grantsByTenantObject.getOrDefault(key(1L, code), Map.of());
-        }
+        Map<String, GrantAgg> legacyGrants = currentGrants.values().stream().anyMatch(GrantAgg::hasLegacyGrants)
+                || effectiveTenant == 1L
+                ? currentGrants : snap.grantsByTenantObject.getOrDefault(key(1L, code), Map.of());
 
-        Set<String> hidden = new LinkedHashSet<>();
-        Map<String, FieldAclDecision.MaskRule> masked = new LinkedHashMap<>();
-        Set<String> readonly = new LinkedHashSet<>();
-        Set<String> writable = new LinkedHashSet<>();
-        Set<String> clearView = new LinkedHashSet<>();
-
+        FieldAclDecision decision = FieldAclDecision.empty();
+        Map<String, SysFieldAccessPolicy> policyByField = new HashMap<>();
         for (SysFieldAccessPolicy policy : policies) {
-            if (policy == null || StrUtil.isBlank(policy.getFieldCode())) {
+            if (StrUtil.isBlank(policy.getFieldCode())) {
                 continue;
             }
             String field = policy.getFieldCode().trim();
-            String mode = StrUtil.blankToDefault(policy.getMode(), MODE_RESTRICTED)
-                    .trim().toUpperCase(Locale.ROOT);
-            if (MODE_OPEN.equals(mode)) {
-                writable.add(field);
-                clearView.add(field);
-                continue;
-            }
-
-            GrantAgg grant = grants.get(field);
-            boolean canView = false;
-            boolean canEdit = false;
-            if (grant != null) {
-                for (Long roleId : roles) {
-                    if (grant.viewRoles.contains(roleId)) {
-                        canView = true;
-                    }
-                    if (grant.editRoles.contains(roleId)) {
-                        canEdit = true;
-                    }
-                }
-            }
-            if (canEdit) {
-                canView = true;
-            }
-
-            if (canView) {
-                clearView.add(field);
-                if (canEdit) {
-                    writable.add(field);
-                } else {
-                    readonly.add(field);
-                }
-                continue;
-            }
-
-            String action = StrUtil.blankToDefault(policy.getUnauthorizedAction(), ACTION_HIDE)
-                    .trim().toUpperCase(Locale.ROOT);
-            if (ACTION_MASK.equals(action)) {
-                masked.put(field, FieldAclDecision.MaskRule.builder()
-                        .field(field)
-                        .maskRule(StrUtil.blankToDefault(policy.getMaskRule(), "ALL_STAR"))
-                        .maskPattern(policy.getMaskPattern())
-                        .build());
-                readonly.add(field);
-            } else {
-                hidden.add(field);
-            }
+            policyByField.put(field, policy);
+            FieldAccessLevel level = resolveLegacyLevel(policy, legacyGrants.get(field), roles);
+            applyLevel(decision, field, level, policy);
         }
+        currentGrants.forEach((field, grants) -> roles.stream()
+                .map(grants.explicitLevels::get)
+                .filter(level -> level != null && level != FieldAccessLevel.INHERIT)
+                .min(FieldAccessLevel::compareTo)
+                .ifPresent(level -> applyLevel(decision, field, level, policyByField.get(field))));
+        return decision;
+    }
 
-        return FieldAclDecision.builder()
-                .hiddenFields(hidden)
-                .maskedFields(masked)
-                .readonlyFields(readonly)
-                .writableFields(writable)
-                .clearViewFields(clearView)
-                .build();
+    private static FieldAccessLevel resolveLegacyLevel(SysFieldAccessPolicy policy, GrantAgg grants, Set<Long> roles) {
+        if (MODE_OPEN.equals(normalizeMode(policy.getMode()))
+                || grants != null && !Collections.disjoint(grants.editRoles, roles)) {
+            return FieldAccessLevel.EDITABLE;
+        }
+        if (grants != null && !Collections.disjoint(grants.viewRoles, roles)) {
+            return FieldAccessLevel.READ_ONLY;
+        }
+        return ACTION_MASK.equals(normalizeAction(policy.getUnauthorizedAction()))
+                ? FieldAccessLevel.MASKED : FieldAccessLevel.HIDDEN;
+    }
+
+    private static void applyLevel(FieldAclDecision decision, String field, FieldAccessLevel level,
+                                   SysFieldAccessPolicy policy) {
+        FieldAclDecision.MaskRule mask = level == FieldAccessLevel.MASKED
+                ? FieldAclDecision.MaskRule.builder()
+                        .field(field)
+                        .maskRule(policy == null ? "ALL_STAR" : StrUtil.blankToDefault(policy.getMaskRule(), "ALL_STAR"))
+                        .maskPattern(policy == null ? null : policy.getMaskPattern())
+                        .build()
+                : null;
+        decision.setAccess(field, level, mask);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateRoleAccess(Long tenantId, String objectCode, Long roleId, Map<String, FieldAccessLevel> changes) {
+        String code = objectCode.trim();
+        Long actor = SessionHelper.getUserId();
+        List<SysRoleFieldPermission> existing = rolePermissionMapper.selectByRoleAndObject(tenantId, code, roleId);
+        Map<String, SysRoleFieldPermission> byField = existing.stream()
+                .collect(Collectors.toMap(SysRoleFieldPermission::getFieldCode, grant -> grant));
+        List<SysRoleFieldPermission> inserts = new ArrayList<>();
+        changes.forEach((field, level) -> {
+            SysRoleFieldPermission grant = byField.get(field);
+            if (grant != null) {
+                rolePermissionMapper.updateAccessLevel(tenantId, grant.getId(),
+                        level == FieldAccessLevel.INHERIT ? null : level, actor);
+            } else if (level != FieldAccessLevel.INHERIT) {
+                inserts.add(newRoleAccess(tenantId, code, roleId, field, level, actor));
+            }
+        });
+        if (!inserts.isEmpty()) {
+            rolePermissionMapper.insertBatch(inserts);
+        }
+        scheduleRefreshAfterCommit();
+    }
+
+    private static SysRoleFieldPermission newRoleAccess(Long tenantId, String code, Long roleId, String field,
+                                                       FieldAccessLevel level, Long actor) {
+        SysRoleFieldPermission grant = new SysRoleFieldPermission();
+        grant.setTenantId(tenantId);
+        grant.setObjectCode(code);
+        grant.setRoleId(roleId);
+        grant.setFieldCode(field);
+        grant.setCanView(0);
+        grant.setCanEdit(0);
+        grant.setAccessLevel(level);
+        grant.setCreateBy(actor);
+        grant.setUpdateBy(actor);
+        grant.setCreateTime(LocalDateTime.now());
+        grant.setUpdateTime(grant.getCreateTime());
+        return grant;
     }
 
     @Override
@@ -230,9 +241,14 @@ public class FieldPermissionServiceImpl implements IFieldPermissionService {
 
         policyMapper.logicalDeleteByObject(tid, code, userId);
         rolePermissionMapper.logicalDeleteByObject(tid, code, userId);
+        insertLegacyPolicies(tid, code, userId, now, safeList(policies));
+        insertLegacyGrants(tid, code, userId, now, safeList(rolePermissions));
+        scheduleRefreshAfterCommit();
+    }
 
-        List<SysFieldAccessPolicy> policyList = policies == null ? List.of() : policies;
-        for (SysFieldAccessPolicy policy : policyList) {
+    private void insertLegacyPolicies(Long tid, String code, Long userId, LocalDateTime now,
+                                      List<SysFieldAccessPolicy> policies) {
+        for (SysFieldAccessPolicy policy : policies) {
             if (policy == null || StrUtil.isBlank(policy.getFieldCode())) {
                 continue;
             }
@@ -253,35 +269,31 @@ public class FieldPermissionServiceImpl implements IFieldPermissionService {
             policy.setUpdateTime(now);
             policyMapper.insert(policy);
         }
+    }
 
+    private void insertLegacyGrants(Long tid, String code, Long userId, LocalDateTime now,
+                                    List<SysRoleFieldPermission> rolePermissions) {
         List<SysRoleFieldPermission> grants = new ArrayList<>();
-        if (rolePermissions != null) {
-            for (SysRoleFieldPermission grant : rolePermissions) {
-                if (grant == null || grant.getRoleId() == null || StrUtil.isBlank(grant.getFieldCode())) {
-                    continue;
-                }
-                grant.setId(null);
-                grant.setTenantId(tid);
-                grant.setObjectCode(code);
-                grant.setFieldCode(grant.getFieldCode().trim());
-                grant.setCanView(grant.getCanView() != null && grant.getCanView() == 1 ? 1 : 0);
-                grant.setCanEdit(grant.getCanEdit() != null && grant.getCanEdit() == 1 ? 1 : 0);
-                if (grant.getCanEdit() == 1) {
-                    grant.setCanView(1);
-                }
-                grant.setDelFlag(0L);
-                grant.setCreateBy(userId);
-                grant.setUpdateBy(userId);
-                grant.setCreateTime(now);
-                grant.setUpdateTime(now);
-                grants.add(grant);
+        for (SysRoleFieldPermission grant : rolePermissions) {
+            if (grant == null || grant.getRoleId() == null || StrUtil.isBlank(grant.getFieldCode())) {
+                continue;
             }
+            grant.setId(null);
+            grant.setTenantId(tid);
+            grant.setObjectCode(code);
+            grant.setFieldCode(grant.getFieldCode().trim());
+            grant.setCanEdit(Integer.valueOf(1).equals(grant.getCanEdit()) ? 1 : 0);
+            grant.setCanView(grant.getCanEdit() == 1 || Integer.valueOf(1).equals(grant.getCanView()) ? 1 : 0);
+            grant.setDelFlag(0L);
+            grant.setCreateBy(userId);
+            grant.setUpdateBy(userId);
+            grant.setCreateTime(now);
+            grant.setUpdateTime(now);
+            grants.add(grant);
         }
         if (!grants.isEmpty()) {
             rolePermissionMapper.insertBatch(grants);
         }
-
-        scheduleRefreshAfterCommit();
     }
 
     @Override
@@ -297,7 +309,7 @@ public class FieldPermissionServiceImpl implements IFieldPermissionService {
     }
 
     @Override
-    public void reloadLocalCache() {
+    public synchronized void reloadLocalCache() {
         // 启动预热/跨实例刷新时可能尚无租户上下文；全量快照需跨租户加载。
         TenantContextHolder.executeIgnore(() -> {
             List<SysFieldAccessPolicy> policies = safeList(policyMapper.selectAllActive());
@@ -321,13 +333,7 @@ public class FieldPermissionServiceImpl implements IFieldPermissionService {
                 String objectKey = key(grant.getTenantId(), grant.getObjectCode().trim());
                 Map<String, GrantAgg> byField = grantMap.computeIfAbsent(objectKey, k -> new HashMap<>());
                 GrantAgg agg = byField.computeIfAbsent(grant.getFieldCode().trim(), k -> new GrantAgg());
-                if (grant.getCanView() != null && grant.getCanView() == 1) {
-                    agg.viewRoles.add(grant.getRoleId());
-                }
-                if (grant.getCanEdit() != null && grant.getCanEdit() == 1) {
-                    agg.editRoles.add(grant.getRoleId());
-                    agg.viewRoles.add(grant.getRoleId());
-                }
+                agg.add(grant);
             }
 
             this.snapshot = new Snapshot(policyMap, grantMap);
@@ -370,6 +376,28 @@ public class FieldPermissionServiceImpl implements IFieldPermissionService {
     private static final class GrantAgg {
         private final Set<Long> viewRoles = new HashSet<>();
         private final Set<Long> editRoles = new HashSet<>();
+        private final Map<Long, FieldAccessLevel> explicitLevels = new HashMap<>();
+        private boolean legacyRecord;
+
+        private void add(SysRoleFieldPermission grant) {
+            Long role = grant.getRoleId();
+            if (grant.getAccessLevel() == null) {
+                legacyRecord = true;
+            } else {
+                explicitLevels.put(role, grant.getAccessLevel());
+            }
+            if (Integer.valueOf(1).equals(grant.getCanView())) {
+                viewRoles.add(role);
+            }
+            if (Integer.valueOf(1).equals(grant.getCanEdit())) {
+                editRoles.add(role);
+                viewRoles.add(role);
+            }
+        }
+
+        private boolean hasLegacyGrants() {
+            return legacyRecord || !viewRoles.isEmpty() || !editRoles.isEmpty();
+        }
     }
 
     private record Snapshot(

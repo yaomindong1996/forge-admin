@@ -18,4 +18,17 @@ public @interface FieldAcl {
      * 业务对象编码，对应 sys_field_access_policy.object_code。
      */
     String objectCode();
+
+    /** 配置台显示名。省略时沿用已有配置的业务对象编码。 */
+    String label() default "";
+
+    Field[] fields() default {};
+
+    @Target({})
+    @Retention(RetentionPolicy.RUNTIME)
+    @interface Field {
+        String code();
+        String label();
+        String[] aliases() default {};
+    }
 }

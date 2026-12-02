@@ -18,8 +18,11 @@ import com.mdframe.forge.plugin.generator.mapper.AiCrudExportTaskMapper;
 import com.mdframe.forge.plugin.generator.service.excel.DynamicCrudExcelColumn;
 import com.mdframe.forge.plugin.generator.service.excel.DynamicCrudExcelRow;
 import com.mdframe.forge.plugin.generator.service.excel.DynamicCrudExcelValueAdapter;
+import com.mdframe.forge.starter.core.context.LoginUserContextHolder;
+import com.mdframe.forge.starter.core.context.LoginUserSnapshot;
 import com.mdframe.forge.starter.core.domain.PageQuery;
 import com.mdframe.forge.starter.core.exception.BusinessException;
+import com.mdframe.forge.starter.core.session.LoginUser;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import com.mdframe.forge.starter.datascope.context.DataScopeContext;
 import com.mdframe.forge.starter.datascope.model.FieldAclDecision;
@@ -98,12 +101,16 @@ public class DynamicCrudExcelService {
         DataScopeContext dataScopeContext = captureDataScopeContext();
         long totalCount = dynamicCrudService.countExportRows(configKey, query, dataScopeContext);
         if (totalCount > threshold) {
+            LoginUser actor = SessionHelper.getLoginUser();
+            if (actor == null || actor.getUserId() == null || actor.getTenantId() == null) {
+                throw new BusinessException(401, "请重新登录后导出");
+            }
             int batchSize = readPositiveIntConfig(CONFIG_BATCH_SIZE, DEFAULT_EXPORT_BATCH_SIZE, 100, 5000);
             int keepHours = readPositiveIntConfig(CONFIG_FILE_KEEP_HOURS, DEFAULT_FILE_KEEP_HOURS, 1, 720);
             AiCrudExportTask task = createExportTask(config, query, totalCount, keepHours);
             ExportExecutionContext context = new ExportExecutionContext(
                     task.getId(), resolveTenantId(), SessionHelper.getUserId(), SessionHelper.getMainOrgId(),
-                    dataScopeContext, totalCount, batchSize, keepHours);
+                    dataScopeContext, LoginUserSnapshot.copy(actor), totalCount, batchSize, keepHours);
             asyncExportWorker.getObject().executeAsync(task.getId(), configKey, query, context);
             return DynamicCrudExportResult.async(task.getId(), totalCount, threshold);
         }
@@ -149,8 +156,10 @@ public class DynamicCrudExcelService {
                                 String configKey,
                                 DynamicCrudQuery query,
                                 ExportExecutionContext context) {
-        TenantContextHolder.executeWithTenant(context.tenantId(), () ->
-                doExecuteAsyncExportTask(taskId, configKey, query, context));
+        try (var scope = LoginUserContextHolder.open(context.actor())) {
+            TenantContextHolder.executeWithTenant(context.tenantId(), () ->
+                    doExecuteAsyncExportTask(taskId, configKey, query, context));
+        }
     }
 
     private void doExecuteAsyncExportTask(Long taskId,
@@ -357,6 +366,9 @@ public class DynamicCrudExcelService {
             }
             if (decision.isHidden(column.getField())) {
                 continue;
+            }
+            if (decision.isMasked(column.getField())) {
+                column.setTargetField(null);
             }
             filtered.add(column);
         }
@@ -821,6 +833,7 @@ public class DynamicCrudExcelService {
                                          Long userId,
                                          Long createDept,
                                          DataScopeContext dataScopeContext,
+                                         LoginUser actor,
                                          long totalCount,
                                          int batchSize,
                                          int keepHours) {

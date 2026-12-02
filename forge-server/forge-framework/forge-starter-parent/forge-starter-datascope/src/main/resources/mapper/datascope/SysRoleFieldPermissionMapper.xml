@@ -12,6 +12,7 @@
         <result property="fieldCode" column="field_code"/>
         <result property="canView" column="can_view"/>
         <result property="canEdit" column="can_edit"/>
+        <result property="accessLevel" column="access_level"/>
         <result property="createBy" column="create_by"/>
         <result property="createTime" column="create_time"/>
         <result property="createDept" column="create_dept"/>
@@ -21,7 +22,7 @@
     </resultMap>
 
     <sql id="BaseColumns">
-        id, tenant_id, role_id, object_code, field_code, can_view, can_edit,
+        id, tenant_id, role_id, object_code, field_code, can_view, can_edit, access_level,
         create_by, create_time, create_dept, update_by, update_time, del_flag
     </sql>
 
@@ -41,6 +42,29 @@
         ORDER BY field_code, role_id
     </select>
 
+    <select id="selectByRoleAndObject" resultMap="SysRoleFieldPermissionResultMap">
+        SELECT <include refid="BaseColumns"/>
+        FROM sys_role_field_permission
+        WHERE tenant_id = #{tenantId}
+          AND object_code = #{objectCode}
+          AND role_id = #{roleId}
+          AND del_flag = 0
+    </select>
+
+    <update id="updateAccessLevel">
+        UPDATE sys_role_field_permission
+        SET access_level = #{level,jdbcType=VARCHAR},
+            del_flag = CASE
+                WHEN #{level,jdbcType=VARCHAR} IS NULL AND can_view = 0 AND can_edit = 0 THEN id
+                ELSE del_flag
+            END,
+            update_by = #{updateBy},
+            update_time = CURRENT_TIMESTAMP
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+          AND del_flag = 0
+    </update>
+
     <update id="logicalDeleteByObject">
         UPDATE sys_role_field_permission
         SET del_flag = id,
@@ -53,13 +77,13 @@
 
     <insert id="insertBatch">
         INSERT INTO sys_role_field_permission (
-            tenant_id, role_id, object_code, field_code, can_view, can_edit,
+            tenant_id, role_id, object_code, field_code, can_view, can_edit, access_level,
             create_by, create_time, create_dept, update_by, update_time, del_flag
         ) VALUES
         <foreach collection="list" item="item" separator=",">
             (
                 #{item.tenantId}, #{item.roleId}, #{item.objectCode}, #{item.fieldCode},
-                #{item.canView}, #{item.canEdit},
+                #{item.canView}, #{item.canEdit}, #{item.accessLevel,jdbcType=VARCHAR},
                 #{item.createBy}, #{item.createTime}, #{item.createDept},
                 #{item.updateBy}, #{item.updateTime}, 0
             )

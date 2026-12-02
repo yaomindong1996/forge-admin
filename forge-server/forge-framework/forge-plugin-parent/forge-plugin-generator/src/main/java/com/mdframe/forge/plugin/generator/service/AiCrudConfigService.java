@@ -786,7 +786,7 @@ public class AiCrudConfigService extends ServiceImpl<AiCrudConfigMapper, AiCrudC
             return;
         }
         FieldAclDecision decision = service.resolve(config.getConfigKey());
-        vo.setSearchSchema(FieldAclSchemaTrimmer.trimSchema(vo.getSearchSchema(), decision));
+        vo.setSearchSchema(FieldAclSchemaTrimmer.trimSearchSchema(vo.getSearchSchema(), decision));
         vo.setColumnsSchema(FieldAclSchemaTrimmer.trimSchema(vo.getColumnsSchema(), decision));
         vo.setEditSchema(FieldAclSchemaTrimmer.trimSchema(vo.getEditSchema(), decision));
         vo.setFieldPermissions(FieldAclSchemaTrimmer.toFieldPermissions(decision));

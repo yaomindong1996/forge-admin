@@ -18,6 +18,17 @@ public final class FieldAclSchemaTrimmer {
     private FieldAclSchemaTrimmer() {
     }
 
+    public static Object trimSearchSchema(Object schema, FieldAclDecision decision) {
+        if (!(schema instanceof Collection<?> fields) || decision == null
+                || decision.getHiddenFields().isEmpty() && decision.getMaskedFields().isEmpty()) {
+            return schema;
+        }
+        return fields.stream()
+                .filter(node -> !(node instanceof Map<?, ?> field)
+                        || decision.canViewClear(firstText(field, "field", "prop", "dataIndex", "key", "name")))
+                .toList();
+    }
+
     public static Object trimSchema(Object schema, FieldAclDecision decision) {
         if (!(schema instanceof Collection<?> collection) || decision == null) {
             return schema;
@@ -33,25 +44,30 @@ public final class FieldAclSchemaTrimmer {
                 continue;
             }
             String field = firstText(mapNode, "field", "prop", "dataIndex", "key", "name");
-            if (field != null && hidden.contains(field)) {
+            if (decision.isHidden(field)) {
                 continue;
             }
             Map<String, Object> copy = new LinkedHashMap<>();
-            for (Map.Entry<?, ?> entry : mapNode.entrySet()) {
-                if (entry.getKey() != null) {
-                    copy.put(String.valueOf(entry.getKey()), entry.getValue());
+            mapNode.forEach((key, value) -> {
+                if (key != null) {
+                    copy.put(String.valueOf(key), value);
                 }
-            }
-            if (field != null && (decision.isMasked(field) || decision.getReadonlyFields().contains(field))) {
-                copy.put("readonly", true);
-                copy.put("disabled", true);
-                if (decision.isMasked(field)) {
-                    copy.put("fieldAclMasked", true);
-                }
-            }
+            });
+            applyFieldFlags(copy, field, decision);
             result.add(copy);
         }
         return result;
+    }
+
+    private static void applyFieldFlags(Map<String, Object> node, String field, FieldAclDecision decision) {
+        if (field == null || !decision.isMasked(field) && !decision.getReadonlyFields().contains(field)) {
+            return;
+        }
+        node.put("readonly", true);
+        node.put("disabled", true);
+        if (decision.isMasked(field)) {
+            node.put("fieldAclMasked", true);
+        }
     }
 
     public static List<Map<String, Object>> toFieldPermissions(FieldAclDecision decision) {

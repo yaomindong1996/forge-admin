@@ -1,10 +1,9 @@
 package com.mdframe.forge.starter.datascope.fieldacl;
 
 import cn.hutool.core.util.StrUtil;
+import com.mdframe.forge.starter.core.exception.BusinessException;
 import com.mdframe.forge.starter.datascope.model.FieldAclDecision;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,20 +48,13 @@ public final class FieldAclSupport {
             return;
         }
         for (String field : decision.getHiddenFields()) {
-            removeIgnoreCase(row, field);
+            row.keySet().removeIf(key -> matchesKey(key, field));
         }
         BiFunction<Object, FieldAclDecision.MaskRule, Object> effectiveMasker =
                 masker == null ? FieldAclSupport::defaultMask : masker;
         for (Map.Entry<String, FieldAclDecision.MaskRule> entry : decision.getMaskedFields().entrySet()) {
-            String key = findKey(row, entry.getKey());
-            if (key == null) {
-                continue;
-            }
-            Object value = row.get(key);
-            if (value == null) {
-                continue;
-            }
-            row.put(key, effectiveMasker.apply(value, entry.getValue()));
+            row.replaceAll((key, value) -> matchesKey(key, entry.getKey()) && value != null
+                    ? effectiveMasker.apply(value, entry.getValue()) : value);
         }
     }
 
@@ -73,87 +65,47 @@ public final class FieldAclSupport {
         if (data == null || data.isEmpty() || decision == null) {
             return;
         }
-        Set<String> blocked = decision.blockedWriteFields();
-        if (blocked.isEmpty()) {
-            // 受限字段未授权编辑时 writable 为空也不代表开放；仅剔除明确受限且不可写的
-            for (String field : decision.getHiddenFields()) {
-                removeIgnoreCase(data, field);
-            }
-            for (String field : decision.getMaskedFields().keySet()) {
-                removeIgnoreCase(data, field);
-            }
-            for (String field : decision.getReadonlyFields()) {
-                if (!decision.getWritableFields().contains(field)) {
-                    removeIgnoreCase(data, field);
-                }
-            }
-            return;
-        }
-        for (String field : blocked) {
-            removeIgnoreCase(data, field);
-        }
+        stripWritePayload(data, decision.blockedWriteFields());
     }
 
-    public static Object applyReadBean(Object bean, FieldAclDecision decision) {
-        return applyReadBean(bean, decision, FieldAclSupport::defaultMask);
+    public static boolean stripWritePayload(Object payload, Set<String> blocked) {
+        if (payload instanceof Map<?, ?> map) {
+            return map.keySet().removeIf(key -> key instanceof String name
+                    && blocked.stream().anyMatch(field -> matchesKey(name, field)));
+        }
+        boolean changed = false;
+        if (payload instanceof Collection<?> collection) {
+            for (Object item : collection) {
+                changed |= stripWritePayload(item, blocked);
+            }
+        }
+        return changed;
     }
 
     @SuppressWarnings("unchecked")
-    public static Object applyReadBean(Object bean,
-                                       FieldAclDecision decision,
-                                       BiFunction<Object, FieldAclDecision.MaskRule, Object> masker) {
-        if (bean == null || decision == null) {
-            return bean;
-        }
-        if (bean instanceof Map<?, ?> map) {
-            Map<String, Object> casted = (Map<String, Object>) map;
-            applyReadMap(casted, decision, masker);
-            return casted;
-        }
-        if (bean instanceof Collection<?> collection) {
-            for (Object item : collection) {
-                applyReadBean(item, decision, masker);
+    public static void applyReadPayload(Object payload, FieldAclDecision decision, Map<String, List<String>> aliases) {
+        if (payload instanceof Map<?, ?> map) {
+            if (map.get("records") instanceof Collection<?> records) {
+                applyReadPayload(records, decision, aliases);
             }
-            return bean;
-        }
-        Class<?> type = bean.getClass();
-        if (isJdkType(type)) {
-            return bean;
-        }
-        // MyBatis-Plus Page / 常见分页包装：递归 records
-        try {
-            Field recordsField = findField(type, "records");
-            if (recordsField != null) {
-                recordsField.setAccessible(true);
-                Object records = recordsField.get(bean);
-                applyReadBean(records, decision, masker);
-            }
-        } catch (Exception ignored) {
-            // ignore
-        }
-        for (Field field : type.getDeclaredFields()) {
-            if (Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers())) {
-                continue;
-            }
-            String name = field.getName();
-            try {
-                field.setAccessible(true);
-                if (decision.isHidden(name)) {
-                    field.set(bean, null);
-                    continue;
-                }
-                FieldAclDecision.MaskRule rule = decision.getMaskedFields().get(name);
-                if (rule != null) {
-                    Object value = field.get(bean);
-                    if (value != null) {
-                        field.set(bean, masker == null ? defaultMask(value, rule) : masker.apply(value, rule));
-                    }
-                }
-            } catch (Exception ignored) {
-                // best-effort on reflective beans
+            Map<String, Object> row = (Map<String, Object>) map;
+            removeProtectedReadAliases(row, decision, aliases);
+            applyReadMap(row, decision);
+        } else if (payload instanceof Collection<?> collection) {
+            for (Object row : collection) {
+                applyReadPayload(row, decision, aliases);
             }
         }
-        return bean;
+    }
+
+    public static void removeProtectedReadAliases(Map<String, Object> row, FieldAclDecision decision,
+                                                  Map<String, List<String>> aliases) {
+        aliases.forEach((field, outputs) -> {
+            if (!decision.canViewClear(field)) {
+                row.keySet().removeIf(key -> !matchesKey(key, field)
+                        && outputs.stream().anyMatch(alias -> matchesKey(key, alias)));
+            }
+        });
     }
 
     public static Object defaultMask(Object value, FieldAclDecision.MaskRule rule) {
@@ -230,28 +182,17 @@ public final class FieldAclSupport {
         return text.charAt(0) + "*".repeat(Math.max(1, text.length() - 1));
     }
 
-    private static void removeIgnoreCase(Map<String, Object> row, String field) {
-        String key = findKey(row, field);
-        if (key != null) {
-            row.remove(key);
-        }
+    public static boolean matchesKey(String key, String field) {
+        return key != null && field != null
+                && (key.equalsIgnoreCase(field) || key.equalsIgnoreCase(camelToSnake(field)));
     }
 
-    private static String findKey(Map<String, Object> row, String field) {
-        if (row.containsKey(field)) {
-            return field;
-        }
-        for (String key : row.keySet()) {
-            if (key != null && key.equalsIgnoreCase(field)) {
-                return key;
+    public static void assertReadableQueryFields(Collection<String> fields, Set<String> blockedFields) {
+        for (String field : fields) {
+            if (blockedFields.stream().anyMatch(blocked -> matchesKey(field, blocked))) {
+                throw new BusinessException(403, "当前角色不能按该字段查询或排序");
             }
         }
-        // snake_case fallback
-        String snake = camelToSnake(field);
-        if (row.containsKey(snake)) {
-            return snake;
-        }
-        return null;
     }
 
     private static String camelToSnake(String input) {
@@ -273,23 +214,4 @@ public final class FieldAclSupport {
         return sb.toString();
     }
 
-    private static boolean isJdkType(Class<?> type) {
-        return type.isPrimitive()
-                || type.getName().startsWith("java.")
-                || type.getName().startsWith("javax.")
-                || type.isEnum()
-                || type.isArray();
-    }
-
-    private static Field findField(Class<?> type, String name) {
-        Class<?> current = type;
-        while (current != null && current != Object.class) {
-            try {
-                return current.getDeclaredField(name);
-            } catch (NoSuchFieldException ignored) {
-                current = current.getSuperclass();
-            }
-        }
-        return null;
-    }
 }

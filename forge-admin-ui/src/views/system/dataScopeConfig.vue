@@ -12,18 +12,18 @@
                   <span class="i-lucide:circle-help" aria-hidden="true" />
                 </button>
               </template>
-              数据范围限制行可见性；字段权限控制列的隐藏/打码。二者共用本页，按业务对象统一治理。
+              数据范围决定能查看哪些记录。字段权限按角色设置每个字段的查看和编辑方式。
             </NTooltip>
           </div>
           <div class="data-permission-workbench__desc">
-            按页面配置数据范围与字段脱敏
+            设置记录可见范围和角色字段权限
           </div>
         </div>
       </div>
     </div>
 
     <NTabs v-model:value="activeTab" type="line" class="data-permission-tabs" animated>
-      <NTabPane name="scope" display-directive="show">
+      <NTabPane name="scope" display-directive="show:lazy">
         <template #tab>
           <span class="data-permission-tab-label">
             <span class="i-lucide:list-filter data-permission-tab-icon" aria-hidden="true" />
@@ -173,7 +173,7 @@
 <script setup>
 import { useMediaQuery } from '@vueuse/core'
 import { NButton, NCollapse, NCollapseItem, NDropdown, NInput, NSelect, NTabPane, NTabs, NTooltip } from 'naive-ui'
-import { computed, h, onMounted, ref, watch } from 'vue'
+import { computed, h, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AiCrudPage } from '@/components/ai-form'
 import SystemTableCell from '@/components/common/SystemTableCell.vue'
@@ -525,9 +525,10 @@ async function loadPageOptions() {
   }
 }
 
-onMounted(() => {
-  loadPageOptions()
-})
+watch(activeTab, (tab) => {
+  if (tab === 'scope' && !pageOptions.value.length)
+    loadPageOptions()
+}, { immediate: true })
 </script>
 
 <style scoped>

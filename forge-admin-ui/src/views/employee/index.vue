@@ -6,6 +6,7 @@
       如需自定义功能，可在 AiCrudPage 上添加插槽，如 #toolbar-end、#form-xxx 等
     -->
     <AiCrudPage
+      v-if="fieldAccess"
       ref="crudRef"
       :api-config="apiConfig"
       :search-schema="computedSearchSchema"
@@ -13,11 +14,20 @@
       :edit-schema="computedEditSchema"
       row-key="id"
     />
+    <NAlert v-else-if="fieldAccessError" type="error">
+      字段权限加载失败。
+      <NButton text type="primary" @click="loadFieldAccess">
+        重试
+      </NButton>
+    </NAlert>
+    <NSkeleton v-else text :repeat="4" :height="40" />
   </div>
 </template>
 
 <script setup>
+import { NAlert, NButton, NSkeleton } from 'naive-ui'
 import { computed, h, onMounted, ref } from 'vue'
+import { getEffectiveFieldPermission } from '@/api/system/fieldPermission'
 import { AiCrudPage } from '@/components/ai-form'
 import DictTag from '@/components/DictTag.vue'
 import { getDictData } from '@/composables/useDict'
@@ -25,6 +35,23 @@ import { getDictData } from '@/composables/useDict'
 defineOptions({ name: 'Employee' })
 
 const crudRef = ref(null)
+const fieldAccess = ref(null)
+const fieldAccessError = ref(false)
+const hiddenFields = computed(() => new Set(fieldAccess.value?.hiddenFields || []))
+const readonlyFields = computed(() => new Set(fieldAccess.value?.readonlyFields || []))
+const maskedFields = computed(() => new Set((fieldAccess.value?.maskedFields || []).map(item => item.field)))
+
+async function loadFieldAccess() {
+  fieldAccessError.value = false
+  try {
+    const result = await getEffectiveFieldPermission('employee')
+    fieldAccess.value = result?.data ?? result
+  }
+  catch {
+    fieldAccessError.value = true
+  }
+}
+onMounted(loadFieldAccess)
 
 // ── 接口配置（基于生成的 Controller 接口）──────────────────────────────────
 const apiConfig = {
@@ -176,7 +203,7 @@ onMounted(preloadDicts)
 
 // ── 表格列转换（注入 dictTag render 函数） ────────────────────────────────
 const computedColumns = computed(() =>
-  columnsSchema.map((col) => {
+  columnsSchema.filter(col => !hiddenFields.value.has(col.prop)).map((col) => {
     // 字典翻译字段：直接显示后端返回的 xxxName 字段
     if (col._transName) {
       return {
@@ -208,6 +235,18 @@ function transformFields(fields) {
   })
 }
 
-const computedSearchSchema = computed(() => transformFields(searchSchema))
-const computedEditSchema = computed(() => transformFields(editSchema))
+const computedSearchSchema = computed(() => transformFields(searchSchema.filter(field =>
+  !hiddenFields.value.has(field.field) && !maskedFields.value.has(field.field),
+)))
+const computedEditSchema = computed(() => transformFields(editSchema
+  .filter(field => !hiddenFields.value.has(field.field))
+  .map((field) => {
+    if (maskedFields.value.has(field.field)) {
+      return { field: field.field, label: field.label, type: 'input', props: { readonly: true } }
+    }
+    if (readonlyFields.value.has(field.field)) {
+      return { ...field, required: false, props: { ...field.props, disabled: true } }
+    }
+    return field
+  })))
 </script>

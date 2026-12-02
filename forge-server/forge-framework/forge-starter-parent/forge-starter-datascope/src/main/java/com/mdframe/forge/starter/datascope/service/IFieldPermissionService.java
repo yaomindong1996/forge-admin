@@ -3,9 +3,11 @@ package com.mdframe.forge.starter.datascope.service;
 import com.mdframe.forge.starter.datascope.entity.SysFieldAccessPolicy;
 import com.mdframe.forge.starter.datascope.entity.SysRoleFieldPermission;
 import com.mdframe.forge.starter.datascope.model.FieldAclDecision;
+import com.mdframe.forge.starter.datascope.model.FieldAccessLevel;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 通用字段级权限：按 objectCode + 当前角色决议 HIDE/MASK/可写。
@@ -33,6 +35,9 @@ public interface IFieldPermissionService {
                              String objectCode,
                              List<SysFieldAccessPolicy> policies,
                              List<SysRoleFieldPermission> rolePermissions);
+
+    /** 仅更新当前角色在业务对象上的指定字段。 */
+    void updateRoleAccess(Long tenantId, String objectCode, Long roleId, Map<String, FieldAccessLevel> changes);
 
     /**
      * 删除某业务对象下全部字段策略与角色授权。

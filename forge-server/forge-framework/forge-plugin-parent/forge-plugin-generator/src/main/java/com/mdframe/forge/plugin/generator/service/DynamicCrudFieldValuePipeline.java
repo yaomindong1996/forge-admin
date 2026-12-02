@@ -83,9 +83,10 @@ final class DynamicCrudFieldValuePipeline {
         applyMoneyDisplayProjection(rows, config);
         applyStructuredFieldDisplayProjection(rows, config);
         applyVirtualFormulas(config, rows, false);
-        applyDictTranslation(rows, buildEffectiveTransConfig(config), false);
+        String translations = buildEffectiveTransConfig(config);
+        applyDictTranslation(rows, translations, false);
         applyDesensitize(rows, config.getDesensitizeConfig(), false);
-        applyFieldAcl(rows, config);
+        applyFieldAcl(rows, config, translations);
     }
 
     void applyPrintRead(List<Map<String, Object>> rows, AiCrudConfig config) {
@@ -94,9 +95,10 @@ final class DynamicCrudFieldValuePipeline {
         applyMoneyDisplayProjection(rows, config);
         applyStructuredFieldDisplayProjection(rows, config);
         applyVirtualFormulas(config, rows, true);
-        applyDictTranslation(rows, buildEffectiveTransConfig(config), true);
+        String translations = buildEffectiveTransConfig(config);
+        applyDictTranslation(rows, translations, true);
         applyDesensitize(rows, config.getDesensitizeConfig(), true);
-        applyFieldAcl(rows, config);
+        applyFieldAcl(rows, config, translations);
     }
 
     void applyFieldAclWrite(Map<String, Object> data, AiCrudConfig config) {
@@ -107,10 +109,34 @@ final class DynamicCrudFieldValuePipeline {
             return;
         }
         FieldAclDecision decision = fieldPermissionService.resolve(config.getConfigKey());
-        FieldAclSupport.stripWriteMap(data, decision);
+        Set<String> blocked = new HashSet<>(decision.blockedWriteFields());
+        if (!blocked.isEmpty()) {
+            fieldAclAliases(config, blocked).values().forEach(blocked::addAll);
+            FieldAclSupport.stripWritePayload(data, blocked);
+        }
     }
 
-    private void applyFieldAcl(List<Map<String, Object>> rows, AiCrudConfig config) {
+    void assertFieldAclQuery(AiCrudConfig config, Map<String, Object> searchParams, String orderBy) {
+        assertReadableQueryFields(config, searchParams == null ? Set.of() : searchParams.keySet(), orderBy);
+    }
+
+    void assertReadableQueryFields(AiCrudConfig config, Collection<String> filterFields, String orderBy) {
+        if (fieldPermissionService == null || StringUtils.isBlank(config.getConfigKey())) {
+            return;
+        }
+        Set<String> blocked = fieldPermissionService.resolve(config.getConfigKey()).blockedQueryFields();
+        if (blocked.isEmpty()) {
+            return;
+        }
+        List<String> requested = new ArrayList<>(filterFields);
+        if (StringUtils.isNotBlank(orderBy)) {
+            Arrays.stream(orderBy.split(",")).map(String::trim).forEach(requested::add);
+        }
+        fieldAclAliases(config, blocked).values().forEach(blocked::addAll);
+        FieldAclSupport.assertReadableQueryFields(requested, blocked);
+    }
+
+    private void applyFieldAcl(List<Map<String, Object>> rows, AiCrudConfig config, String translations) {
         if (rows == null || rows.isEmpty() || config == null || fieldPermissionService == null) {
             return;
         }
@@ -118,7 +144,62 @@ final class DynamicCrudFieldValuePipeline {
             return;
         }
         FieldAclDecision decision = fieldPermissionService.resolve(config.getConfigKey());
+        Set<String> protectedFields = decision.blockedQueryFields();
+        if (protectedFields.isEmpty()) {
+            return;
+        }
+        Map<String, List<String>> aliases = fieldAclAliases(config, protectedFields);
+        if (StringUtils.isNotBlank(translations)) {
+            addTranslationAliases(translations, protectedFields, aliases);
+        }
+        for (Map<String, Object> row : rows) {
+            if (row != null) {
+                FieldAclSupport.removeProtectedReadAliases(row, decision, aliases);
+            }
+        }
         FieldAclSupport.applyReadMaps(rows, decision);
+    }
+
+    private Map<String, List<String>> fieldAclAliases(AiCrudConfig config, Set<String> protectedFields) {
+        Map<String, List<String>> aliases = new LinkedHashMap<>();
+        LowcodeModelSchema model = parseModelSchema(config);
+        if (model == null || model.getFields() == null) {
+            return aliases;
+        }
+        for (LowcodeFieldSchema field : model.getFields()) {
+            if (field != null && protectedFields.contains(field.getField())) {
+                List<String> outputs = new ArrayList<>();
+                addAlias(outputs, field.getColumnName());
+                if (field.isSelectionLabelField()) {
+                    addAlias(outputs, field.referenceDisplayFieldName());
+                    addAlias(outputs, field.referenceDisplayColumnName());
+                }
+                aliases.put(field.getField(), outputs);
+            }
+        }
+        return aliases;
+    }
+
+    private void addTranslationAliases(String translations, Set<String> fields, Map<String, List<String>> aliases) {
+        try {
+            JsonNode rules = objectMapper.readTree(translations);
+            for (String field : fields) {
+                JsonNode rule = rules.path(field);
+                if (rule.isObject()) {
+                    addAlias(aliases.computeIfAbsent(field, key -> new ArrayList<>()),
+                            rule.path("targetField").asText(field + "Name"));
+                }
+            }
+        } catch (Exception exception) {
+            throw new BusinessException("无法校验字段翻译权限");
+        }
+    }
+
+    private static void addAlias(List<String> aliases, String name) {
+        if (StringUtils.isNotBlank(name)) {
+            aliases.add(name);
+            aliases.add(DynamicQueryGenerator.snakeToCamel(name));
+        }
     }
 
     void applyMoneyStorageWrite(Map<String, Object> data, AiCrudConfig config) {
