@@ -45,132 +45,132 @@
             数据范围
           </span>
         </template>
-  <AiCrudPage
-    ref="crudRef"
-    class="data-scope-page"
-    api="/system/dataScopeConfig"
-    :api-config="apiConfig"
-    :search-schema="searchSchema"
-    :columns="tableColumns"
-    :edit-schema="editSchema"
-    :before-render-form="beforeRenderForm"
-    :before-submit="beforeSubmit"
-    row-key="id"
-    add-button-text="新增规则"
-    :show-render-mode-switch="false"
-    :table-props="{ showRefresh: false }"
-    :load-detail-on-edit="true"
-    :edit-grid-cols="24"
-    edit-label-placement="top"
-    edit-label-align="left"
-    :edit-x-gap="16"
-    :edit-y-gap="8"
-    edit-form-class="system-edit-form"
-    edit-size="small"
-    form-open-mode="drawer"
-    :modal-width="isNarrow ? '100vw' : '960px'"
-    :hide-form-section-nav="true"
-    :hide-selection="true"
-    :hide-batch-delete="true"
-    :scroll-x="isNarrow ? 334 : 920"
-    :search-grid-cols="isNarrow ? 1 : 3"
-    :search-max-visible-fields="2"
-    :search-y-gap="8"
-    search-label-width="84"
-    @submit-success="handleSaved"
-  >
-    <template #toolbar-end>
-      <NTooltip trigger="hover">
-        <template #trigger>
-          <NButton size="small" :loading="refreshing" :disabled="refreshing" @click="refreshPermissions">
-            <template #icon>
-              <span class="i-lucide:refresh-cw" aria-hidden="true" />
-            </template>
-            刷新数据权限
-          </NButton>
-        </template>
-        配置保存后自动更新。相关页面仍显示旧的数据范围时，可手动刷新，再重新查询。
-      </NTooltip>
-    </template>
-    <template #toolbar-right-start>
-      <span class="permission-update-hint" role="status">{{ refreshHint }}</span>
-      <NButton size="small" quaternary @click="crudRef?.refresh()">
-        刷新列表
-      </NButton>
-    </template>
-
-    <template #form-resourceCode="{ value, updateValue, formData }">
-      <NSelect
-        :value="value"
-        filterable
-        tag
-        clearable
-        :options="pageOptions"
-        placeholder="选择要设置数据范围的页面"
-        @update:value="(next) => handlePageChange(next, updateValue, formData)"
-      />
-    </template>
-
-    <template #form-technicalConfig="{ formData }">
-      <NCollapse v-model:expanded-names="expandedTechnical">
-        <NCollapseItem name="technical" title="技术配置">
-          <template #header-extra>
-            <span class="technical-summary">{{ formData.mapperMethod ? '已绑定查询方法' : '待完善 · 必填' }}</span>
+        <AiCrudPage
+          ref="crudRef"
+          class="data-scope-page"
+          api="/system/dataScopeConfig"
+          :api-config="apiConfig"
+          :search-schema="searchSchema"
+          :columns="tableColumns"
+          :edit-schema="editSchema"
+          :before-render-form="beforeRenderForm"
+          :before-submit="beforeSubmit"
+          row-key="id"
+          add-button-text="新增规则"
+          :show-render-mode-switch="false"
+          :table-props="{ showRefresh: false }"
+          :load-detail-on-edit="true"
+          :edit-grid-cols="24"
+          edit-label-placement="top"
+          edit-label-align="left"
+          :edit-x-gap="16"
+          :edit-y-gap="8"
+          edit-form-class="system-edit-form"
+          edit-size="small"
+          form-open-mode="drawer"
+          :modal-width="isNarrow ? '100vw' : '960px'"
+          :hide-form-section-nav="true"
+          :hide-selection="true"
+          :hide-batch-delete="true"
+          :scroll-x="isNarrow ? 334 : 920"
+          :search-grid-cols="isNarrow ? 1 : 3"
+          :search-max-visible-fields="2"
+          :search-y-gap="8"
+          search-label-width="84"
+          @submit-success="handleSaved"
+        >
+          <template #toolbar-end>
+            <NTooltip trigger="hover">
+              <template #trigger>
+                <NButton size="small" :loading="refreshing" :disabled="refreshing" @click="refreshPermissions">
+                  <template #icon>
+                    <span class="i-lucide:refresh-cw" aria-hidden="true" />
+                  </template>
+                  刷新数据权限
+                </NButton>
+              </template>
+              配置保存后自动更新。相关页面仍显示旧的数据范围时，可手动刷新，再重新查询。
+            </NTooltip>
           </template>
-          <div class="technical-fields">
-            <p class="technical-intro">
-              由技术人员绑定查询方法和数据库字段。日常启停无需修改。
-            </p>
-            <label class="technical-field">
-              <span>查询方法 <span class="required-mark">*</span></span>
-              <div class="mapper-field">
-                <NInput
-                  :value="formData.mapperMethod"
-                  type="textarea"
-                  :autosize="{ minRows: 2, maxRows: 4 }"
-                  placeholder="完整方法名，必须与 XML 中 namespace.方法名 一致，例如：&#10;com.mdframe.forge.plugin.system.mapper.SysUserMapper.selectUserPage"
-                  @update:value="value => patchForm(formData, 'mapperMethod', value)"
-                />
-                <div class="mapper-field__hint">
-                  必须与后台查询方法一致，选择适用页面不会自动完成绑定。
-                </div>
-                <div class="mapper-field__examples">
-                  <button
-                    v-for="item in mapperExamples"
-                    :key="item.value"
-                    type="button"
-                    class="mapper-example"
-                    @click="patchForm(formData, 'mapperMethod', item.value)"
-                  >
-                    <span>{{ item.label }}</span>
-                    <code>{{ shortMapper(item.value) }}</code>
-                  </button>
-                </div>
-              </div>
-            </label>
-            <label class="technical-field">
-              <span>主表别名</span>
-              <NInput :value="formData.tableAlias" placeholder="如 t，查询无别名可留空" @update:value="value => patchForm(formData, 'tableAlias', value)" />
-            </label>
-            <div class="technical-field-grid">
-              <label class="technical-field">
-                <span>用户区划字段（选填）</span>
-                <NInput :value="formData.userRegionColumn" placeholder="关联用户表时使用" @update:value="value => patchForm(formData, 'userRegionColumn', value)" />
-              </label>
-              <label class="technical-field">
-                <span>用户表别名（选填）</span>
-                <NInput :value="formData.userTableAlias" placeholder="如 u" @update:value="value => patchForm(formData, 'userTableAlias', value)" />
-              </label>
-            </div>
-          </div>
-        </NCollapseItem>
-      </NCollapse>
-    </template>
+          <template #toolbar-right-start>
+            <span class="permission-update-hint" role="status">{{ refreshHint }}</span>
+            <NButton size="small" quaternary @click="crudRef?.refresh()">
+              刷新列表
+            </NButton>
+          </template>
 
-    <template #form-scopeRules="{ formData }">
-      <DataScopeRuleEditor :form-data="formData" @update="(field, value) => patchForm(formData, field, value)" />
-    </template>
-  </AiCrudPage>
+          <template #form-resourceCode="{ value, updateValue, formData }">
+            <NSelect
+              :value="value"
+              filterable
+              tag
+              clearable
+              :options="pageOptions"
+              placeholder="选择要设置数据范围的页面"
+              @update:value="(next) => handlePageChange(next, updateValue, formData)"
+            />
+          </template>
+
+          <template #form-technicalConfig="{ formData }">
+            <NCollapse v-model:expanded-names="expandedTechnical">
+              <NCollapseItem name="technical" title="技术配置">
+                <template #header-extra>
+                  <span class="technical-summary">{{ formData.mapperMethod ? '已绑定查询方法' : '待完善 · 必填' }}</span>
+                </template>
+                <div class="technical-fields">
+                  <p class="technical-intro">
+                    由技术人员绑定查询方法和数据库字段。日常启停无需修改。
+                  </p>
+                  <label class="technical-field">
+                    <span>查询方法 <span class="required-mark">*</span></span>
+                    <div class="mapper-field">
+                      <NInput
+                        :value="formData.mapperMethod"
+                        type="textarea"
+                        :autosize="{ minRows: 2, maxRows: 4 }"
+                        placeholder="完整方法名，必须与 XML 中 namespace.方法名 一致，例如：&#10;com.mdframe.forge.plugin.system.mapper.SysUserMapper.selectUserPage"
+                        @update:value="value => patchForm(formData, 'mapperMethod', value)"
+                      />
+                      <div class="mapper-field__hint">
+                        必须与后台查询方法一致，选择适用页面不会自动完成绑定。
+                      </div>
+                      <div class="mapper-field__examples">
+                        <button
+                          v-for="item in mapperExamples"
+                          :key="item.value"
+                          type="button"
+                          class="mapper-example"
+                          @click="patchForm(formData, 'mapperMethod', item.value)"
+                        >
+                          <span>{{ item.label }}</span>
+                          <code>{{ shortMapper(item.value) }}</code>
+                        </button>
+                      </div>
+                    </div>
+                  </label>
+                  <label class="technical-field">
+                    <span>主表别名</span>
+                    <NInput :value="formData.tableAlias" placeholder="如 t，查询无别名可留空" @update:value="value => patchForm(formData, 'tableAlias', value)" />
+                  </label>
+                  <div class="technical-field-grid">
+                    <label class="technical-field">
+                      <span>用户区划字段（选填）</span>
+                      <NInput :value="formData.userRegionColumn" placeholder="关联用户表时使用" @update:value="value => patchForm(formData, 'userRegionColumn', value)" />
+                    </label>
+                    <label class="technical-field">
+                      <span>用户表别名（选填）</span>
+                      <NInput :value="formData.userTableAlias" placeholder="如 u" @update:value="value => patchForm(formData, 'userTableAlias', value)" />
+                    </label>
+                  </div>
+                </div>
+              </NCollapseItem>
+            </NCollapse>
+          </template>
+
+          <template #form-scopeRules="{ formData }">
+            <DataScopeRuleEditor :form-data="formData" @update="(field, value) => patchForm(formData, field, value)" />
+          </template>
+        </AiCrudPage>
       </NTabPane>
       <NTabPane name="field" class="data-permission-pane" display-directive="show:lazy">
         <template #tab>

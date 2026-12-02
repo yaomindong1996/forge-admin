@@ -21,3 +21,5 @@
 
 - 从社区版 `main` 发布 Admin 后端和管理端 UI，发行版本保持 `1.2.1`，更新日志归入 Unreleased。恢复公告、消息模板的原有中文文案，以处理源分支未加载 `vue-i18n` 导致的构建失败。
 - 现网管理端静态目录位于原前端服务器，`/forge-api/` 代理至 Ubuntu-1 的社区 Admin。以实测路由、服务和数据库结果作为部署依据。
+- Admin UI 生产构建和 Admin JAR 的 `mvn -B -o -ntp -Pprod -pl forge-admin-server -am package -DskipTests` 通过。按 ESLint 校正数据权限共用页的模板缩进，`git diff --ignore-all-space` 无逻辑差异。
+- 只读核对生产 MySQL 的 `forge_schema_history`。已执行的 248 条迁移与 JAR 内版本及校验和全部一致，待执行项只有 `V1.0.250`。
