@@ -97,6 +97,11 @@
             />
           </n-form-item-gi>
         </n-grid>
+        <div class="recommend-box">
+          <div class="recommend-line">
+            <span>角色级字段权限（HIDE/MASK）请到「数据权限配置 → 字段权限」；对象选本应用 configKey，字段选 {{ field?.field || field?.fieldCode || '字段编码' }}</span>
+          </div>
+        </div>
       </section>
     </n-form>
   </aside>

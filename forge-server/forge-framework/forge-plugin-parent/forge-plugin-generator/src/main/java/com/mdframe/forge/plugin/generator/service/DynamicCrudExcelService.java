@@ -22,7 +22,9 @@ import com.mdframe.forge.starter.core.domain.PageQuery;
 import com.mdframe.forge.starter.core.exception.BusinessException;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import com.mdframe.forge.starter.datascope.context.DataScopeContext;
+import com.mdframe.forge.starter.datascope.model.FieldAclDecision;
 import com.mdframe.forge.starter.datascope.service.IDataScopeService;
+import com.mdframe.forge.starter.datascope.service.IFieldPermissionService;
 import com.mdframe.forge.starter.excel.core.ExcelImportTemplateWriter;
 import com.mdframe.forge.starter.excel.model.ExcelColumnConfig;
 import com.mdframe.forge.starter.excel.spi.ExcelConfigProvider;
@@ -83,6 +85,7 @@ public class DynamicCrudExcelService {
     private final AiCrudExportTaskMapper exportTaskMapper;
     private final FileManager fileManager;
     private final IDataScopeService dataScopeService;
+    private final ObjectProvider<IFieldPermissionService> fieldPermissionService;
 
     public DynamicCrudExportResult exportExcel(String configKey, DynamicCrudQuery query, HttpServletResponse response) {
         AiCrudConfig config = dynamicCrudService.getRuntimeConfig(configKey);
@@ -337,7 +340,27 @@ public class DynamicCrudExcelService {
             meta.setTargetField(resolveTargetField(field, node, transConfig));
             columns.add(meta);
         }
-        return applyExportColumnConfig(config, columns);
+        return applyFieldAclExportColumns(config, applyExportColumnConfig(config, columns));
+    }
+
+    private List<DynamicCrudExcelColumn> applyFieldAclExportColumns(AiCrudConfig config,
+                                                                    List<DynamicCrudExcelColumn> columns) {
+        IFieldPermissionService service = fieldPermissionService.getIfAvailable();
+        if (service == null || config == null || StringUtils.isBlank(config.getConfigKey()) || columns == null) {
+            return columns;
+        }
+        FieldAclDecision decision = service.resolve(config.getConfigKey());
+        List<DynamicCrudExcelColumn> filtered = new ArrayList<>();
+        for (DynamicCrudExcelColumn column : columns) {
+            if (column == null || StringUtils.isBlank(column.getField())) {
+                continue;
+            }
+            if (decision.isHidden(column.getField())) {
+                continue;
+            }
+            filtered.add(column);
+        }
+        return filtered;
     }
 
     private List<DynamicCrudExcelColumn> resolveImportColumns(AiCrudConfig config) {

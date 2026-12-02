@@ -721,6 +721,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
       currentRow: currentRow.value,
       formAssets: props.formAssets,
       fieldEvents: props.fieldEvents,
+      fieldPermissions: props.fieldPermissions || [],
       fieldEventLoadToken: fieldEventLoadToken.value,
       formInit: props.formInit,
       // 内嵌 CRUD 纠正 apiBase：用主表 configKey（如 hr_business_object_bkhu）对齐领域前缀

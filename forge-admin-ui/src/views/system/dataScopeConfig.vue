@@ -1,4 +1,35 @@
 <template>
+  <div class="data-permission-workbench">
+    <div class="data-permission-workbench__header">
+      <div class="data-permission-workbench__identity">
+        <span class="data-permission-workbench__icon i-lucide:shield" aria-hidden="true" />
+        <div>
+          <div class="data-permission-workbench__title">
+            数据权限配置
+            <NTooltip placement="bottom-start" :style="{ maxWidth: '300px' }">
+              <template #trigger>
+                <button type="button" class="data-permission-help" aria-label="说明">
+                  <span class="i-lucide:circle-help" aria-hidden="true" />
+                </button>
+              </template>
+              数据范围限制行可见性；字段权限控制列的隐藏/打码。二者共用本页，按业务对象统一治理。
+            </NTooltip>
+          </div>
+          <div class="data-permission-workbench__desc">
+            按页面配置数据范围与字段脱敏
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <NTabs v-model:value="activeTab" type="line" class="data-permission-tabs" animated>
+      <NTabPane name="scope" display-directive="show">
+        <template #tab>
+          <span class="data-permission-tab-label">
+            <span class="i-lucide:list-filter data-permission-tab-icon" aria-hidden="true" />
+            数据范围
+          </span>
+        </template>
   <AiCrudPage
     ref="crudRef"
     class="data-scope-page"
@@ -125,12 +156,25 @@
       <DataScopeRuleEditor :form-data="formData" @update="(field, value) => patchForm(formData, field, value)" />
     </template>
   </AiCrudPage>
+      </NTabPane>
+      <NTabPane name="field" display-directive="show:lazy">
+        <template #tab>
+          <span class="data-permission-tab-label">
+            <span class="i-lucide:eye-off data-permission-tab-icon" aria-hidden="true" />
+            字段权限
+          </span>
+        </template>
+        <FieldPermissionPanel />
+      </NTabPane>
+    </NTabs>
+  </div>
 </template>
 
 <script setup>
 import { useMediaQuery } from '@vueuse/core'
-import { NButton, NCollapse, NCollapseItem, NDropdown, NInput, NSelect, NTooltip } from 'naive-ui'
-import { computed, h, onMounted, ref } from 'vue'
+import { NButton, NCollapse, NCollapseItem, NDropdown, NInput, NSelect, NTabPane, NTabs, NTooltip } from 'naive-ui'
+import { computed, h, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { AiCrudPage } from '@/components/ai-form'
 import SystemTableCell from '@/components/common/SystemTableCell.vue'
 import { useDict } from '@/composables/useDict'
@@ -138,10 +182,27 @@ import { toNumberDictOptions } from '@/utils/dict-options'
 import { request } from '@/utils/request'
 import DataScopeRuleEditor from './components/DataScopeRuleEditor.vue'
 import DataScopeStatusSwitch from './components/DataScopeStatusSwitch.vue'
+import FieldPermissionPanel from './components/FieldPermissionPanel.vue'
 
 defineOptions({ name: 'DataScopeConfig' })
 
+const route = useRoute()
+const router = useRouter()
+const activeTab = ref(route.query.tab === 'field' ? 'field' : 'scope')
 const crudRef = ref(null)
+
+watch(activeTab, (tab) => {
+  const nextQuery = { ...route.query }
+  if (tab === 'field')
+    nextQuery.tab = 'field'
+  else
+    delete nextQuery.tab
+  router.replace({ query: nextQuery })
+})
+
+watch(() => route.query.tab, (tab) => {
+  activeTab.value = tab === 'field' ? 'field' : 'scope'
+})
 const isNarrow = useMediaQuery('(max-width: 640px)')
 const pageOptions = ref([])
 const refreshing = ref(false)
@@ -470,6 +531,110 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.data-permission-workbench {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 0;
+}
+
+.data-permission-workbench__header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-light);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: var(--bg-primary);
+}
+
+.data-permission-workbench__identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.data-permission-workbench__icon {
+  flex: 0 0 auto;
+  color: var(--primary-color);
+  font-size: 22px;
+}
+
+.data-permission-workbench__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.data-permission-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  color: var(--text-tertiary);
+  font-size: 14px;
+  line-height: 1;
+  background: transparent;
+  cursor: help;
+}
+
+.data-permission-help:hover {
+  color: var(--primary-color);
+}
+
+.data-permission-workbench__desc {
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.data-permission-tabs {
+  flex: 1;
+  min-height: 0;
+  padding: 0 12px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 0 0 6px 6px;
+  background: var(--bg-primary);
+}
+
+.data-permission-tabs :deep(.n-tabs-pane-wrapper),
+.data-permission-tabs :deep(.n-tab-pane) {
+  height: 100%;
+}
+
+.data-permission-tabs :deep(.n-tabs-tab-pad) {
+  width: 28px;
+}
+
+.data-permission-tabs :deep(.n-tabs-tab) {
+  padding: 0 6px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.data-permission-tabs :deep(.n-tabs-tab__label) {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.data-permission-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.data-permission-tab-icon {
+  font-size: 16px;
+}
+
 .empty-text {
   color: var(--text-tertiary);
   font-size: 12px;

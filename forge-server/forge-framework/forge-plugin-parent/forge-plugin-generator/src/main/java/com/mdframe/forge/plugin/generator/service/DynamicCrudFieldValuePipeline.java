@@ -16,6 +16,9 @@ import com.mdframe.forge.starter.crypto.desensitize.strategy.DesensitizeStrategy
 import com.mdframe.forge.starter.crypto.desensitize.strategy.DesensitizeStrategyFactory;
 import com.mdframe.forge.starter.crypto.desensitize.strategy.DesensitizeType;
 import com.mdframe.forge.starter.crypto.persistence.PersistentCryptoService;
+import com.mdframe.forge.starter.datascope.fieldacl.FieldAclSupport;
+import com.mdframe.forge.starter.datascope.model.FieldAclDecision;
+import com.mdframe.forge.starter.datascope.service.IFieldPermissionService;
 import com.mdframe.forge.starter.trans.spi.DictValueProvider;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -46,6 +49,7 @@ final class DynamicCrudFieldValuePipeline {
     private final PersistentCryptoService persistentCryptoService;
     private final LowcodeEncryptConfigParser encryptConfigParser;
     private final VirtualFormulaRuntime virtualFormulaRuntime;
+    private final IFieldPermissionService fieldPermissionService;
 
     DynamicCrudFieldValuePipeline(ObjectMapper objectMapper,
                                   DictValueProvider dictValueProvider,
@@ -53,12 +57,24 @@ final class DynamicCrudFieldValuePipeline {
                                   PersistentCryptoService persistentCryptoService,
                                   LowcodeEncryptConfigParser encryptConfigParser,
                                   VirtualFormulaRuntime virtualFormulaRuntime) {
+        this(objectMapper, dictValueProvider, desensitizeStrategyFactory, persistentCryptoService,
+                encryptConfigParser, virtualFormulaRuntime, null);
+    }
+
+    DynamicCrudFieldValuePipeline(ObjectMapper objectMapper,
+                                  DictValueProvider dictValueProvider,
+                                  DesensitizeStrategyFactory desensitizeStrategyFactory,
+                                  PersistentCryptoService persistentCryptoService,
+                                  LowcodeEncryptConfigParser encryptConfigParser,
+                                  VirtualFormulaRuntime virtualFormulaRuntime,
+                                  IFieldPermissionService fieldPermissionService) {
         this.objectMapper = objectMapper;
         this.dictValueProvider = dictValueProvider;
         this.desensitizeStrategyFactory = desensitizeStrategyFactory;
         this.persistentCryptoService = persistentCryptoService;
         this.encryptConfigParser = encryptConfigParser;
         this.virtualFormulaRuntime = virtualFormulaRuntime;
+        this.fieldPermissionService = fieldPermissionService;
     }
 
     void applyRead(List<Map<String, Object>> rows, AiCrudConfig config) {
@@ -69,6 +85,7 @@ final class DynamicCrudFieldValuePipeline {
         applyVirtualFormulas(config, rows, false);
         applyDictTranslation(rows, buildEffectiveTransConfig(config), false);
         applyDesensitize(rows, config.getDesensitizeConfig(), false);
+        applyFieldAcl(rows, config);
     }
 
     void applyPrintRead(List<Map<String, Object>> rows, AiCrudConfig config) {
@@ -79,6 +96,29 @@ final class DynamicCrudFieldValuePipeline {
         applyVirtualFormulas(config, rows, true);
         applyDictTranslation(rows, buildEffectiveTransConfig(config), true);
         applyDesensitize(rows, config.getDesensitizeConfig(), true);
+        applyFieldAcl(rows, config);
+    }
+
+    void applyFieldAclWrite(Map<String, Object> data, AiCrudConfig config) {
+        if (data == null || data.isEmpty() || config == null || fieldPermissionService == null) {
+            return;
+        }
+        if (StringUtils.isBlank(config.getConfigKey())) {
+            return;
+        }
+        FieldAclDecision decision = fieldPermissionService.resolve(config.getConfigKey());
+        FieldAclSupport.stripWriteMap(data, decision);
+    }
+
+    private void applyFieldAcl(List<Map<String, Object>> rows, AiCrudConfig config) {
+        if (rows == null || rows.isEmpty() || config == null || fieldPermissionService == null) {
+            return;
+        }
+        if (StringUtils.isBlank(config.getConfigKey())) {
+            return;
+        }
+        FieldAclDecision decision = fieldPermissionService.resolve(config.getConfigKey());
+        FieldAclSupport.applyReadMaps(rows, decision);
     }
 
     void applyMoneyStorageWrite(Map<String, Object> data, AiCrudConfig config) {

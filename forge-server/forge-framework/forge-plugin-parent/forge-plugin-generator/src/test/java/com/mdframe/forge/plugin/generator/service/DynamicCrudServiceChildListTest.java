@@ -56,7 +56,7 @@ class DynamicCrudServiceChildListTest {
         draft = draftConfig();
         configs = spy(new AiCrudConfigService(objectMapper, null,
                 new LowcodeRuntimeConfigBuilder(objectMapper, new LowcodeSchemaValidator(), new LowcodePolicyService()),
-                mock(BusinessDocumentConfigService.class), versions, mock(AiPageTemplateService.class)));
+                mock(BusinessDocumentConfigService.class), versions, mock(AiPageTemplateService.class), null));
         doReturn(draft).when(configs).getByConfigKey("test_order");
         doReturn(true).when(configs).hasDesignPreviewPermission();
 
@@ -74,7 +74,7 @@ class DynamicCrudServiceChildListTest {
         when(resolver.resolve(any(AiCrudConfig.class))).thenReturn(LowcodeRuntimeDataSourceContext.master("test_order"));
         service = new DynamicCrudService(repository, configs, objectMapper, null, null, null,
                 new LowcodeEncryptConfigParser(objectMapper), mock(DynamicDataScopeService.class),
-                null, null, null, null, mock(VirtualFormulaRuntime.class), resolver, null);
+                null, null, null, null, mock(VirtualFormulaRuntime.class), resolver, null, null);
         TenantContextHolder.setTenantId(1L);
         previewRequest();
     }

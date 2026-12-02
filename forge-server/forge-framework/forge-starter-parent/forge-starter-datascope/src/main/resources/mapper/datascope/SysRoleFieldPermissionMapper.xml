@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.mdframe.forge.starter.datascope.mapper.SysRoleFieldPermissionMapper">
+
+    <resultMap id="SysRoleFieldPermissionResultMap" type="com.mdframe.forge.starter.datascope.entity.SysRoleFieldPermission">
+        <id property="id" column="id"/>
+        <result property="tenantId" column="tenant_id"/>
+        <result property="roleId" column="role_id"/>
+        <result property="objectCode" column="object_code"/>
+        <result property="fieldCode" column="field_code"/>
+        <result property="canView" column="can_view"/>
+        <result property="canEdit" column="can_edit"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="createDept" column="create_dept"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="delFlag" column="del_flag"/>
+    </resultMap>
+
+    <sql id="BaseColumns">
+        id, tenant_id, role_id, object_code, field_code, can_view, can_edit,
+        create_by, create_time, create_dept, update_by, update_time, del_flag
+    </sql>
+
+    <select id="selectAllActive" resultMap="SysRoleFieldPermissionResultMap">
+        SELECT <include refid="BaseColumns"/>
+        FROM sys_role_field_permission
+        WHERE del_flag = 0
+        ORDER BY tenant_id, object_code, field_code, role_id
+    </select>
+
+    <select id="selectByObject" resultMap="SysRoleFieldPermissionResultMap">
+        SELECT <include refid="BaseColumns"/>
+        FROM sys_role_field_permission
+        WHERE tenant_id = #{tenantId}
+          AND object_code = #{objectCode}
+          AND del_flag = 0
+        ORDER BY field_code, role_id
+    </select>
+
+    <update id="logicalDeleteByObject">
+        UPDATE sys_role_field_permission
+        SET del_flag = id,
+            update_by = #{updateBy},
+            update_time = CURRENT_TIMESTAMP
+        WHERE tenant_id = #{tenantId}
+          AND object_code = #{objectCode}
+          AND del_flag = 0
+    </update>
+
+    <insert id="insertBatch">
+        INSERT INTO sys_role_field_permission (
+            tenant_id, role_id, object_code, field_code, can_view, can_edit,
+            create_by, create_time, create_dept, update_by, update_time, del_flag
+        ) VALUES
+        <foreach collection="list" item="item" separator=",">
+            (
+                #{item.tenantId}, #{item.roleId}, #{item.objectCode}, #{item.fieldCode},
+                #{item.canView}, #{item.canEdit},
+                #{item.createBy}, #{item.createTime}, #{item.createDept},
+                #{item.updateBy}, #{item.updateTime}, 0
+            )
+        </foreach>
+    </insert>
+</mapper>

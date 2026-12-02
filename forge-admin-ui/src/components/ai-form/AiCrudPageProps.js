@@ -309,6 +309,15 @@ export const aiCrudPageProps = {
   },
 
   /**
+   * 当前用户字段权限（角色级 HIDE/MASK），对接 AiForm.fieldPermissions。
+   * @type {Array<object>}
+   */
+  fieldPermissions: {
+    type: Array,
+    default: () => [],
+  },
+
+  /**
    * 主子表模板下的子表编辑配置。
    * @type {Array<object>}
    */

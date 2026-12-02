@@ -99,6 +99,7 @@ export function applyCrudPageViewPart2(props, emit, deps = {}) {
         runtimeFieldMetaMap,
         activeRuntimeFormProfile.value.uiDocument,
       ),
+      fieldPermissions: Array.isArray(cfg.fieldPermissions) ? cfg.fieldPermissions : [],
       childrenConfig: transformChildrenConfig(masterDetailConfig.children || []),
       detailPanels: options.detailPanels || cfg.detailPanels || [],
       apiConfig,

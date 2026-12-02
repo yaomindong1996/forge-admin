@@ -37,4 +37,6 @@ public class AiCrudConfigRenderVO {
     /** 发布状态：DRAFT-草稿，PUBLISHED-已发布，STOPPED-已停用 */
     private String publishStatus;
     private Integer publishedVersion;
+    /** 当前用户字段权限（对接 AiForm fieldPermissions） */
+    private Object fieldPermissions;
 }
