@@ -23,3 +23,10 @@
 - 现网管理端静态目录位于原前端服务器，`/forge-api/` 代理至 Ubuntu-1 的社区 Admin。以实测路由、服务和数据库结果作为部署依据。
 - Admin UI 生产构建和 Admin JAR 的 `mvn -B -o -ntp -Pprod -pl forge-admin-server -am package -DskipTests` 通过。按 ESLint 校正数据权限共用页的模板缩进，`git diff --ignore-all-space` 无逻辑差异。
 - 只读核对生产 MySQL 的 `forge_schema_history`。已执行的 248 条迁移与 JAR 内版本及校验和全部一致，待执行项只有 `V1.0.250`。
+
+## 2026-12-03 生产部署
+
+- 生产 Admin 后端与管理端 UI 均使用源码提交 `ae103943e`，版本 `1.2.1`。已校验上传 JAR 和静态包的 SHA-256。按范围执行 ESLint 修复和复查，Vitest 四个相关测试文件的 38 项用例全部通过。
+- 切换 Admin 前已用 `mysqldump --single-transaction` 备份 `sys_role_field_permission` 和 `forge_schema_history`，并验证压缩包完整。额外的全库快照遇到 SQL 1412 退出。生产 MySQL 只读检查确认 `V1.0.250` 执行成功，`mask_rule` 和 `mask_pattern` 均为可空列。
+- 新容器继续使用 API-only 启动方式，运行用户为 UID 10001。非 root 绘图、后端健康检查和真实 PNG 验证码通过，启动后重启次数为 0。
+- 管理端静态目录原子切换并保留上一版。公网版本信息、入口 HTML 及 51 个资源与本次构建一致，Admin 公开登录配置直连和代理返回业务码 200。
