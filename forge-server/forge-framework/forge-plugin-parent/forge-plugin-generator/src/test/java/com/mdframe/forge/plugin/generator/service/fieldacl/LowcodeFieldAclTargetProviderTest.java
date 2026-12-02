@@ -31,6 +31,9 @@ class LowcodeFieldAclTargetProviderTest {
         published.setColumnsSchema("""
                 [{"prop":"cost_in_cents","label":"金额"},{"prop":"operation","type":"action"}]
                 """);
+        published.setEditSchema("""
+                [{"field":"purchaseAmount","type":"money","required":true}]
+                """);
         when(mapper.selectFieldAclTargets(2L)).thenReturn(List.of(live));
         when(mapper.selectByConfigKey(2L, "purchase_order")).thenReturn(live);
         when(configs.resolvePublishedRuntimeConfig(live)).thenReturn(published);
@@ -38,7 +41,7 @@ class LowcodeFieldAclTargetProviderTest {
         assertThat(catalog.listTargets(2L)).containsExactly(
                 new FieldAclCatalog.Target("purchase_order", "采购管理", FieldAclCatalog.Source.LOWCODE, List.of()));
         assertThat(catalog.findTarget(2L, "purchase_order").fields()).containsExactly(
-                new FieldAclCatalog.Field("purchaseAmount", "采购金额"));
+                new FieldAclCatalog.Field("purchaseAmount", "采购金额", "money", true));
         assertThat(catalog.findTarget(3L, "purchase_order")).isNull();
     }
 

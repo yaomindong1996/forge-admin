@@ -9,6 +9,8 @@ import com.mdframe.forge.starter.datascope.mapper.SysFieldAccessPolicyMapper;
 import com.mdframe.forge.starter.datascope.mapper.SysRoleFieldPermissionMapper;
 import com.mdframe.forge.starter.datascope.model.FieldAccessLevel;
 import com.mdframe.forge.starter.datascope.model.FieldAclDecision;
+import com.mdframe.forge.starter.datascope.model.RoleFieldAccess;
+import com.mdframe.forge.starter.datascope.model.RoleFieldAccess.MaskType;
 import com.mdframe.forge.starter.datascope.service.IFieldPermissionService;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -96,13 +99,9 @@ public class FieldPermissionServiceImpl implements IFieldPermissionService {
             String field = policy.getFieldCode().trim();
             policyByField.put(field, policy);
             FieldAccessLevel level = resolveLegacyLevel(policy, legacyGrants.get(field), roles);
-            applyLevel(decision, field, level, policy);
+            decision.setAccess(field, level, level == FieldAccessLevel.MASKED ? legacyMask(field, policy) : null);
         }
-        currentGrants.forEach((field, grants) -> roles.stream()
-                .map(grants.explicitLevels::get)
-                .filter(level -> level != null && level != FieldAccessLevel.INHERIT)
-                .min(FieldAccessLevel::compareTo)
-                .ifPresent(level -> applyLevel(decision, field, level, policyByField.get(field))));
+        currentGrants.forEach((field, grants) -> applyRoleAccess(decision, field, grants, roles, policyByField.get(field)));
         return decision;
     }
 
@@ -118,34 +117,53 @@ public class FieldPermissionServiceImpl implements IFieldPermissionService {
                 ? FieldAccessLevel.MASKED : FieldAccessLevel.HIDDEN;
     }
 
-    private static void applyLevel(FieldAclDecision decision, String field, FieldAccessLevel level,
-                                   SysFieldAccessPolicy policy) {
-        FieldAclDecision.MaskRule mask = level == FieldAccessLevel.MASKED
-                ? FieldAclDecision.MaskRule.builder()
-                        .field(field)
-                        .maskRule(policy == null ? "ALL_STAR" : StrUtil.blankToDefault(policy.getMaskRule(), "ALL_STAR"))
-                        .maskPattern(policy == null ? null : policy.getMaskPattern())
-                        .build()
-                : null;
-        decision.setAccess(field, level, mask);
+    private static void applyRoleAccess(FieldAclDecision decision, String field, GrantAgg grants, Set<Long> roles,
+                                        SysFieldAccessPolicy policy) {
+        List<RoleFieldAccess> applicable = roles.stream().map(grants.accessByRole::get).filter(Objects::nonNull).toList();
+        FieldAccessLevel level = applicable.stream().map(RoleFieldAccess::level)
+                .min(FieldAccessLevel::compareTo).orElse(FieldAccessLevel.INHERIT);
+        if (level != FieldAccessLevel.INHERIT) {
+            decision.setAccess(field, level, level == FieldAccessLevel.MASKED ? roleMask(field, applicable, policy) : null);
+        }
+    }
+
+    private static FieldAclDecision.MaskRule roleMask(String field, List<RoleFieldAccess> applicable,
+                                                       SysFieldAccessPolicy policy) {
+        FieldAclDecision.MaskRule fallback = legacyMask(field, policy);
+        List<FieldAclDecision.MaskRule> masks = applicable.stream()
+                .filter(access -> access.level() == FieldAccessLevel.MASKED)
+                .map(access -> access.maskRule() == null ? fallback : mask(field, access.maskRule().name(), access.maskPattern()))
+                .distinct().limit(2).toList();
+        return masks.size() == 1 ? masks.get(0) : mask(field, MaskType.ALL_STAR.name(), null);
+    }
+
+    private static FieldAclDecision.MaskRule legacyMask(String field, SysFieldAccessPolicy policy) {
+        String code = policy == null ? MaskType.ALL_STAR.name()
+                : StrUtil.blankToDefault(policy.getMaskRule(), MaskType.ALL_STAR.name()).trim().toUpperCase(Locale.ROOT);
+        String pattern = policy != null && MaskType.CUSTOM.name().equals(code) ? policy.getMaskPattern() : null;
+        return mask(field, code, pattern);
+    }
+
+    private static FieldAclDecision.MaskRule mask(String field, String code, String pattern) {
+        return FieldAclDecision.MaskRule.builder().field(field).maskRule(code).maskPattern(pattern).build();
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void updateRoleAccess(Long tenantId, String objectCode, Long roleId, Map<String, FieldAccessLevel> changes) {
+    public void updateRoleAccess(Long tenantId, String objectCode, Long roleId, Map<String, RoleFieldAccess> changes) {
         String code = objectCode.trim();
         Long actor = SessionHelper.getUserId();
         List<SysRoleFieldPermission> existing = rolePermissionMapper.selectByRoleAndObject(tenantId, code, roleId);
         Map<String, SysRoleFieldPermission> byField = existing.stream()
                 .collect(Collectors.toMap(SysRoleFieldPermission::getFieldCode, grant -> grant));
         List<SysRoleFieldPermission> inserts = new ArrayList<>();
-        changes.forEach((field, level) -> {
+        changes.forEach((field, access) -> {
             SysRoleFieldPermission grant = byField.get(field);
             if (grant != null) {
-                rolePermissionMapper.updateAccessLevel(tenantId, grant.getId(),
-                        level == FieldAccessLevel.INHERIT ? null : level, actor);
-            } else if (level != FieldAccessLevel.INHERIT) {
-                inserts.add(newRoleAccess(tenantId, code, roleId, field, level, actor));
+                applyAccessToGrant(grant, access, actor);
+                rolePermissionMapper.updateRoleAccess(grant);
+            } else if (access.level() != FieldAccessLevel.INHERIT) {
+                inserts.add(newRoleAccess(tenantId, code, roleId, field, access, actor));
             }
         });
         if (!inserts.isEmpty()) {
@@ -155,7 +173,7 @@ public class FieldPermissionServiceImpl implements IFieldPermissionService {
     }
 
     private static SysRoleFieldPermission newRoleAccess(Long tenantId, String code, Long roleId, String field,
-                                                       FieldAccessLevel level, Long actor) {
+                                                       RoleFieldAccess access, Long actor) {
         SysRoleFieldPermission grant = new SysRoleFieldPermission();
         grant.setTenantId(tenantId);
         grant.setObjectCode(code);
@@ -163,12 +181,18 @@ public class FieldPermissionServiceImpl implements IFieldPermissionService {
         grant.setFieldCode(field);
         grant.setCanView(0);
         grant.setCanEdit(0);
-        grant.setAccessLevel(level);
+        applyAccessToGrant(grant, access, actor);
         grant.setCreateBy(actor);
-        grant.setUpdateBy(actor);
         grant.setCreateTime(LocalDateTime.now());
         grant.setUpdateTime(grant.getCreateTime());
         return grant;
+    }
+
+    private static void applyAccessToGrant(SysRoleFieldPermission grant, RoleFieldAccess access, Long actor) {
+        grant.setAccessLevel(access.level() == FieldAccessLevel.INHERIT ? null : access.level());
+        grant.setMaskRule(access.maskRule());
+        grant.setMaskPattern(access.maskPattern());
+        grant.setUpdateBy(actor);
     }
 
     @Override
@@ -376,7 +400,7 @@ public class FieldPermissionServiceImpl implements IFieldPermissionService {
     private static final class GrantAgg {
         private final Set<Long> viewRoles = new HashSet<>();
         private final Set<Long> editRoles = new HashSet<>();
-        private final Map<Long, FieldAccessLevel> explicitLevels = new HashMap<>();
+        private final Map<Long, RoleFieldAccess> accessByRole = new HashMap<>();
         private boolean legacyRecord;
 
         private void add(SysRoleFieldPermission grant) {
@@ -384,7 +408,7 @@ public class FieldPermissionServiceImpl implements IFieldPermissionService {
             if (grant.getAccessLevel() == null) {
                 legacyRecord = true;
             } else {
-                explicitLevels.put(role, grant.getAccessLevel());
+                accessByRole.put(role, new RoleFieldAccess(grant.getAccessLevel(), grant.getMaskRule(), grant.getMaskPattern()));
             }
             if (Integer.valueOf(1).equals(grant.getCanView())) {
                 viewRoles.add(role);

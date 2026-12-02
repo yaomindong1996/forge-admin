@@ -94,9 +94,17 @@ class LowcodeFieldAclTargetProvider implements FieldAclCatalog.TargetProvider {
         String code = aliases.getOrDefault(key, key);
         if (!primaryKey.equals(code) && !TECHNICAL_FIELDS.contains(DynamicQueryGenerator.snakeToCamel(code))
                 && !"action".equals(node.path("type").asText())) {
-            fields.putIfAbsent(code, new FieldAclCatalog.Field(code,
-                    StringUtils.defaultIfBlank(firstText(node, "label", "title", "fieldName"), code)));
+            String label = StringUtils.defaultIfBlank(firstText(node, "label", "title", "fieldName"), code);
+            String type = firstText(node, "componentType", "type", "dataType");
+            JsonNode required = node.path("required");
+            fields.merge(code, new FieldAclCatalog.Field(code, label, type, required.isBoolean() ? required.asBoolean() : null),
+                    LowcodeFieldAclTargetProvider::mergeFieldMetadata);
         }
+    }
+
+    private static FieldAclCatalog.Field mergeFieldMetadata(FieldAclCatalog.Field field, FieldAclCatalog.Field fallback) {
+        return new FieldAclCatalog.Field(field.code(), field.label(), StringUtils.firstNonBlank(field.type(), fallback.type()),
+                field.required() != null ? field.required() : fallback.required());
     }
 
     private JsonNode schema(String json) {

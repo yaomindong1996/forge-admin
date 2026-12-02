@@ -13,6 +13,8 @@
         <result property="canView" column="can_view"/>
         <result property="canEdit" column="can_edit"/>
         <result property="accessLevel" column="access_level"/>
+        <result property="maskRule" column="mask_rule"/>
+        <result property="maskPattern" column="mask_pattern"/>
         <result property="createBy" column="create_by"/>
         <result property="createTime" column="create_time"/>
         <result property="createDept" column="create_dept"/>
@@ -22,7 +24,7 @@
     </resultMap>
 
     <sql id="BaseColumns">
-        id, tenant_id, role_id, object_code, field_code, can_view, can_edit, access_level,
+        id, tenant_id, role_id, object_code, field_code, can_view, can_edit, access_level, mask_rule, mask_pattern,
         create_by, create_time, create_dept, update_by, update_time, del_flag
     </sql>
 
@@ -51,17 +53,19 @@
           AND del_flag = 0
     </select>
 
-    <update id="updateAccessLevel">
+    <update id="updateRoleAccess">
         UPDATE sys_role_field_permission
-        SET access_level = #{level,jdbcType=VARCHAR},
+        SET access_level = #{grant.accessLevel,jdbcType=VARCHAR},
+            mask_rule = #{grant.maskRule,jdbcType=VARCHAR},
+            mask_pattern = #{grant.maskPattern,jdbcType=VARCHAR},
             del_flag = CASE
-                WHEN #{level,jdbcType=VARCHAR} IS NULL AND can_view = 0 AND can_edit = 0 THEN id
+                WHEN #{grant.accessLevel,jdbcType=VARCHAR} IS NULL AND can_view = 0 AND can_edit = 0 THEN id
                 ELSE del_flag
             END,
-            update_by = #{updateBy},
+            update_by = #{grant.updateBy},
             update_time = CURRENT_TIMESTAMP
-        WHERE tenant_id = #{tenantId}
-          AND id = #{id}
+        WHERE tenant_id = #{grant.tenantId}
+          AND id = #{grant.id}
           AND del_flag = 0
     </update>
 
@@ -77,13 +81,14 @@
 
     <insert id="insertBatch">
         INSERT INTO sys_role_field_permission (
-            tenant_id, role_id, object_code, field_code, can_view, can_edit, access_level,
+            tenant_id, role_id, object_code, field_code, can_view, can_edit, access_level, mask_rule, mask_pattern,
             create_by, create_time, create_dept, update_by, update_time, del_flag
         ) VALUES
         <foreach collection="list" item="item" separator=",">
             (
                 #{item.tenantId}, #{item.roleId}, #{item.objectCode}, #{item.fieldCode},
                 #{item.canView}, #{item.canEdit}, #{item.accessLevel,jdbcType=VARCHAR},
+                #{item.maskRule,jdbcType=VARCHAR}, #{item.maskPattern,jdbcType=VARCHAR},
                 #{item.createBy}, #{item.createTime}, #{item.createDept},
                 #{item.updateBy}, #{item.updateTime}, 0
             )

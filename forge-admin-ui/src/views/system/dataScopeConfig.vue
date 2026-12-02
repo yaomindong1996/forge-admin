@@ -2,7 +2,7 @@
   <div class="data-permission-workbench">
     <div class="data-permission-workbench__header">
       <div class="data-permission-workbench__identity">
-        <span class="data-permission-workbench__icon i-lucide:shield" aria-hidden="true" />
+        <span class="data-permission-workbench__icon" aria-hidden="true"><span class="i-lucide:shield" /></span>
         <div>
           <div class="data-permission-workbench__title">
             数据权限配置
@@ -20,13 +20,28 @@
           </div>
         </div>
       </div>
+      <NPopover v-if="activeTab === 'field'" trigger="click" placement="bottom-end">
+        <template #trigger>
+          <NButton size="small">
+            <template #icon>
+              <span class="i-lucide:book-open" aria-hidden="true" />
+            </template>
+            操作指南
+          </NButton>
+        </template>
+        <ol class="data-permission-guide">
+          <li>选择角色和适用页面。</li>
+          <li>逐个设置字段权限，或勾选后批量设置。脱敏字段可以选择规则。</li>
+          <li>检查改动后点「保存配置」。</li>
+        </ol>
+      </NPopover>
     </div>
 
-    <NTabs v-model:value="activeTab" type="line" class="data-permission-tabs" animated>
-      <NTabPane name="scope" display-directive="show:lazy">
+    <NTabs v-model:value="activeTab" type="line" class="data-permission-tabs">
+      <NTabPane name="scope" class="data-permission-pane" display-directive="show:lazy">
         <template #tab>
           <span class="data-permission-tab-label">
-            <span class="i-lucide:list-filter data-permission-tab-icon" aria-hidden="true" />
+            <span class="data-permission-tab-icon i-lucide:list-filter" aria-hidden="true" />
             数据范围
           </span>
         </template>
@@ -157,10 +172,10 @@
     </template>
   </AiCrudPage>
       </NTabPane>
-      <NTabPane name="field" display-directive="show:lazy">
+      <NTabPane name="field" class="data-permission-pane" display-directive="show:lazy">
         <template #tab>
           <span class="data-permission-tab-label">
-            <span class="i-lucide:eye-off data-permission-tab-icon" aria-hidden="true" />
+            <span class="data-permission-tab-icon i-lucide:eye-off" aria-hidden="true" />
             字段权限
           </span>
         </template>
@@ -172,7 +187,7 @@
 
 <script setup>
 import { useMediaQuery } from '@vueuse/core'
-import { NButton, NCollapse, NCollapseItem, NDropdown, NInput, NSelect, NTabPane, NTabs, NTooltip } from 'naive-ui'
+import { NButton, NCollapse, NCollapseItem, NDropdown, NInput, NPopover, NSelect, NTabPane, NTabs, NTooltip } from 'naive-ui'
 import { computed, h, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AiCrudPage } from '@/components/ai-form'
@@ -544,12 +559,14 @@ watch(activeTab, (tab) => {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  min-height: 48px;
-  padding: 6px 12px;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 56px;
+  padding: 7px 12px;
   border: 1px solid var(--border-light);
   border-bottom: 0;
   border-radius: 6px 6px 0 0;
-  background: var(--bg-primary);
+  background: color-mix(in srgb, var(--primary-color, #165dff) 4%, var(--bg-primary));
 }
 
 .data-permission-workbench__identity {
@@ -560,9 +577,15 @@ watch(activeTab, (tab) => {
 }
 
 .data-permission-workbench__icon {
+  display: grid;
+  place-items: center;
   flex: 0 0 auto;
-  color: var(--primary-color);
-  font-size: 22px;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  color: #fff;
+  background: var(--primary-color, #165dff);
+  font-size: 19px;
 }
 
 .data-permission-workbench__title {
@@ -570,7 +593,7 @@ watch(activeTab, (tab) => {
   align-items: center;
   gap: 4px;
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 20px;
 }
@@ -598,17 +621,42 @@ watch(activeTab, (tab) => {
 }
 
 .data-permission-tabs {
-  flex: 1;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
   min-height: 0;
+  min-width: 0;
+  overflow: hidden;
   padding: 0 12px 12px;
   border: 1px solid var(--border-light);
   border-radius: 0 0 6px 6px;
   background: var(--bg-primary);
 }
 
-.data-permission-tabs :deep(.n-tabs-pane-wrapper),
-.data-permission-tabs :deep(.n-tab-pane) {
-  height: 100%;
+.data-permission-tabs :deep(.n-tabs-nav) {
+  flex: none;
+}
+
+.data-permission-tabs :deep(.data-permission-pane) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  padding-top: 12px;
+  overflow: hidden;
+}
+
+.data-permission-guide {
+  max-width: 265px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+.data-scope-page {
+  flex: 1 1 0;
+  min-height: 0;
 }
 
 .data-permission-tabs :deep(.n-tabs-tab-pad) {

@@ -5,18 +5,18 @@
         <div class="tpl-aside">
           <div class="tpl-aside-head">
             <div>
-              <strong>{{ t('message.templateTitle') }}</strong>
-              <p>{{ t('message.templateSubtitle') }}</p>
+              <strong>消息模板</strong>
+              <p>写好标题和正文，发消息时套用</p>
             </div>
             <NButton type="primary" size="small" @click="startCreate">
-              {{ t('message.templateAdd') }}
+              新增
             </NButton>
           </div>
           <n-input
             v-model:value="keyword"
             size="small"
             clearable
-            :placeholder="t('message.templateSearchPlaceholder')"
+            placeholder="搜索名称或编码"
           />
           <n-spin :show="listLoading" class="tpl-aside-list-spin">
             <n-scrollbar class="tpl-aside-scroll">
@@ -28,13 +28,13 @@
                 :class="{ active: String(item.id) === String(form.id) }"
                 @click="selectItem(item)"
               >
-                <span class="tpl-item-name">{{ item.templateName || t('message.templateUnnamed') }}</span>
+                <span class="tpl-item-name">{{ item.templateName || '未命名' }}</span>
                 <span class="tpl-item-meta">
                   {{ item.templateCode || '-' }}
-                  <em :class="item.enabled === 1 ? 'is-on' : 'is-off'">{{ item.enabled === 1 ? t('message.templateEnabled') : t('message.templateDisabled') }}</em>
+                  <em :class="item.enabled === 1 ? 'is-on' : 'is-off'">{{ item.enabled === 1 ? '启用' : '停用' }}</em>
                 </span>
               </button>
-              <n-empty v-if="!listLoading && !filteredList.length" size="small" :description="t('message.templateEmpty')" />
+              <n-empty v-if="!listLoading && !filteredList.length" size="small" description="还没有模板，先新增一个" />
             </n-scrollbar>
           </n-spin>
         </div>
@@ -44,16 +44,16 @@
         <template v-if="editing">
           <div class="tpl-main-head">
             <div>
-              <strong>{{ form.id ? (form.templateName || t('message.templateUnnamed')) : t('message.templateNew') }}</strong>
-              <p>{{ form.id ? t('message.templateEditHint') : t('message.templateCreateHint') }}</p>
+              <strong>{{ form.id ? (form.templateName || '未命名') : '新增消息模板' }}</strong>
+              <p>{{ form.id ? '改完保存即生效。发消息时填模板编码，正文会按这里生成。' : '先起名字和编码，再写标题、正文和样式。' }}</p>
             </div>
             <div class="tpl-main-actions">
               <n-switch :value="form.enabled === 1" @update:value="checked => form.enabled = checked ? 1 : 0">
                 <template #checked>
-                  {{ t('message.templateEnabled') }}
+                  启用
                 </template>
                 <template #unchecked>
-                  {{ t('message.templateDisabled') }}
+                  停用
                 </template>
               </n-switch>
               <NButton
@@ -64,16 +64,16 @@
                 :loading="saving"
                 @click="confirmRemove"
               >
-                {{ t('message.templateDelete') }}
+                删除
               </NButton>
               <NButton type="primary" size="small" :loading="saving" @click="saveItem">
-                {{ t('message.templateSave') }}
+                保存
               </NButton>
             </div>
           </div>
 
           <n-tabs v-model:value="activeTab" type="line" size="small" class="tpl-tabs">
-            <n-tab-pane name="content" :tab="t('message.templateTabContent')" display-directive="show">
+            <n-tab-pane name="content" tab="怎么写" display-directive="show">
               <n-scrollbar class="tpl-pane-scroll">
                 <div class="tpl-content">
                   <n-form
@@ -84,25 +84,25 @@
                     label-width="84"
                     class="tpl-form"
                   >
-                    <n-form-item :label="t('message.templateName')" path="templateName">
-                      <n-input v-model:value="form.templateName" maxlength="100" :placeholder="t('message.templateNamePlaceholder')" />
+                    <n-form-item label="模板名称" path="templateName">
+                      <n-input v-model:value="form.templateName" maxlength="100" placeholder="例如：采购审批待办" />
                     </n-form-item>
-                    <n-form-item :label="t('message.templateCode')" path="templateCode">
+                    <n-form-item label="模板编码" path="templateCode">
                       <n-input
                         :value="form.templateCode"
                         :disabled="Boolean(form.id)"
                         maxlength="50"
-                        :placeholder="t('message.templateCodePlaceholder')"
+                        placeholder="例如：PURCHASE_TODO"
                         @update:value="onTemplateCodeInput"
                       />
                       <p class="field-hint">
-                        {{ t('message.templateCodeHint') }}
+                        发给系统和开发用。保存后不要改。
                       </p>
                     </n-form-item>
-                    <n-form-item :label="t('message.templateUsedIn')">
+                    <n-form-item label="用在哪">
                       <div class="field-row">
-                        <DictSelect v-model:value="form.type" dict-type="sys_message_type" :placeholder="t('message.templateMsgType')" quick-create />
-                        <DictSelect v-model:value="form.defaultChannel" dict-type="sys_message_channel" :placeholder="t('message.templateChannel')" quick-create />
+                        <DictSelect v-model:value="form.type" dict-type="sys_message_type" placeholder="消息类型" quick-create />
+                        <DictSelect v-model:value="form.defaultChannel" dict-type="sys_message_channel" placeholder="发送渠道" quick-create />
                       </div>
                       <p class="field-hint">
                         {{ styleGuide }}
@@ -115,17 +115,17 @@
                       <div class="variable-panel-head">
                         <div>
                           <div class="variable-panel-title">
-                            {{ t('message.templateFillable') }}
+                            可填内容
                           </div>
                           <div class="variable-panel-count">
-                            {{ activeTemplateField === 'titleTemplate' ? t('message.templateInsertToTitle') : t('message.templateInsertToBody') }}
+                            点一下插到{{ activeTemplateField === 'titleTemplate' ? '标题' : '正文' }}光标处
                           </div>
                         </div>
                         <n-input
                           v-model:value="variableKeyword"
                           size="small"
                           clearable
-                          :placeholder="t('message.templateVarSearch')"
+                          placeholder="搜索或输入变量名"
                         />
                       </div>
                       <div class="template-target-switch">
@@ -134,14 +134,14 @@
                           :class="{ active: activeTemplateField === 'titleTemplate' }"
                           @click="setActiveTemplateField('titleTemplate')"
                         >
-                          {{ t('message.templateTitleField') }}
+                          标题
                         </button>
                         <button
                           type="button"
                           :class="{ active: activeTemplateField === 'contentTemplate' }"
                           @click="setActiveTemplateField('contentTemplate')"
                         >
-                          {{ t('message.templateBodyField') }}
+                          正文
                         </button>
                       </div>
                       <n-scrollbar class="variable-scrollbar">
@@ -162,11 +162,11 @@
                           class="variable-row custom"
                           @click="addCustomVariable"
                         >
-                          <span class="variable-name">{{ t('message.templateAddCustomVar') }}</span>
+                          <span class="variable-name">添加自定义变量</span>
                           <span class="variable-code">{{ formatPlaceholder(normalizeVariableKey(variableKeyword)) }}</span>
                         </button>
                         <div v-if="visibleVariables.length === 0 && !canInsertCustomVariable" class="variable-empty">
-                          {{ t('message.templateNoVar') }}
+                          无匹配变量
                         </div>
                       </n-scrollbar>
                     </aside>
@@ -174,14 +174,14 @@
                     <section class="template-editor-panel">
                       <div class="template-field-block">
                         <div class="template-field-head">
-                          <span>{{ t('message.templateTitleField') }}</span>
-                          <span>{{ t('message.templateTitleOnlyText') }}</span>
+                          <span>标题</span>
+                          <span>标题只显示文字，不要放样式</span>
                         </div>
                         <n-input
                           :value="form.titleTemplate"
                           type="textarea"
                           :rows="2"
-                          :placeholder="t('message.templateTitleExample')"
+                          placeholder="例如：您有新的采购审批"
                           @focus="rememberTemplateCursor('titleTemplate', $event)"
                           @click="rememberTemplateCursor('titleTemplate', $event)"
                           @keyup="rememberTemplateCursor('titleTemplate', $event)"
@@ -191,8 +191,8 @@
 
                       <div class="template-field-block">
                         <div class="template-field-head">
-                          <span>{{ t('message.templateBodyField') }}</span>
-                          <span>{{ styleMode === 'plain' ? t('message.templatePlainText') : t('message.templateStyledText') }}</span>
+                          <span>正文</span>
+                          <span>{{ styleMode === 'plain' ? '纯文字' : '可点选样式' }}</span>
                         </div>
                         <div v-if="styleSnippets.length" class="style-toolbar">
                           <button
@@ -223,11 +223,11 @@
                           {{ previewTitle }}
                         </div>
                         <div class="template-preview-title">
-                          {{ renderTemplatePreview(form.titleTemplate) || t('message.templateTitlePreview') }}
+                          {{ renderTemplatePreview(form.titleTemplate) || '标题预览' }}
                         </div>
                         <div
                           class="template-preview-content"
-                          v-html="previewHtml || t('message.templateBodyPreview')"
+                          v-html="previewHtml || '正文预览'"
                         />
                       </div>
                     </section>
@@ -236,53 +236,53 @@
               </n-scrollbar>
             </n-tab-pane>
 
-            <n-tab-pane name="usage" :tab="t('message.templateTabUsage')" display-directive="show">
+            <n-tab-pane name="usage" tab="怎么用" display-directive="show">
               <n-scrollbar class="tpl-pane-scroll">
                 <div class="usage-panel">
                   <section>
-                    <h3>{{ t('message.templateUsageHow') }}</h3>
+                    <h3>配好之后怎么用</h3>
                     <ol>
-                      <li>{{ t('message.templateUsageLi1', { code: form.templateCode || t('message.templateCode') }) }}</li>
-                      <li>{{ t('message.templateUsageLi2') }}</li>
-                      <li>{{ t('message.templateUsageLi3') }}</li>
-                      <li>{{ t('message.templateUsageLi4') }}</li>
+                      <li>发消息时填模板编码 <code>{{ form.templateCode || '模板编码' }}</code>，不必再手写标题和正文。</li>
+                      <li>把上面点过的变量放到发送参数里，例如任务标题、流程名称。</li>
+                      <li>到「消息管理」试发一条，选这个编码，看收到的内容和跳转是否对。</li>
+                      <li>流程待办/结果/抄送可在流程设计器里绑定对应卡片模板。</li>
                     </ol>
                     <NButton size="small" secondary @click="goTrySend">
-                      {{ t('message.templateTrySend') }}
+                      去消息管理试发一条
                     </NButton>
                   </section>
 
                   <section>
-                    <h3>{{ t('message.templateStyleHow') }}</h3>
+                    <h3>样式怎么配</h3>
                     <p class="usage-lead">
                       {{ styleGuide }}
                     </p>
                     <ul v-if="styleMode === 'card'" class="style-legend">
-                      <li><span class="legend gray">{{ t('message.templateLegendGray') }}</span>{{ t('message.templateLegendGrayDesc') }}</li>
-                      <li><span class="legend normal">{{ t('message.templateLegendNormal') }}</span>{{ t('message.templateLegendNormalDesc') }}</li>
-                      <li><span class="legend highlight">{{ t('message.templateLegendHighlight') }}</span>{{ t('message.templateLegendHighlightDesc') }}</li>
+                      <li><span class="legend gray">次要说明</span>灰色小字，放卡片抬头</li>
+                      <li><span class="legend normal">正文</span>普通信息行，可夹变量</li>
+                      <li><span class="legend highlight">强调</span>行动号召，例如“点击查看”</li>
                     </ul>
                   </section>
 
                   <section>
-                    <h3>{{ t('message.templateForDev') }}</h3>
+                    <h3>给开发同事</h3>
                     <p class="usage-lead">
-                      {{ t('message.templateForDevHint') }}
+                      发送时带上模板编码和变量。正文样式已经写在模板里，代码里不用再拼 HTML。
                     </p>
                     <div class="code-block">
                       <div class="code-head">
                         <span>Java</span>
-                        <NButton size="tiny" quaternary @click="copyText(javaExample, t('message.templateJavaCopied'))">
-                          {{ t('message.templateCopy') }}
+                        <NButton size="tiny" quaternary @click="copyText(javaExample, 'Java 示例已复制')">
+                          复制
                         </NButton>
                       </div>
                       <pre><code>{{ javaExample }}</code></pre>
                     </div>
                     <div class="code-block">
                       <div class="code-head">
-                        <span>{{ t('message.templateApi') }}</span>
-                        <NButton size="tiny" quaternary @click="copyText(httpExample, t('message.templateHttpCopied'))">
-                          {{ t('message.templateCopy') }}
+                        <span>接口</span>
+                        <NButton size="tiny" quaternary @click="copyText(httpExample, '接口示例已复制')">
+                          复制
                         </NButton>
                       </div>
                       <pre><code>{{ httpExample }}</code></pre>
@@ -295,8 +295,8 @@
         </template>
 
         <div v-else class="tpl-empty">
-          <p>{{ t('message.templatePickHint') }}</p>
-          <p>{{ t('message.templatePickHint2') }}</p>
+          <p>从左侧选一个模板，或新增一个。</p>
+          <p>模板管的是「发出去长什么样」。点开去哪张单，在业务配置里登记。</p>
         </div>
       </div>
     </MasterDetailWorkspace>
@@ -306,7 +306,6 @@
 <script setup>
 import { NButton } from 'naive-ui'
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import messageApi from '@/api/message'
 import MasterDetailWorkspace from '@/components/common/MasterDetailWorkspace.vue'
@@ -332,7 +331,6 @@ import {
 
 defineOptions({ name: 'MessageTemplate' })
 
-const { t } = useI18n()
 const router = useRouter()
 const list = ref([])
 const listLoading = ref(false)
@@ -363,21 +361,21 @@ const styleSnippets = computed(() => getStyleSnippets(styleMode.value))
 const styleGuide = computed(() => getStyleGuide(styleMode.value))
 const previewTitle = computed(() => {
   if (styleMode.value === 'card')
-    return t('message.templatePreviewWecom')
+    return '卡片预览（企业微信/站内信）'
   if (styleMode.value === 'markdown')
-    return t('message.templatePreviewDing')
+    return '卡片预览（钉钉）'
   if (styleMode.value === 'plain')
-    return t('message.templatePreviewSms')
-  return t('message.templateBodyPreview')
+    return '短信预览'
+  return '正文预览'
 })
 const contentPlaceholder = computed(() => {
   if (styleMode.value === 'card')
-    return t('message.templateHintCard')
+    return '点上方「次要说明 / 正文 / 强调」插入一行，再改文字或插入变量'
   if (styleMode.value === 'markdown')
-    return t('message.templateHintMd')
+    return '可用 ### 标题、- 列表。点上方按钮插入'
   if (styleMode.value === 'plain')
-    return t('message.templateHintPlain', { code: formatPlaceholder('code') })
-  return t('message.templateHintHtml')
+    return `只写文字，例如：您的验证码是 ${formatPlaceholder('code')}`
+  return '可写简单 HTML，或点样式按钮插入'
 })
 const previewHtml = computed(() => renderPreviewHtml(form.contentTemplate, styleMode.value))
 const usedVariables = computed(() => extractTemplateVariables(form.titleTemplate, form.contentTemplate))
@@ -402,10 +400,10 @@ const httpExample = computed(() => buildHttpTemplateExample({
   templateCode: form.templateCode,
   variables: usedVariables.value,
 }))
-const formRules = computed(() => ({
-  templateName: { required: true, message: t('message.templateNameRequired'), trigger: 'blur' },
-  templateCode: { required: true, message: t('message.templateCodeRequired'), trigger: 'blur' },
-}))
+const formRules = {
+  templateName: { required: true, message: '请填写模板名称', trigger: 'blur' },
+  templateCode: { required: true, message: '请填写模板编码', trigger: 'blur' },
+}
 
 function createEmptyForm() {
   return {
@@ -510,7 +508,7 @@ async function loadList(keepSelection = true) {
   }
   catch (error) {
     list.value = []
-    window.$message?.error(error?.message || t('message.templateLoadFailed'))
+    window.$message?.error(error?.message || '加载消息模板失败')
   }
   finally {
     listLoading.value = false
@@ -538,12 +536,12 @@ async function saveItem() {
     return
   }
   if (!String(form.contentTemplate || '').trim()) {
-    window.$message?.warning(t('message.templateBodyRequired'))
+    window.$message?.warning('请填写正文')
     activeTab.value = 'content'
     return
   }
   if (hasUnsupportedAtVariables(form.titleTemplate, form.contentTemplate)) {
-    window.$message?.warning(t('message.templateAtVarWarning', { token: formatPlaceholder('变量') }))
+    window.$message?.warning(`请使用 ${formatPlaceholder('变量')}，@变量 发出去不会被替换`)
     return
   }
   saving.value = true
@@ -563,7 +561,7 @@ async function saveItem() {
       await messageApi.updateTemplate(payload)
     else
       await messageApi.createTemplate(payload)
-    window.$message?.success(t('message.templateSaved'))
+    window.$message?.success('已保存。发消息时填这个模板编码即可。')
     await loadList(false)
     const saved = list.value.find(item => item.templateCode === payload.templateCode)
     if (saved) {
@@ -573,7 +571,7 @@ async function saveItem() {
     activeTab.value = 'usage'
   }
   catch (error) {
-    window.$message?.error(error?.message || t('message.templateSaveFailed'))
+    window.$message?.error(error?.message || '保存失败')
   }
   finally {
     saving.value = false
@@ -582,10 +580,10 @@ async function saveItem() {
 
 function confirmRemove() {
   window.$dialog?.warning({
-    title: t('message.templateDeleteTitle'),
-    content: t('message.templateDeleteContent'),
-    positiveText: t('message.templateDelete'),
-    negativeText: t('message.listConfirmCancel'),
+    title: '删除这个模板？',
+    content: '已经发出的消息还在，之后按这个编码发送将找不到模板。',
+    positiveText: '删除',
+    negativeText: '取消',
     onPositiveClick: removeItem,
   })
 }
@@ -596,13 +594,13 @@ async function removeItem() {
   saving.value = true
   try {
     await messageApi.deleteTemplate(form.id)
-    window.$message?.success(t('message.templateDeleted'))
+    window.$message?.success('已删除')
     applyForm()
     editing.value = false
     await loadList(false)
   }
   catch (error) {
-    window.$message?.error(error?.message || t('message.templateDeleteFailed'))
+    window.$message?.error(error?.message || '删除失败')
   }
   finally {
     saving.value = false

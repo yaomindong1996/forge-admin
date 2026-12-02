@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.mdframe.forge.starter.core.domain.BaseEntity;
 import com.mdframe.forge.starter.datascope.model.FieldAccessLevel;
+import com.mdframe.forge.starter.datascope.model.RoleFieldAccess.MaskType;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -37,6 +38,10 @@ public class SysRoleFieldPermission extends BaseEntity {
     private Integer canEdit;
 
     private FieldAccessLevel accessLevel;
+
+    private MaskType maskRule;
+
+    private String maskPattern;
 
     @TableLogic(value = "0", delval = "id")
     private Long delFlag;

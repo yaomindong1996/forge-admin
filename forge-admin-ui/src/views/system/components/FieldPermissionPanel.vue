@@ -1,7 +1,11 @@
 <script setup>
-import { NAlert, NButton, NCheckbox, NEmpty, NInput, NSelect, NSkeleton, NTooltip } from 'naive-ui'
+import { NAlert, NButton, NCheckbox, NDropdown, NEmpty, NInput, NSelect, NSkeleton, useDialog } from 'naive-ui'
+import { computed, ref, watch } from 'vue'
 import MasterDetailWorkspace from '@/components/common/MasterDetailWorkspace.vue'
-import { fieldAccessOptions, useRoleFieldPermissions } from './useRoleFieldPermissions'
+import FieldMaskRuleEditor from './FieldMaskRuleEditor.vue'
+import { fieldAccessOptions, INHERIT_LEVEL, MASKED_LEVEL } from './role-field-access-options'
+import RoleFieldPermissionTable from './RoleFieldPermissionTable.vue'
+import { useRoleFieldPermissions } from './useRoleFieldPermissions'
 
 defineOptions({ name: 'FieldPermissionPanel' })
 
@@ -9,8 +13,10 @@ const {
   canEdit,
   catalogLoading,
   catalogErrors,
+  configuredCount,
   configuredOnly,
   changes,
+  discardChanges,
   fields,
   fieldAccess,
   fieldsLoading,
@@ -20,6 +26,7 @@ const {
   filteredRoles,
   loadCatalog,
   loadFields,
+  lastSavedAt,
   pageCode,
   pageOptions,
   roleQuery,
@@ -30,37 +37,100 @@ const {
   selectedPage,
   selectedRole,
   selectedRoleId,
-  setLevel,
+  setAccess,
 } = useRoleFieldPermissions()
+const dialog = useDialog()
+const selectedCodes = ref(new Set())
+const maskFields = ref([])
+const timeFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+const batchOptions = fieldAccessOptions.map(({ value, label }) => ({ key: value, label }))
+const selectable = computed(() => filteredFields.value.filter(field => !field.unavailable))
+const selectedFields = computed(() => selectable.value.filter(field => selectedCodes.value.has(field.code)))
+const canBatch = computed(() => canEdit.value && !saving.value && !fieldsLoading.value && selectedFields.value.length > 0)
+const maskAccess = computed(() => maskFields.value.length === 1 ? fieldAccess(maskFields.value[0]) : null)
+const savedMessage = computed(() => lastSavedAt.value ? `已保存于 ${timeFormat.format(lastSavedAt.value)}` : '')
+const permissionStatus = computed(() => changes.value.size ? `${changes.value.size} 项修改待保存` : savedMessage.value || '设置仅应用于当前角色和页面')
 
-const unavailableFieldOptions = fieldAccessOptions.map(option => ({
-  ...option,
-  disabled: option.value !== 'INHERIT',
-}))
+watch([selectedRoleId, pageCode, fieldQuery, configuredOnly], clearSelection)
+
+function clearSelection() {
+  selectedCodes.value = new Set()
+}
+
+function selectField(code, checked) {
+  const next = new Set(selectedCodes.value)
+  if (checked)
+    next.add(code)
+  else
+    next.delete(code)
+  selectedCodes.value = next
+}
+
+function selectAll(checked) {
+  selectedCodes.value = new Set(checked ? selectable.value.map(field => field.code) : [])
+}
+
+function setLevel(targets, level) {
+  if (level === MASKED_LEVEL) {
+    maskFields.value = targets
+    return
+  }
+  setAccess(targets, level)
+}
+
+function applyMask(rule, pattern) {
+  setAccess(maskFields.value, MASKED_LEVEL, rule, pattern)
+  maskFields.value = []
+}
+
+function restoreDefaults() {
+  dialog.warning({
+    title: '恢复页面默认权限？',
+    content: '将当前角色在此页面的字段设为沿用默认。保存后生效。',
+    positiveText: '恢复默认',
+    negativeText: '取消',
+    onPositiveClick: () => setAccess(fields.value, INHERIT_LEVEL),
+  })
+}
+
+function cancelDraft() {
+  discardChanges()
+  clearSelection()
+}
+
+async function saveDraft() {
+  await save()
+  if (!changes.value.size)
+    clearSelection()
+}
 </script>
 
 <template>
   <section class="field-permission-panel" aria-label="字段权限">
-    <NAlert v-if="catalogErrors.length" type="warning" class="field-permission-panel__notice">
+    <NAlert v-if="catalogErrors.length" type="warning">
       {{ catalogErrors.join('、') }}加载失败。
       <NButton text type="primary" :loading="catalogLoading" @click="loadCatalog">
         重试
       </NButton>
     </NAlert>
-    <MasterDetailWorkspace class="field-permission-workspace" persist-key="system-field-permission" :aside-width="260">
+    <MasterDetailWorkspace class="field-permission-workspace" persist-key="system-field-permission" :aside-width="260" :min-aside-width="236">
       <template #aside>
         <section class="field-role-list" aria-label="角色列表">
-          <div class="field-role-list__header">
-            <h3>选择角色</h3>
-            <NInput v-model:value="roleQuery" size="small" clearable placeholder="搜索角色" aria-label="搜索角色">
+          <header class="field-role-list__header">
+            <h3>
+              <span class="i-lucide:users-round" aria-hidden="true" />
+              选择角色
+              <small v-if="!catalogLoading" class="field-role-list__count">{{ filteredRoles.length }}</small>
+            </h3>
+            <NInput v-model:value="roleQuery" size="small" clearable placeholder="搜索角色名称或编码" aria-label="搜索角色">
               <template #prefix>
                 <span class="i-lucide:search" aria-hidden="true" />
               </template>
             </NInput>
-          </div>
-          <div class="field-role-list__scroll">
+          </header>
+          <div class="field-role-list__scroll" role="region" aria-label="可滚动的角色列表" tabindex="0">
             <template v-if="catalogLoading && !filteredRoles.length">
-              <NSkeleton v-for="index in 5" :key="index" text :height="34" />
+              <NSkeleton v-for="index in 5" :key="index" text :height="38" />
             </template>
             <NEmpty v-else-if="!filteredRoles.length" size="small" :description="roleQuery ? '没有匹配的角色' : '暂无可配置角色'" />
             <button
@@ -86,23 +156,15 @@ const unavailableFieldOptions = fieldAccessOptions.map(option => ({
 
       <section class="field-editor" aria-label="角色字段设置">
         <header class="field-editor__header">
-          <div class="field-editor__heading">
-            <h3>{{ selectedRole?.roleName || selectedRole?.roleKey || '角色字段权限' }}</h3>
-            <span v-if="selectedRole">按页面设置此角色可查看或修改的字段</span>
+          <span class="field-editor__role-icon" aria-hidden="true"><span class="i-lucide:users-round" /></span>
+          <div class="field-editor__identity">
+            <div class="field-editor__title">
+              <h3>{{ selectedRole?.roleName || selectedRole?.roleKey || '角色字段权限' }}</h3>
+              <span v-if="selectedRole" class="field-editor__role-code" :title="selectedRole.id">{{ selectedRole.roleKey || selectedRole.id }}</span>
+            </div>
+            <span class="field-editor__caption">按页面设置角色可查看或修改的字段</span>
           </div>
-          <div v-if="selectedPage && canEdit" class="field-editor__actions">
-            <span v-if="changes.size" class="field-editor__pending" role="status">{{ changes.size }} 项未保存</span>
-            <NButton
-              type="primary"
-              size="small"
-              :disabled="!changes.size || fieldsLoading || !!fieldsError"
-              :loading="saving"
-              @click="save"
-            >
-              保存权限
-            </NButton>
-          </div>
-          <span v-else-if="selectedPage && fields.length" class="field-editor__pending">只读模式</span>
+          <span v-if="selectedPage && fields.length && !canEdit" class="field-editor__readonly">只读模式</span>
         </header>
 
         <div v-if="selectedRole" class="field-editor__toolbar">
@@ -115,7 +177,7 @@ const unavailableFieldOptions = fieldAccessOptions.map(option => ({
               :disabled="saving"
               filterable
               size="small"
-              placeholder="选择已接入的页面"
+              placeholder="选择页面"
               aria-label="适用页面"
               @update:value="selectPage"
             />
@@ -126,16 +188,29 @@ const unavailableFieldOptions = fieldAccessOptions.map(option => ({
               class="field-editor__search"
               size="small"
               clearable
-              placeholder="搜索字段"
+              placeholder="搜索字段名称或编码"
               aria-label="搜索字段"
-            />
+            >
+              <template #prefix>
+                <span class="i-lucide:search" aria-hidden="true" />
+              </template>
+            </NInput>
             <NCheckbox v-model:checked="configuredOnly">
-              只看已设置
+              只看已设置（{{ configuredCount }}）
             </NCheckbox>
+            <NDropdown v-if="canEdit" trigger="click" :options="batchOptions" @select="level => setLevel(selectedFields, level)">
+              <NButton size="small" :disabled="!canBatch">
+                <template #icon>
+                  <span class="i-lucide:layers-3" aria-hidden="true" />
+                </template>
+                批量设置
+                <span class="field-editor__chevron i-lucide:chevron-down" aria-hidden="true" />
+              </NButton>
+            </NDropdown>
           </template>
         </div>
 
-        <div class="field-editor__body" :aria-busy="fieldsLoading">
+        <div class="field-editor__body" role="region" aria-label="可滚动的字段列表" :aria-busy="fieldsLoading" tabindex="0">
           <div v-if="fieldsLoading" class="field-editor__loading">
             <NSkeleton v-for="index in 5" :key="index" text :height="40" />
           </div>
@@ -149,307 +224,80 @@ const unavailableFieldOptions = fieldAccessOptions.map(option => ({
             </NEmpty>
           </div>
           <div v-else-if="!filteredFields.length" class="field-editor__empty">
-            <NEmpty
-              :description="!selectedRole ? '先选择一个角色' : !selectedPage ? '选择要设置字段权限的页面' : fields.length ? '没有匹配的字段' : '此页面暂无可配置字段'"
-            />
+            <NEmpty :description="!selectedRole ? '先选择一个角色' : !selectedPage ? '选择要配置的页面' : fields.length ? '没有匹配的字段' : '此页面暂无可配置字段'" />
           </div>
-          <table v-else class="field-editor__table">
-            <thead>
-              <tr>
-                <th scope="col">
-                  字段
-                </th>
-                <th scope="col">
-                  <span class="field-editor__column-label">
-                    当前角色权限
-                    <NTooltip>
-                      <template #trigger>
-                        <button type="button" class="field-editor__help" aria-label="权限合并规则">
-                          <span class="i-lucide:circle-help" aria-hidden="true" />
-                        </button>
-                      </template>
-                      多个角色明确设置同一字段时，按最严格的一项生效。
-                    </NTooltip>
-                  </span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="field in filteredFields" :key="field.code">
-                <th scope="row">
-                  <span class="field-editor__field-name">{{ field.label }}</span>
-                  <small v-if="field.code !== field.label">{{ field.code }}</small>
-                </th>
-                <td>
-                  <div class="field-editor__level">
-                    <NSelect
-                      size="small"
-                      :value="fieldAccess(field)"
-                      :options="field.unavailable ? unavailableFieldOptions : fieldAccessOptions"
-                      :disabled="saving || !canEdit"
-                      :aria-label="`${field.label}的权限`"
-                      @update:value="level => setLevel(field, level)"
-                    />
-                    <small v-if="field.unavailable">字段已下线，可清除原规则</small>
-                    <small v-else-if="fieldAccess(field) === 'INHERIT'">{{ field.inherited }}</small>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          <RoleFieldPermissionTable
+            v-else
+            :fields="filteredFields"
+            :field-access="fieldAccess"
+            :selected-codes="selectedCodes"
+            :can-edit="canEdit"
+            :saving="saving"
+            @select="selectField"
+            @select-all="selectAll"
+            @change-level="(field, level) => setLevel([field], level)"
+            @edit-mask="field => setLevel([field], MASKED_LEVEL)"
+          />
         </div>
-        <footer v-if="selectedPage && fields.length" class="field-editor__footer">
-          脱敏只显示掩码。隐藏字段不返回值。权限在保存后生效。
-        </footer>
+
+        <div v-if="canEdit && fields.length" class="field-editor__batch">
+          <span class="field-editor__selection" aria-live="polite">已选择 {{ selectedFields.length }} 项</span>
+          <div class="field-editor__batch-actions" aria-label="批量设置权限">
+            <NButton size="small" :disabled="!canBatch" @click="setLevel(selectedFields, 'READ_ONLY')">
+              <template #icon>
+                <span class="i-lucide:eye" aria-hidden="true" />
+              </template>
+              仅查看
+            </NButton>
+            <NButton size="small" :disabled="!canBatch" @click="setLevel(selectedFields, 'EDITABLE')">
+              <template #icon>
+                <span class="i-lucide:pencil" aria-hidden="true" />
+              </template>
+              可编辑
+            </NButton>
+            <NButton size="small" :disabled="!canBatch" @click="setLevel(selectedFields, 'HIDDEN')">
+              <template #icon>
+                <span class="i-lucide:eye-off" aria-hidden="true" />
+              </template>
+              隐藏
+            </NButton>
+          </div>
+          <NButton text size="small" class="field-editor__restore" :disabled="saving || !configuredCount" @click="restoreDefaults">
+            <template #icon>
+              <span class="i-lucide:rotate-ccw" aria-hidden="true" />
+            </template>
+            恢复页面默认
+          </NButton>
+        </div>
       </section>
     </MasterDetailWorkspace>
+
+    <footer v-if="selectedPage && canEdit" class="field-permission-panel__footer">
+      <span class="field-permission-panel__status" role="status">
+        <span v-if="savedMessage && !changes.size" class="field-permission-panel__saved i-lucide:circle-check" aria-hidden="true" />
+        {{ permissionStatus }}
+      </span>
+      <div class="field-permission-panel__actions">
+        <NButton :disabled="saving || !changes.size" @click="cancelDraft">
+          取消
+        </NButton>
+        <NButton type="primary" :disabled="!changes.size || fieldsLoading || !!fieldsError" :loading="saving" @click="saveDraft">
+          <template #icon>
+            <span class="i-lucide:check" aria-hidden="true" />
+          </template>
+          保存配置
+        </NButton>
+      </div>
+    </footer>
+
+    <FieldMaskRuleEditor
+      v-if="maskFields.length"
+      :targets="maskFields"
+      :access="maskAccess"
+      @close="maskFields = []"
+      @confirm="applyMask"
+    />
   </section>
 </template>
 
-<style scoped>
-.field-permission-panel {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-}
-
-.field-permission-panel__notice {
-  margin-bottom: 8px;
-}
-
-.field-permission-workspace {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.field-role-list,
-.field-editor {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  min-width: 0;
-}
-
-.field-role-list__header,
-.field-editor__header {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border-light);
-}
-
-.field-role-list h3,
-.field-editor h3 {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.field-role-list__header h3 {
-  margin-bottom: 8px;
-}
-
-.field-role-list__scroll,
-.field-editor__body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  scrollbar-gutter: stable;
-}
-
-.field-role-list__scroll {
-  padding: 6px;
-}
-
-.field-role-list__scroll :deep(.n-empty) {
-  padding: 16px 4px;
-}
-
-.field-role-list__item {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) 14px;
-  gap: 8px;
-  align-items: center;
-  width: 100%;
-  padding: 8px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-primary);
-  text-align: left;
-  cursor: pointer;
-}
-
-.field-role-list__item:hover {
-  background: var(--bg-secondary);
-}
-
-.field-role-list__item:focus-visible,
-.field-editor__help:focus-visible {
-  outline: 2px solid var(--primary-color);
-  outline-offset: -2px;
-}
-
-.field-role-list__item.is-selected {
-  color: var(--primary-color);
-  border-color: color-mix(in srgb, var(--primary-color), transparent 80%);
-  background: color-mix(in srgb, var(--primary-color), transparent 94%);
-}
-
-.field-role-list__item:disabled {
-  cursor: wait;
-}
-
-.field-role-list__name {
-  display: grid;
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.field-role-list__name span,
-.field-role-list__name small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.field-role-list__name small,
-.field-editor small,
-.field-editor__heading > span,
-.field-editor__footer {
-  color: var(--text-tertiary);
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.field-role-list__check {
-  visibility: hidden;
-}
-
-.is-selected .field-role-list__check {
-  visibility: visible;
-}
-
-.field-editor__header,
-.field-editor__actions,
-.field-editor__toolbar,
-.field-editor__page,
-.field-editor__column-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.field-editor__header {
-  min-height: 56px;
-  justify-content: space-between;
-}
-
-.field-editor__heading {
-  display: grid;
-  gap: 2px;
-}
-
-.field-editor__pending {
-  font-size: 12px;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-.field-editor__toolbar {
-  flex-wrap: wrap;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--border-light);
-}
-
-.field-editor__page {
-  flex: 1 1 300px;
-  max-width: 420px;
-  min-width: 0;
-}
-
-.field-editor__page > span {
-  flex: none;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.field-editor__search {
-  width: 140px;
-}
-
-.field-editor__loading,
-.field-editor__empty {
-  padding: 24px 14px;
-}
-
-.field-editor__empty {
-  display: grid;
-  place-items: center;
-  min-height: 160px;
-}
-
-.field-editor__table {
-  width: 100%;
-  table-layout: fixed;
-  border-spacing: 0;
-  text-align: left;
-  color: var(--text-primary);
-  font-size: 13px;
-}
-
-.field-editor__table th,
-.field-editor__table td {
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--border-light);
-}
-
-.field-editor__table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  color: var(--text-secondary);
-  background: var(--bg-secondary);
-  font-weight: 500;
-}
-
-.field-editor__table tbody th {
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.field-editor__table tbody th small,
-.field-editor__level small {
-  display: block;
-  margin-top: 2px;
-}
-
-.field-editor__field-name {
-  display: block;
-}
-
-.field-editor__help {
-  display: grid;
-  place-items: center;
-  padding: 2px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-tertiary);
-  cursor: help;
-}
-
-.field-editor__level {
-  width: min(100%, 154px);
-  min-width: 0;
-}
-
-.field-editor__footer {
-  padding: 8px 14px;
-  border-top: 1px solid var(--border-light);
-}
-</style>
+<style scoped src="./field-permission-panel.css" />

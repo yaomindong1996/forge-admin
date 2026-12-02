@@ -2,7 +2,6 @@ package com.mdframe.forge.starter.datascope.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.mdframe.forge.starter.datascope.entity.SysRoleFieldPermission;
-import com.mdframe.forge.starter.datascope.model.FieldAccessLevel;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -20,10 +19,7 @@ public interface SysRoleFieldPermissionMapper extends BaseMapper<SysRoleFieldPer
                                                          @Param("objectCode") String objectCode,
                                                          @Param("roleId") Long roleId);
 
-    int updateAccessLevel(@Param("tenantId") Long tenantId,
-                          @Param("id") Long id,
-                          @Param("level") FieldAccessLevel level,
-                          @Param("updateBy") Long updateBy);
+    int updateRoleAccess(@Param("grant") SysRoleFieldPermission grant);
 
     int logicalDeleteByObject(@Param("tenantId") Long tenantId,
                               @Param("objectCode") String objectCode,

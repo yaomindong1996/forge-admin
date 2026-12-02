@@ -14,7 +14,7 @@
       :columns="tableColumns"
       :edit-schema="editSchema"
       row-key="noticeId"
-      :add-button-text="t('system.notice.add')"
+      add-button-text="新增公告"
       :load-detail-on-edit="true"
       :edit-grid-cols="24"
       edit-label-placement="top"
@@ -30,7 +30,7 @@
         <n-input
           :value="value"
           type="textarea"
-          :placeholder="t('system.notice.contentPlaceholder')"
+          placeholder="请输入公告内容"
           :rows="10"
           @update:value="updateValue"
         />
@@ -40,10 +40,10 @@
       <template #form-publishScope="{ value, updateValue }">
         <n-radio-group :value="value" @update:value="updateValue">
           <n-radio :value="0">
-            {{ t('system.notice.allOrgs') }}
+            全部组织
           </n-radio>
           <n-radio :value="1">
-            {{ t('system.notice.specifyOrgs') }}
+            指定组织
           </n-radio>
         </n-radio-group>
       </template>
@@ -56,7 +56,7 @@
           multiple
           cascade
           checkable
-          :placeholder="t('system.notice.selectOrg')"
+          placeholder="请选择组织"
           clearable
           check-strategy="child"
           @update:value="updateValue"
@@ -125,16 +125,13 @@
 <script setup>
 import { NStatistic, NTag } from 'naive-ui'
 import { computed, h, onMounted, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { AiCrudPage } from '@/components/ai-form'
-import { buildSystemEditCards, SYSTEM_EDIT_FULL_SPAN } from './schemas/systemEditLayout'
 import DictTag from '@/components/DictTag.vue'
 import { useDict } from '@/composables/useDict'
 import { request } from '@/utils'
 
 defineOptions({ name: 'SystemNotice' })
 
-const { t } = useI18n()
 const NOTICE_TYPE_DICT = 'sys_notice_type'
 const NOTICE_STATUS_DICT = 'sys_notice_status'
 const YES_NO_DICT = 'sys_yes_no'
@@ -156,29 +153,29 @@ const isTopOptions = computed(() => toNumberOptions(dict.value[YES_NO_DICT]))
 const searchSchema = computed(() => [
   {
     field: 'noticeTitle',
-    label: t('system.notice.title'),
+    label: '公告标题',
     type: 'input',
     span: 8,
     props: {
-      placeholder: t('system.notice.titlePlaceholder'),
+      placeholder: '请输入公告标题',
     },
   },
   {
     field: 'noticeType',
-    label: t('system.notice.type'),
+    label: '公告类型',
     type: 'select',
     span: 8,
     props: {
-      placeholder: t('system.notice.typePlaceholder'),
+      placeholder: '请选择公告类型',
       options: noticeTypeOptions.value,
     },
   },
   {
     field: 'publishStatus',
-    label: t('system.notice.publishStatus'),
+    label: '发布状态',
     type: 'select',
     props: {
-      placeholder: t('system.notice.publishStatusPlaceholder'),
+      placeholder: '请选择发布状态',
       options: publishStatusOptions.value,
     },
   },
@@ -188,23 +185,23 @@ const searchSchema = computed(() => [
 const tableColumns = computed(() => [
   {
     prop: 'noticeId',
-    label: t('system.notice.noticeId'),
+    label: '公告ID',
     width: 100,
   },
   {
     prop: 'noticeTitle',
-    label: t('system.notice.title'),
+    label: '公告标题',
     width: 250,
     render: (row) => {
       return h('div', { class: 'flex items-center' }, [
-        row.isTop === 1 ? h(NTag, { type: 'error', size: 'small', style: { marginRight: '8px' } }, { default: () => t('system.notice.top') }) : null,
+        row.isTop === 1 ? h(NTag, { type: 'error', size: 'small', style: { marginRight: '8px' } }, { default: () => '置顶' }) : null,
         h('span', row.noticeTitle),
       ])
     },
   },
   {
     prop: 'noticeType',
-    label: t('system.notice.type'),
+    label: '公告类型',
     width: 120,
     render: (row) => {
       return h(DictTag, { dictType: NOTICE_TYPE_DICT, value: row.noticeType, size: 'small' })
@@ -212,7 +209,7 @@ const tableColumns = computed(() => [
   },
   {
     prop: 'publishStatus',
-    label: t('system.notice.publishStatus'),
+    label: '发布状态',
     width: 100,
     render: (row) => {
       return h(DictTag, { dictType: NOTICE_STATUS_DICT, value: row.publishStatus, size: 'small' })
@@ -220,47 +217,47 @@ const tableColumns = computed(() => [
   },
   {
     prop: 'publisherName',
-    label: t('system.notice.publisher'),
+    label: '发布人',
     width: 120,
   },
   {
     prop: 'publishTime',
-    label: t('system.notice.publishTime'),
+    label: '发布时间',
     width: 180,
   },
   {
     prop: 'readCount',
-    label: t('system.notice.readCount'),
+    label: '阅读次数',
     width: 100,
   },
   {
     prop: 'effectiveTime',
-    label: t('system.notice.effectiveTime'),
+    label: '生效时间',
     width: 180,
   },
   {
     prop: 'expirationTime',
-    label: t('system.notice.expireTime'),
+    label: '失效时间',
     width: 180,
   },
   {
     prop: 'createTime',
-    label: t('system.notice.createTime'),
+    label: '创建时间',
     width: 180,
   },
   {
     prop: 'action',
-    label: t('common.actions'),
+    label: '操作',
     width: 150,
     fixed: 'right',
     actions: [
-      { label: t('system.notice.statistics'), key: 'statistics', type: 'info', onClick: handleViewStatistics, visible: row => row.publishStatus === 1 },
-      { label: t('system.notice.publish'), key: 'publish', type: 'success', onClick: handlePublish, visible: row => row.publishStatus === 0 },
-      { label: t('system.notice.revoke'), key: 'revoke', type: 'warning', onClick: handleRevoke, visible: row => row.publishStatus === 1 },
-      { label: t('system.notice.top'), key: 'top', onClick: handleTop, visible: row => row.isTop !== 1 },
-      { label: t('system.notice.untop'), key: 'untop', type: 'warning', onClick: handleTop, visible: row => row.isTop === 1 },
-      { label: t('common.edit'), key: 'edit', onClick: handleEdit },
-      { label: t('common.delete'), key: 'delete', type: 'error', onClick: handleDelete },
+      { label: '统计', key: 'statistics', type: 'info', onClick: handleViewStatistics, visible: row => row.publishStatus === 1 },
+      { label: '发布', key: 'publish', type: 'success', onClick: handlePublish, visible: row => row.publishStatus === 0 },
+      { label: '撤回', key: 'revoke', type: 'warning', onClick: handleRevoke, visible: row => row.publishStatus === 1 },
+      { label: '置顶', key: 'top', onClick: handleTop, visible: row => row.isTop !== 1 },
+      { label: '取消置顶', key: 'untop', type: 'warning', onClick: handleTop, visible: row => row.isTop === 1 },
+      { label: '编辑', key: 'edit', onClick: handleEdit },
+      { label: '删除', key: 'delete', type: 'error', onClick: handleDelete },
     ],
   },
 ])

@@ -89,9 +89,16 @@ class RoleFieldPermissionFixture implements WebMvcConfigurer {
     EmbeddedDatabase dataSource() {
         EmbeddedDatabase database = new EmbeddedDatabaseBuilder().generateUniqueName(true)
                 .setType(EmbeddedDatabaseType.H2).addScript("classpath:field-permission/schema.sql").build();
-        new JdbcTemplate(database).execute("SET MODE PostgreSQL");
+        JdbcTemplate jdbc = new JdbcTemplate(database);
+        jdbc.execute("SET MODE PostgreSQL");
         new ResourceDatabasePopulator(new ClassPathResource(
                 "db/postgresql/migration/V1.0.249__add_role_field_access_level.sql")).execute(database);
+        jdbc.update("""
+                INSERT INTO sys_role_field_permission (tenant_id, role_id, object_code, field_code, access_level)
+                VALUES (2, 13, 'legacy_employee', 'phone', 'MASKED')
+                """);
+        new ResourceDatabasePopulator(new ClassPathResource(
+                "db/postgresql/migration/V1.0.250__add_role_field_mask_rule.sql")).execute(database);
         return database;
     }
 

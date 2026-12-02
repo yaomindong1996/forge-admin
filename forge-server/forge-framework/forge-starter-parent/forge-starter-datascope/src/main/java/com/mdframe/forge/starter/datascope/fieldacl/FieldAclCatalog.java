@@ -60,7 +60,7 @@ public class FieldAclCatalog {
         String code = annotation.objectCode().trim();
         String label = annotation.label().isBlank() ? code : annotation.label();
         List<Field> fields = Arrays.stream(annotation.fields())
-                .map(field -> new Field(field.code(), field.label())).toList();
+                .map(field -> new Field(field.code(), field.label(), field.type(), field.required())).toList();
         targets.merge(code, new Target(code, label, Source.CODE, fields),
                 (registered, candidate) -> registered.fields().isEmpty() ? candidate : registered);
     }
@@ -75,5 +75,9 @@ public class FieldAclCatalog {
 
     public record Target(String objectCode, String label, Source source, List<Field> fields) { }
 
-    public record Field(String code, String label) { }
+    public record Field(String code, String label, String type, Boolean required) {
+        public Field(String code, String label) {
+            this(code, label, null, null);
+        }
+    }
 }

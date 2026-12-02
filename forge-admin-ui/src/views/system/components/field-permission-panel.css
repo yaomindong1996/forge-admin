@@ -1,0 +1,415 @@
+.field-permission-panel {
+  --field-accent: var(--primary-color, #165dff);
+  --field-selected-bg: color-mix(in srgb, var(--field-accent) 9%, var(--bg-primary));
+  --field-heading-bg: color-mix(in srgb, var(--field-accent) 4%, var(--bg-secondary));
+  --field-panel-border: color-mix(in srgb, var(--field-accent) 10%, var(--border-light));
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  min-width: 0;
+}
+
+.field-permission-workspace.master-detail-workspace {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+  grid-template-columns: var(--master-detail-aside-width) 14px var(--master-detail-main-width);
+  grid-template-rows: minmax(0, 1fr);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.field-permission-workspace :deep(.master-detail-workspace__aside),
+.field-permission-workspace :deep(.master-detail-workspace__main) {
+  border: 1px solid var(--field-panel-border);
+  border-radius: 8px;
+  background: var(--bg-primary);
+}
+
+.field-permission-workspace :deep(.master-detail-workspace__divider.is-interactive:not(:hover, :focus-visible)::before) {
+  background: transparent;
+}
+
+.field-role-list,
+.field-editor {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.field-role-list__header {
+  display: grid;
+  flex: none;
+  gap: 9px;
+  padding: 13px 11px;
+  border-bottom: 1px solid var(--border-light);
+  background: var(--field-heading-bg);
+}
+
+.field-role-list h3,
+.field-editor h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.field-role-list h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.field-role-list h3 > span {
+  color: var(--field-accent);
+  font-size: 16px;
+}
+
+.field-role-list__count,
+.field-editor__role-code {
+  max-width: 100%;
+  padding: 1px 6px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--field-selected-bg);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.field-role-list__scroll,
+.field-editor__body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.field-role-list__scroll {
+  padding: 6px;
+}
+
+.field-role-list__scroll :deep(.n-empty) {
+  padding: 16px 0;
+}
+
+.field-role-list__item {
+  display: grid;
+  grid-template-columns: 17px minmax(0, 1fr) 15px;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 41px;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-bottom-color: var(--border-light);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.field-role-list__item:hover {
+  background: var(--bg-secondary);
+}
+
+.field-role-list__item:focus-visible,
+.field-role-list__scroll:focus-visible,
+.field-editor__body:focus-visible {
+  outline: 2px solid var(--field-accent);
+  outline-offset: -2px;
+}
+
+.field-role-list__item.is-selected {
+  border-color: var(--field-panel-border);
+  border-radius: 6px;
+  background: var(--field-selected-bg);
+  color: var(--field-accent);
+}
+
+.field-role-list__name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.field-role-list__name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field-role-list__name small,
+.field-editor__caption,
+.field-editor__readonly {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.field-role-list__icon,
+.field-role-list__check {
+  font-size: 16px;
+}
+
+.field-role-list__check {
+  visibility: hidden;
+}
+
+.field-role-list__item.is-selected .field-role-list__check {
+  visibility: visible;
+}
+
+.field-editor__header {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 13px;
+  min-height: 70px;
+  padding: 11px 16px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--field-panel-border);
+  background: var(--field-heading-bg);
+}
+
+.field-editor__header::before,
+.field-editor__header::after {
+  position: absolute;
+  z-index: -1;
+  inset: 17px -32px auto auto;
+  width: min(28%, 220px);
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--field-accent) 13%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--field-accent) 5%, transparent);
+  content: '';
+  pointer-events: none;
+}
+
+.field-editor__header::after {
+  inset: 41px 26px auto auto;
+}
+
+.field-editor__role-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--field-accent);
+  color: #fff;
+  font-size: 21px;
+}
+
+.field-editor__identity {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field-editor__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+}
+
+.field-editor__title h3 {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.field-editor__readonly {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.field-editor__toolbar,
+.field-editor__page,
+.field-editor__batch,
+.field-editor__batch-actions,
+.field-permission-panel__footer,
+.field-permission-panel__actions,
+.field-permission-panel__status {
+  display: flex;
+  flex: none;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.field-editor__toolbar {
+  flex-wrap: wrap;
+  padding: 10px 12px;
+}
+
+.field-editor__page {
+  flex: 1 1 220px;
+  max-width: 420px;
+}
+
+.field-editor__page > span {
+  flex: none;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.field-editor__search {
+  flex: 1 1 145px;
+  max-width: 260px;
+}
+
+.field-editor__chevron {
+  margin-left: 4px;
+}
+
+.field-editor__body {
+  margin: 0 11px;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+}
+
+.field-editor__loading,
+.field-editor__empty {
+  padding: 18px 12px;
+}
+
+.field-editor__empty {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+}
+
+.field-editor__batch {
+  flex-wrap: wrap;
+  min-height: 42px;
+  margin: 9px 11px 11px;
+  padding: 5px 8px;
+  border: 1px solid var(--field-panel-border);
+  border-radius: 6px;
+  background: var(--field-heading-bg);
+}
+
+.field-editor__selection {
+  padding-right: 8px;
+  border-right: 1px solid var(--border-light);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.field-editor__restore {
+  margin-left: auto;
+}
+
+.field-editor__restore:not([disabled]) {
+  color: var(--field-accent);
+}
+
+.field-permission-panel__footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  min-height: 48px;
+  padding: 6px 11px;
+  border: 1px solid var(--field-panel-border);
+  border-radius: 8px;
+  background: var(--bg-primary);
+}
+
+.field-permission-panel__status {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.field-permission-panel__saved {
+  color: var(--success-color, #16a34a);
+  font-size: 15px;
+}
+
+@media (max-width: 960px) {
+  .field-permission-workspace.master-detail-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: clamp(122px, 25%, 190px) minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .field-role-list__header {
+    padding: 7px 9px;
+  }
+
+  .field-editor__header {
+    min-height: 55px;
+    padding: 8px 11px;
+  }
+}
+
+@media (max-width: 700px) {
+  .field-role-list__header {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .field-editor__header {
+    min-height: 46px;
+  }
+
+  .field-editor__role-icon {
+    width: 32px;
+    height: 32px;
+    font-size: 17px;
+  }
+
+  .field-editor__caption {
+    display: none;
+  }
+
+  .field-editor__toolbar {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+
+  .field-editor__page {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .field-editor__search {
+    flex-basis: 92px;
+    max-width: none;
+  }
+
+  .field-editor__batch-actions {
+    display: none;
+  }
+
+  .field-editor__batch {
+    min-height: 32px;
+    margin-block: 6px;
+    padding-block: 3px;
+  }
+
+  .field-permission-panel__footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+
+  .field-permission-panel__actions {
+    gap: 6px;
+  }
+}

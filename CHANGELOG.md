@@ -10,6 +10,7 @@
 本节保留 `v1.2.0` 源码快照中的历史待整理条目，新变更单独标注日期；不能将整个 Unreleased 视为本周或 1.2.1 的新增能力。
 
 ### Added
+- （2026-12-03）字段权限支持为各角色选择独立的脱敏规则，支持批量设置和恢复页面默认。数据库升级包含 Flyway `V1.0.250`。
 - （2026-11-19）租户套餐运行时菜单可见裁剪：非超管拉取 `/auth/current/menu` 时按开通快照/套餐 `RESOURCE.resourceIds` 过滤侧栏；不限制 API/按钮/插件。
 - （2026-11-19）租户套餐（开通模板）：平台表 `sys_tenant_package` / `_item` / `_grant`，种子 `standard`/`minimal`，超管套餐管理页与创建租户选套餐驱动 bootstrap/配额/角色菜单；开通写入快照，`/system/tenant/bootstrapBaseData` 可按已绑套餐幂等补齐（升降级仍为二期预留）。
 - （2026-11-19）新建租户支持勾选基础数据包（字典配置/根组织/租户管理员角色菜单/消息模板/审批辅助/数据权限预设）；提供 `/system/tenant/bootstrapBaseData` 幂等补齐接口。
@@ -30,6 +31,7 @@
 - 新增 OAuth2/HMAC 开放网关、限流、幂等、调用审计、调用指南和在线测试能力。
 
 ### Fixed
+- （2026-12-03）修复字段权限工作台的角色列表与字段表格无法滚动。恢复公告和消息模板的中文文案，修复管理端构建引用缺失依赖的问题。
 - （2026-11-27）PostgreSQL 适配：Job 日志 duration / 应用 pageCount 增加 `_databaseId` 方言分支；Dynamic CRUD 主键数字串提升、逻辑删除禁止猜 Long、列类型读取勿用 catalog 过滤；新增 `pnpm db:check-mapper-dialect` 与约定 §5.20。
 - （2026-11-21）低代码库表默认值：统一 `SqlStoredDefaultNormalizer` 清洗 PG `COLUMN_DEFAULT`（如 `'DRAFT'::character varying`），对比与 DDL 回写不再二次加引号；类型别名（character varying↔varchar 等）对齐；表映射/差异预览/同步前端超时分别放宽至 60s/60s/120s。
 - （2026-11-20）租户套餐菜单白名单：改为树勾选并经 `update-value` 写回；编辑开启拉详情回显；主表无变更时仍落库组成项。

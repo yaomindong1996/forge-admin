@@ -6,16 +6,7 @@ import {
   listFieldPermissionTargets,
   saveRoleFieldAccess,
 } from '@/api/system/fieldPermission'
-
-const inheritedLevel = 'INHERIT'
-
-export const fieldAccessOptions = [
-  { value: inheritedLevel, label: '沿用默认' },
-  { value: 'EDITABLE', label: '可编辑' },
-  { value: 'READ_ONLY', label: '仅查看' },
-  { value: 'MASKED', label: '脱敏' },
-  { value: 'HIDDEN', label: '隐藏' },
-]
+import { INHERIT_LEVEL, normalizeFieldAccess } from './role-field-access-options'
 
 function unwrap(response) {
   return response?.data ?? response
@@ -23,12 +14,12 @@ function unwrap(response) {
 
 function legacyLabel(policy, grant) {
   if (!policy || policy.mode === 'OPEN')
-    return '按页面原有权限'
+    return '页面原有权限'
   if (Number(grant?.canEdit) === 1)
-    return '旧规则 · 可编辑'
+    return '可查看、可编辑'
   if (Number(grant?.canView) === 1)
-    return '旧规则 · 仅查看'
-  return policy.unauthorizedAction === 'MASK' ? '旧规则 · 脱敏' : '旧规则 · 隐藏'
+    return '仅查看'
+  return policy.unauthorizedAction === 'MASK' ? '脱敏' : '隐藏'
 }
 
 function readRoleFields(detail, roleId) {
@@ -47,11 +38,18 @@ function readRoleFields(detail, roleId) {
       })
     }
   }
-  return [...fields.values()].map(field => ({
-    ...field,
-    level: grants.get(field.code)?.accessLevel || inheritedLevel,
-    inherited: legacyLabel(policies.get(field.code), grants.get(field.code)),
-  }))
+  return [...fields.values()].map((field) => {
+    const grant = grants.get(field.code)
+    return {
+      ...field,
+      access: normalizeFieldAccess(grant?.accessLevel || INHERIT_LEVEL, grant?.maskRule, grant?.maskPattern),
+      inherited: legacyLabel(policies.get(field.code), grant),
+    }
+  })
+}
+
+function sameAccess(left, right) {
+  return left.level === right.level && left.maskRule === right.maskRule && left.maskPattern === right.maskPattern
 }
 
 export function useRoleFieldPermissions() {
@@ -70,6 +68,7 @@ export function useRoleFieldPermissions() {
   const configuredOnly = ref(false)
   const fields = ref([])
   const changes = ref(new Map())
+  const lastSavedAt = ref(null)
   const fieldsLoading = ref(false)
   const fieldsError = ref('')
   const saving = ref(false)
@@ -80,10 +79,11 @@ export function useRoleFieldPermissions() {
     const query = roleQuery.value.trim().toLowerCase()
     return roles.value.filter(role => `${role.roleName} ${role.roleKey || ''}`.toLowerCase().includes(query))
   })
-  const fieldAccess = field => changes.value.get(field.code) ?? field.level
+  const fieldAccess = field => changes.value.get(field.code) ?? field.access
+  const configuredCount = computed(() => fields.value.filter(field => fieldAccess(field).level !== INHERIT_LEVEL).length)
   const filteredFields = computed(() => {
     const query = fieldQuery.value.trim().toLowerCase()
-    return fields.value.filter(field => (!configuredOnly.value || fieldAccess(field) !== inheritedLevel)
+    return fields.value.filter(field => (!configuredOnly.value || fieldAccess(field).level !== INHERIT_LEVEL)
       && `${field.label} ${field.code}`.toLowerCase().includes(query))
   })
   const pageOptions = computed(() => ['code', 'lowcode'].map(source => ({
@@ -146,20 +146,30 @@ export function useRoleFieldPermissions() {
     }
   }
 
-  function setLevel(field, level) {
+  function setAccess(targets, level, maskRule, maskPattern) {
+    if (!canEdit.value || saving.value)
+      return
     const updated = new Map(changes.value)
-    if (field.level === level)
-      updated.delete(field.code)
-    else
-      updated.set(field.code, level)
+    const access = normalizeFieldAccess(level, maskRule, maskPattern)
+    for (const field of targets) {
+      if (sameAccess(field.access, access))
+        updated.delete(field.code)
+      else
+        updated.set(field.code, access)
+    }
     changes.value = updated
+  }
+
+  function discardChanges() {
+    changes.value = new Map()
   }
 
   function changeSelection(selection, value) {
     if (saving.value || selection.value === value)
       return
     function apply() {
-      changes.value = new Map()
+      discardChanges()
+      lastSavedAt.value = null
       fieldQuery.value = ''
       configuredOnly.value = false
       selection.value = value
@@ -185,9 +195,10 @@ export function useRoleFieldPermissions() {
       await saveRoleFieldAccess({
         objectCode: pageCode.value,
         roleId: selectedRoleId.value,
-        changes: [...changes.value].map(([fieldCode, level]) => ({ fieldCode, level })),
+        changes: [...changes.value].map(([fieldCode, access]) => ({ fieldCode, ...access })),
       })
-      changes.value = new Map()
+      discardChanges()
+      lastSavedAt.value = new Date()
       message.success('角色字段权限已保存')
       await loadFields()
     }
@@ -206,8 +217,10 @@ export function useRoleFieldPermissions() {
     canEdit,
     catalogLoading,
     catalogErrors,
+    configuredCount,
     configuredOnly,
     changes,
+    discardChanges,
     fields,
     fieldAccess,
     fieldsLoading,
@@ -217,6 +230,7 @@ export function useRoleFieldPermissions() {
     filteredRoles,
     loadCatalog,
     loadFields,
+    lastSavedAt,
     pageCode,
     pageOptions,
     roleQuery,
@@ -225,7 +239,7 @@ export function useRoleFieldPermissions() {
     selectedPage,
     selectedRole,
     selectedRoleId,
-    setLevel,
+    setAccess,
     selectRole: id => changeSelection(selectedRoleId, id),
     selectPage: code => changeSelection(pageCode, code),
   }

@@ -29,6 +29,8 @@ public @interface FieldAcl {
     @interface Field {
         String code();
         String label();
+        String type() default "";
+        boolean required() default false;
         String[] aliases() default {};
     }
 }

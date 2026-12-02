@@ -7,3 +7,17 @@
 - 相关前端 ESLint 检查通过。Vitest 的字段权限、审批子表权限、表单布局和导入导出测试共 41 个通过。隔离的字段权限页面预览构建成功。使用 ego-browser 与测试目录数据验证了权限下拉、角色切换、保存回读、放弃未保存设置和低代码字段选择。390px 宽度下无横向溢出。
 - Vue 编译器检查通过数据权限页脚本与模板。三库迁移配对、Mapper 方言、文档检查、`git diff --check` 及 `quality-gate.py check --changed-only` 通过。SQL Server 补齐 `V1.0.247` 菜单配套。MySQL、PostgreSQL 与 SQL Server 的真实环境均未执行迁移。
 - Admin UI 全量构建受 `main` 的消息模板页面影响，该页面导入了未声明的 `vue-i18n`。全仓质量门禁仍有本次改动范围外的复杂度、重复和过期基线项。
+
+## 角色权限工作台滚动和脱敏规则
+
+- 2026-12-02。刷新 Gitee `origin/main` 后与本地 `58d972906` 一致。迁移占号工具确认使用 `V1.0.250`。
+- 使用实际数据权限页和系统页布局，在临时 Vite 环境接入 34 个角色和 56 个字段的测试数据。修复前页签外层裁掉了撑高的内容，两侧的 `scrollHeight` 等于 `clientHeight`。调整页签与面板高度后，在 1200×650 视口实测两侧单独滚到底部，表头和保存栏可见。390×650 视口下两侧列表可滚动、页面无横向溢出、保存栏可见。
+- 使用 ego-browser 验证选手机号脱敏、勾选姓名和工号批量设置自定义掩码、取消草稿、保存回读、切换角色、恢复默认草稿及切换页签。隔离预览打包通过，验证结束后关闭了临时浏览器工作区和 4320 预览服务。
+- 执行 `mvn -B -o -ntp -pl forge-admin-server -am test -Penable-tests -Dtest=RoleFieldPermissionHttpTest,FieldAclSupportTest,FieldPermissionServiceImplTest,DynamicCrudExcelValueAdapterTest,DynamicCrudFieldPermissionExportTest,LowcodeFieldAclTargetProviderTest -Dsurefire.failIfNoSpecifiedTests=false`，后端构建成功，16 个用例通过。真实 HTTP 测试验证不同角色各自的掩码、冲突时使用整段星号、自定义掩码不能为空以及 V1.0.249 存量规则。H2 PostgreSQL 兼容模式执行 V1.0.250。
+- 相关前端 ESLint 检查通过，共用页保留已有的模板缩进。Vitest 字段权限、审批子表、导入导出和角色权限导航共 38 个用例通过。变更范围质量门禁、迁移配对、Mapper 方言和 `git diff --check` 通过。
+- Admin UI 全量构建仍受消息模板导入未声明的 `vue-i18n` 阻塞。全仓质量门禁结果与上次相同。真实数据库环境没有执行本次迁移。
+
+## 2026-12-03 部署准备
+
+- 从社区版 `main` 发布 Admin 后端和管理端 UI，发行版本保持 `1.2.1`，更新日志归入 Unreleased。恢复公告、消息模板的原有中文文案，以处理源分支未加载 `vue-i18n` 导致的构建失败。
+- 现网管理端静态目录位于原前端服务器，`/forge-api/` 代理至 Ubuntu-1 的社区 Admin。以实测路由、服务和数据库结果作为部署依据。

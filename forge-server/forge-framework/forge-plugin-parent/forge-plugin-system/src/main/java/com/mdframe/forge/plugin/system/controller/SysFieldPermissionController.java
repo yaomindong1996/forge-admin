@@ -17,10 +17,11 @@ import com.mdframe.forge.starter.core.exception.BusinessException;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import com.mdframe.forge.starter.datascope.entity.SysFieldAccessPolicy;
 import com.mdframe.forge.starter.datascope.entity.SysRoleFieldPermission;
-import com.mdframe.forge.starter.datascope.fieldacl.FieldAclSupport;
 import com.mdframe.forge.starter.datascope.fieldacl.FieldAclCatalog;
+import com.mdframe.forge.starter.datascope.fieldacl.FieldAclSupport;
 import com.mdframe.forge.starter.datascope.model.FieldAccessLevel;
 import com.mdframe.forge.starter.datascope.model.FieldAclDecision;
+import com.mdframe.forge.starter.datascope.model.RoleFieldAccess;
 import com.mdframe.forge.starter.datascope.service.IFieldPermissionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -157,19 +158,24 @@ public class SysFieldPermissionController {
             throw new BusinessException("该页面尚未接入角色字段权限");
         }
         Set<String> fields = new LinkedHashSet<>(target.fields().stream().map(FieldAclCatalog.Field::code).toList());
-        Map<String, FieldAccessLevel> changes = readRoleChanges(dto, fields);
+        Map<String, RoleFieldAccess> changes = readRoleChanges(dto, fields);
         fieldPermissionService.updateRoleAccess(tenantId, target.objectCode(), dto.roleId(), changes);
         return RespInfo.success();
     }
 
-    private Map<String, FieldAccessLevel> readRoleChanges(RoleFieldAccessSaveDTO dto, Set<String> fields) {
-        Map<String, FieldAccessLevel> changes = new LinkedHashMap<>();
+    private Map<String, RoleFieldAccess> readRoleChanges(RoleFieldAccessSaveDTO dto, Set<String> fields) {
+        Map<String, RoleFieldAccess> changes = new LinkedHashMap<>();
         for (RoleFieldAccessSaveDTO.Change change : dto.changes()) {
             String code = change.fieldCode().trim();
             if (!fields.contains(code) && change.level() != FieldAccessLevel.INHERIT) {
                 throw new BusinessException("该字段已不存在或未接入权限配置");
             }
-            if (changes.putIfAbsent(code, change.level()) != null) {
+            RoleFieldAccess access = new RoleFieldAccess(change.level(), change.maskRule(),
+                    StringUtils.trimToNull(change.maskPattern()));
+            if (access.maskRule() == RoleFieldAccess.MaskType.CUSTOM && access.maskPattern() == null) {
+                throw new BusinessException("请输入自定义掩码");
+            }
+            if (changes.putIfAbsent(code, access) != null) {
                 throw new BusinessException(400, "同一字段只能设置一次");
             }
         }

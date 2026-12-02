@@ -130,6 +130,37 @@ class RoleFieldPermissionHttpTest {
         assertCode("POST", SAVE, admin, accessChange(11, "phone", "HIDDEN").replace("employee", "unknown"), 400);
         assertThat(success("GET", EFFECTIVE, otherTenant, null).path("readonlyFields").toString())
                 .isEqualTo("[\"empNo\"]");
+        JsonNode upgraded = success("GET", EFFECTIVE.replace("employee", "legacy_employee"), otherTenant, null);
+        assertThat(upgraded.path("maskedFields").get(0).path("maskRule").asText()).isEqualTo("ALL_STAR");
+    }
+
+    @Test
+    void savesAndAppliesRoleSpecificMaskRules() throws Exception {
+        String admin = login(Actor.ADMIN);
+        String operator = login(Actor.FIELD_OPERATOR);
+        String hr = login(Actor.HR_OPERATOR);
+        String both = login(Actor.BOTH_ROLES);
+
+        success("POST", SAVE, admin, maskChange(11, "PHONE", ""));
+        success("POST", SAVE, admin, maskChange(12, "CUSTOM", "号码已隐藏"));
+        assertCode("POST", SAVE, admin, maskChange(12, "CUSTOM", "  "), 400);
+        assertThat(success("GET", ACCESS + "/employee", admin, null).path("roleGrants").toString())
+                .contains("\"maskRule\":\"PHONE\"", "\"maskPattern\":\"号码已隐藏\"");
+        assertThat(success("POST", DETAIL, operator, null).path("phone").asText()).isEqualTo("139****0000");
+        assertThat(success("POST", DETAIL, hr, null).path("phone").asText()).isEqualTo("号码已隐藏");
+        assertThat(success("POST", DETAIL, both, null).path("phone").asText()).isEqualTo("****");
+
+        success("POST", SAVE, admin, maskChange(12, "PHONE", ""));
+        assertThat(success("POST", DETAIL, both, null).path("phone").asText()).isEqualTo("139****0000");
+        success("POST", SAVE, admin, accessChange(11, "phone", "INHERIT"));
+        success("POST", SAVE, admin, accessChange(12, "phone", "INHERIT"));
+    }
+
+    private static String maskChange(long role, String rule, String pattern) {
+        return """
+                {"objectCode":"employee","roleId":"%d","changes":[
+                  {"fieldCode":"phone","level":"MASKED","maskRule":"%s","maskPattern":"%s"}]}
+                """.formatted(role, rule, pattern);
     }
 
     private void assertProtected(JsonNode employee) {

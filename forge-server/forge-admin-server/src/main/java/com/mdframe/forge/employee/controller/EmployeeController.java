@@ -33,14 +33,14 @@ import java.util.Map;
 @ApiDecrypt
 @ApiEncrypt
 @FieldAcl(objectCode = "employee", label = "员工管理", fields = {
-        @FieldAcl.Field(code = "empName", label = "姓名"),
-        @FieldAcl.Field(code = "empNo", label = "工号"),
-        @FieldAcl.Field(code = "deptId", label = "部门", aliases = {"deptName", "deptIdName"}),
-        @FieldAcl.Field(code = "position", label = "职位"),
-        @FieldAcl.Field(code = "hireDate", label = "入职日期"),
-        @FieldAcl.Field(code = "phone", label = "手机号"),
-        @FieldAcl.Field(code = "email", label = "邮箱"),
-        @FieldAcl.Field(code = "status", label = "状态", aliases = "statusName")
+        @FieldAcl.Field(code = "empName", label = "姓名", type = "input", required = true),
+        @FieldAcl.Field(code = "empNo", label = "工号", type = "input", required = true),
+        @FieldAcl.Field(code = "deptId", label = "部门", type = "reference", required = true, aliases = {"deptName", "deptIdName"}),
+        @FieldAcl.Field(code = "position", label = "职位", type = "input", required = true),
+        @FieldAcl.Field(code = "hireDate", label = "入职日期", type = "date", required = true),
+        @FieldAcl.Field(code = "phone", label = "手机号", type = "phone", required = true),
+        @FieldAcl.Field(code = "email", label = "邮箱", type = "email", required = true),
+        @FieldAcl.Field(code = "status", label = "状态", type = "select", required = true, aliases = "statusName")
 })
 public class EmployeeController {
 
