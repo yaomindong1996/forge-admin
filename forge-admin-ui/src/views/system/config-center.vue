@@ -34,14 +34,14 @@
         <n-tab-pane name="login">
           <template #tab>
             <div class="tab-header">
-              <i class="i-material-symbols:login tab-icon" />
+              <i class="tab-icon i-material-symbols:login" />
               <span>登录配置</span>
             </div>
           </template>
           <div class="config-section">
             <div class="section-header">
               <div class="section-title">
-                <i class="i-material-symbols:login section-icon" />
+                <i class="section-icon i-material-symbols:login" />
                 登录配置
               </div>
               <div class="section-desc">
@@ -463,14 +463,14 @@
         <n-tab-pane name="security">
           <template #tab>
             <div class="tab-header">
-              <i class="i-material-symbols:security tab-icon" />
+              <i class="tab-icon i-material-symbols:security" />
               <span>安全配置</span>
             </div>
           </template>
           <div class="config-section">
             <div class="section-header">
               <div class="section-title">
-                <i class="i-material-symbols:security section-icon" />
+                <i class="section-icon i-material-symbols:security" />
                 安全配置
               </div>
               <div class="section-desc">
@@ -522,13 +522,6 @@
                 </div>
                 <div class="config-item">
                   <div class="config-label">
-                    <i class="i-material-symbols:header-outline" />
-                    读取Header Token
-                  </div>
-                  <n-switch v-model:value="configForms.security.saToken.isReadHeader" />
-                </div>
-                <div class="config-item">
-                  <div class="config-label">
                     <i class="i-material-symbols:cookie-outline" />
                     读取Cookie Token
                   </div>
@@ -536,17 +529,10 @@
                 </div>
                 <div class="config-item">
                   <div class="config-label">
-                    <i class="i-material-symbols:tag-outline" />
-                    Token前缀
+                    <i class="i-material-symbols:header-outline" />
+                    会话认证请求头
                   </div>
-                  <n-input v-model:value="configForms.security.saToken.tokenPrefix" class="config-input-full" />
-                </div>
-                <div class="config-item">
-                  <div class="config-label">
-                    <i class="i-material-symbols:label-outline" />
-                    Token名称
-                  </div>
-                  <n-input v-model:value="configForms.security.saToken.tokenName" class="config-input-full" />
+                  <n-input value="Authorization: Bearer <token>" readonly class="config-input-full" />
                 </div>
               </div>
             </div>
@@ -642,7 +628,7 @@
         <n-tab-pane name="crypto">
           <template #tab>
             <div class="tab-header">
-              <i class="i-material-symbols:lock tab-icon" />
+              <i class="tab-icon i-material-symbols:lock" />
               <span>加解密配置</span>
               <DictTag
                 :options="enableDisableOptions"
@@ -656,7 +642,7 @@
           <div class="config-section">
             <div class="section-header">
               <div class="section-title">
-                <i class="i-material-symbols:lock section-icon" />
+                <i class="section-icon i-material-symbols:lock" />
                 加解密配置
               </div>
               <div class="section-desc">
@@ -777,14 +763,14 @@
         <n-tab-pane name="auth">
           <template #tab>
             <div class="tab-header">
-              <i class="i-material-symbols:key tab-icon" />
+              <i class="tab-icon i-material-symbols:key" />
               <span>认证配置</span>
             </div>
           </template>
           <div class="config-section">
             <div class="section-header">
               <div class="section-title">
-                <i class="i-material-symbols:key section-icon" />
+                <i class="section-icon i-material-symbols:key" />
                 认证配置
               </div>
               <div class="section-desc">
@@ -1078,10 +1064,7 @@ const configForms = ref({
       isConcurrent: false,
       isShare: false,
       isReadBody: true,
-      isReadHeader: true,
       isReadCookie: false,
-      tokenPrefix: 'Bearer',
-      tokenName: 'Authorization',
     },
     passwordPolicy: {
       minLength: 8,

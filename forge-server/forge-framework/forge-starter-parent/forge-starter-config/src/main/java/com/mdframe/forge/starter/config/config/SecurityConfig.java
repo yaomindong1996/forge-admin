@@ -1,5 +1,6 @@
 package com.mdframe.forge.starter.config.config;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 /**
@@ -7,6 +8,9 @@ import lombok.Data;
  */
 @Data
 public class SecurityConfig {
+
+    public static final String AUTHORIZATION_HEADER = "Authorization";
+    public static final String BEARER_PREFIX = "Bearer";
 
     /**
      * Sa-Token配置
@@ -49,9 +53,10 @@ public class SecurityConfig {
         private Boolean isReadBody = true;
 
         /**
-         * 是否尝试从header中读取token
+         * 系统会话始终从认证请求头读取凭证。
          */
-        private Boolean isReadHeader = true;
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        private final Boolean isReadHeader = true;
 
         /**
          * 是否尝试从cookie中读取token
@@ -59,14 +64,16 @@ public class SecurityConfig {
         private Boolean isReadCookie = false;
 
         /**
-         * token前缀
+         * 系统会话的认证方案。
          */
-        private String tokenPrefix = "Bearer";
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        private final String tokenPrefix = BEARER_PREFIX;
 
         /**
-         * token名称
+         * 系统客户端使用的认证请求头。
          */
-        private String tokenName = "Authorization";
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        private final String tokenName = AUTHORIZATION_HEADER;
     }
 
     /**

@@ -1,7 +1,6 @@
 package com.mdframe.forge.starter.auth.config;
 
 import cn.dev33.satoken.SaManager;
-import cn.dev33.satoken.stp.StpUtil;
 import com.mdframe.forge.starter.config.config.SecurityConfig;
 import com.mdframe.forge.starter.config.service.ConfigManagerService;
 import com.mdframe.forge.starter.property.event.ConfigRefreshEvent;
@@ -10,8 +9,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.ApplicationListener;
-import org.springframework.context.event.EventListener;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 
@@ -26,19 +23,13 @@ public class SaTokenConfigLoader implements ApplicationRunner, ApplicationListen
     public void run(ApplicationArguments args) {
         applyConfig();
     }
-    
-    
-//    @Async
-//    @EventListener
-//    public void onApiConfigRefresh(ConfigRefreshEvent event) {
-//        log.info("sa-Token配置发生变化");
-//        applyConfig();
-//    }
-    
-   
+
     public void applyConfig() {
+        cn.dev33.satoken.config.SaTokenConfig config = SaManager.getConfig();
+        config.setTokenName(SecurityConfig.AUTHORIZATION_HEADER);
+        config.setTokenPrefix(SecurityConfig.BEARER_PREFIX);
+        config.setIsReadHeader(true);
         try {
-            cn.dev33.satoken.config.SaTokenConfig config = SaManager.getConfig();
             SecurityConfig securityConfig = configManagerService.getSecurityConfig();
             if (securityConfig == null) {
                 return;
@@ -49,22 +40,20 @@ public class SaTokenConfigLoader implements ApplicationRunner, ApplicationListen
                 return;
             }
             
-            config.setTokenName(securityConfigSaToken.getTokenName());
-            config.setTokenPrefix(securityConfigSaToken.getTokenPrefix());
             config.setTimeout(securityConfigSaToken.getTimeout());
             config.setActiveTimeout(securityConfigSaToken.getActivityTimeout());
             config.setIsConcurrent(securityConfigSaToken.getIsConcurrent());
             config.setIsShare(securityConfigSaToken.getIsShare());
             config.setIsReadBody(securityConfigSaToken.getIsReadBody());
             config.setIsReadCookie(securityConfigSaToken.getIsReadCookie());
-            config.setIsReadHeader(securityConfigSaToken.getIsReadHeader());
-            SaManager.setConfig(config);
             log.info("Sa-Token配置已从数据库加载并应用: tokenName={}, timeout={}s, activeTimeout={}s, " +
                             "isConcurrent={}, isShare={}, tokenStyle={}",
                     config.getTokenName(), config.getTimeout(), config.getActiveTimeout(),
                     config.getIsConcurrent(), config.getIsShare(), config.getTokenStyle());
         } catch (Exception e) {
             log.warn("从数据库加载Sa-Token配置失败，使用yml默认配置: {}", e.getMessage());
+        } finally {
+            SaManager.setConfig(config);
         }
     }
     
