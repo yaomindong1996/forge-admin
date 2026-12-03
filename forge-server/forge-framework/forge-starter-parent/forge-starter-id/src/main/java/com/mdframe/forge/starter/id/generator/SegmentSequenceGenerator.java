@@ -174,7 +174,9 @@ public class SegmentSequenceGenerator {
             return startValue;
         }
         Long legacyMaxId = sequenceMapper.selectLegacyMaxId(
-                escapeLikePrefixPattern(legacyKeyPrefix), legacyPeriod);
+                escapeLikePrefixPattern(legacyKeyPrefix),
+                legacyPeriod,
+                legacyPeriod.length() == 10 ? 1 : 0);
         if (legacyMaxId == null) {
             return startValue;
         }

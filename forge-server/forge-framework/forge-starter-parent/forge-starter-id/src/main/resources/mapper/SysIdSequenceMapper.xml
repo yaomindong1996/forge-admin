@@ -10,6 +10,7 @@
           AND version = #{version}
     </update>
 
+    <!-- 小时周期（10 位）才放宽 2/4 位后缀。长度在 Java 侧计算：SQL Server 没有 CHAR_LENGTH。 -->
     <select id="selectLegacyMaxId" resultType="java.lang.Long">
         SELECT MAX(max_id)
         FROM sys_id_sequence
@@ -17,7 +18,7 @@
           AND (
             biz_key LIKE CONCAT('%:', #{legacyPeriod})
             OR (
-              CHAR_LENGTH(#{legacyPeriod}) = 10
+              #{matchExtendedPeriod} = 1
               AND (
                 biz_key LIKE CONCAT('%:', #{legacyPeriod}, '__')
                 OR biz_key LIKE CONCAT('%:', #{legacyPeriod}, '____')

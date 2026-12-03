@@ -253,7 +253,8 @@ class SegmentSequenceGeneratorTest {
                     ((Number) arguments[2]).intValue());
             case "selectLegacyMaxId" -> selectLegacyMaxId(
                     String.valueOf(arguments[0]),
-                    String.valueOf(arguments[1]));
+                    String.valueOf(arguments[1]),
+                    ((Number) arguments[2]).intValue());
             case "toString" -> "InMemorySysIdSequenceMapper";
             case "hashCode" -> System.identityHashCode(this);
             case "equals" -> this == arguments[0];
@@ -288,7 +289,10 @@ class SegmentSequenceGeneratorTest {
         }
     }
 
-    private Long selectLegacyMaxId(String legacyKeyPrefix, String period) {
+    private Long selectLegacyMaxId(String legacyKeyPrefix, String period, int matchExtendedPeriod) {
+        if ((period.length() == 10) != (matchExtendedPeriod == 1)) {
+            throw new IllegalArgumentException("matchExtendedPeriod must be 1 exactly when period length is 10");
+        }
         lastLegacyQueryPrefix = legacyKeyPrefix;
         String literalPrefix = unescapeLikePrefixPattern(legacyKeyPrefix);
         return rows.values().stream()
