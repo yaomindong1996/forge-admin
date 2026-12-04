@@ -130,6 +130,24 @@
           AND job.del_flag = 0
     </select>
 
+    <!--
+      执行耗时（毫秒）。三库没有共同的时间差函数。
+      留在 MySQL 的 TIMESTAMPDIFF/DIV 上时，PostgreSQL 完成任务和启动恢复都会语法错误，执行记录停在运行中。
+    -->
+    <sql id="ElapsedMillis">
+        <choose>
+            <when test="_databaseId == 'postgresql'">
+                CAST(EXTRACT(EPOCH FROM (CAST(CURRENT_TIMESTAMP AS timestamp) - start_time)) * 1000 AS bigint)
+            </when>
+            <when test="_databaseId == 'sqlserver'">
+                DATEDIFF(MILLISECOND, start_time, CURRENT_TIMESTAMP)
+            </when>
+            <otherwise>
+                TIMESTAMPDIFF(MICROSECOND, start_time, CURRENT_TIMESTAMP) DIV 1000
+            </otherwise>
+        </choose>
+    </sql>
+
     <update id="completeRunningExecution">
         UPDATE sys_job_log
         SET status = #{status},
@@ -137,7 +155,7 @@
             exception_msg = #{exceptionMsg},
             retry_count = #{retryCount},
             end_time = CURRENT_TIMESTAMP,
-            duration = TIMESTAMPDIFF(MICROSECOND, start_time, CURRENT_TIMESTAMP) DIV 1000
+            duration = <include refid="ElapsedMillis"/>
         WHERE id = #{id}
           AND status = 2
           AND del_flag = 0
@@ -151,7 +169,7 @@
             process_instance_id = #{processInstanceId},
             retry_count = #{retryCount},
             end_time = CURRENT_TIMESTAMP,
-            duration = TIMESTAMPDIFF(MICROSECOND, start_time, CURRENT_TIMESTAMP) DIV 1000
+            duration = <include refid="ElapsedMillis"/>
         WHERE id = #{id}
           AND status = 2
           AND del_flag = 0
@@ -185,8 +203,8 @@
             end_time = CURRENT_TIMESTAMP,
             duration = CASE
                 WHEN start_time IS NULL THEN 0
-                WHEN TIMESTAMPDIFF(MICROSECOND, start_time, CURRENT_TIMESTAMP) DIV 1000 &lt; 0 THEN 0
-                ELSE TIMESTAMPDIFF(MICROSECOND, start_time, CURRENT_TIMESTAMP) DIV 1000
+                WHEN <include refid="ElapsedMillis"/> &lt; 0 THEN 0
+                ELSE <include refid="ElapsedMillis"/>
             END
         WHERE del_flag = 0
           AND (
