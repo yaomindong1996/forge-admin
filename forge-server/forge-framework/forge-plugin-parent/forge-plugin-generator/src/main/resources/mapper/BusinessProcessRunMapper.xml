@@ -69,10 +69,10 @@
     </sql>
 
     <select id="selectRunPage" resultType="com.mdframe.forge.plugin.generator.vo.businessprocess.BusinessProcessRunVO">
-        SELECT CAST(r.id AS varchar(64)) AS id,
-               CAST(r.application_id AS varchar(64)) AS applicationId,
-               CAST(r.process_id AS varchar(64)) AS processId,
-               CAST(r.process_version_id AS varchar(64)) AS processVersionId,
+        SELECT CONCAT(r.id, '') AS id,
+               CONCAT(r.application_id, '') AS applicationId,
+               CONCAT(r.process_id, '') AS processId,
+               CONCAT(r.process_version_id, '') AS processVersionId,
                r.process_code AS processCode,
                p.process_name AS processName,
                r.subject_object_code AS subjectObjectCode,
@@ -80,8 +80,8 @@
                r.business_key AS businessKey,
                r.trigger_type AS triggerType,
                r.actor_type AS actorType,
-               CAST(r.actor_user_id AS varchar(64)) AS actorUserId,
-               CAST(r.active_org_id AS varchar(64)) AS activeOrgId,
+               CONCAT(r.actor_user_id, '') AS actorUserId,
+               CONCAT(r.active_org_id, '') AS activeOrgId,
                r.status AS status,
                r.current_node_id AS currentNodeId,
                r.retry_count AS retryCount,

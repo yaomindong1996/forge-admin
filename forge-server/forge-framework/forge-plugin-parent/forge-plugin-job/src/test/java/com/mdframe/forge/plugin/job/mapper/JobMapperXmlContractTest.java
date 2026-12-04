@@ -30,6 +30,19 @@ class JobMapperXmlContractTest {
         assertTrue(xml.contains("<update id=\"applyExecutionOutcome\""));
         assertTrue(xml.contains("last_completion_time"));
         assertTrue(xml.contains("execution.end_time &gt; job.last_completion_time"));
+        String mysqlOutcome = updateBlock(xml, "applyExecutionOutcome\"");
+        String postgresOutcome = updateBlock(xml, "applyExecutionOutcome\" databaseId=\"postgresql\"");
+        String sqlServerOutcome = updateBlock(xml, "applyExecutionOutcome\" databaseId=\"sqlserver\"");
+        assertTrue(mysqlOutcome.contains("INNER JOIN sys_job_log execution"),
+                "MySQL outcome update keeps UPDATE JOIN");
+        assertTrue(postgresOutcome.contains("FROM sys_job_log AS execution"),
+                "PostgreSQL outcome update must use UPDATE FROM");
+        assertFalse(postgresOutcome.contains("INNER JOIN"),
+                "PostgreSQL rejects MySQL UPDATE JOIN");
+        assertTrue(sqlServerOutcome.contains("UPDATE job"),
+                "SQL Server outcome update must target the alias");
+        assertTrue(sqlServerOutcome.contains("FROM sys_job_config job"),
+                "SQL Server outcome update must use UPDATE FROM");
         assertTrue(xml.contains("schedule_type = 'ONCE'"));
         assertTrue(xml.contains("status = 2"));
     }
@@ -67,6 +80,7 @@ class JobMapperXmlContractTest {
         assertTrue(xml.contains("<update id=\"failStaleExecutions\""));
         assertTrue(xml.contains("COALESCE(heartbeat_time, start_time, trigger_time) &lt; #{cutoff}"));
         assertTrue(xml.contains("<delete id=\"cleanPhysicalBefore\""));
+        assertElapsedMillisIsDialectSpecific(xml);
         assertTrue(xml.contains("DELETE FROM sys_job_log"), "cleanPhysicalBefore must use portable DELETE FROM");
         assertFalse(xml.contains("DELETE job_log"), "MySQL multi-table DELETE alias form breaks on SQL Server");
         assertFalse(xml.contains("GREATEST("), "GREATEST is not portable across MySQL/PG/SQL Server targets");
@@ -112,9 +126,40 @@ class JobMapperXmlContractTest {
                 "src/main/java/com/mdframe/forge/plugin/job/" + relativePath));
     }
 
+    private void assertElapsedMillisIsDialectSpecific(String xml) {
+        String elapsed = sqlBlock(xml, "ElapsedMillis");
+        assertTrue(elapsed.contains("_databaseId == 'postgresql'"));
+        assertTrue(elapsed.contains("EXTRACT(EPOCH FROM (CAST(CURRENT_TIMESTAMP AS timestamp) - start_time))"));
+        assertTrue(elapsed.contains("_databaseId == 'sqlserver'"));
+        assertTrue(elapsed.contains("DATEDIFF(MILLISECOND, start_time, CURRENT_TIMESTAMP)"));
+        assertTrue(elapsed.contains("TIMESTAMPDIFF(MICROSECOND, start_time, CURRENT_TIMESTAMP) DIV 1000"));
+        String complete = updateBlock(xml, "completeRunningExecution");
+        String flowComplete = updateBlock(xml, "completeRunningFlowExecution");
+        String stale = updateBlock(xml, "failStaleExecutions");
+        for (String statement : new String[] {complete, flowComplete, stale}) {
+            assertTrue(statement.contains("<include refid=\"ElapsedMillis\"/>"));
+            assertFalse(statement.contains("TIMESTAMPDIFF"),
+                    "job duration must not inline MySQL TIMESTAMPDIFF; PostgreSQL cannot execute it");
+            assertFalse(statement.contains(" DIV "),
+                    "job duration must not inline MySQL DIV");
+        }
+    }
+
+    private String updateBlock(String xml, String id) {
+        int start = xml.indexOf("<update id=\"" + id + "\"");
+        int end = xml.indexOf("</update>", start);
+        return xml.substring(start, end);
+    }
+
     private String selectBlock(String xml, String id) {
         int start = xml.indexOf("<select id=\"" + id + "\"");
         int end = xml.indexOf("</select>", start);
+        return xml.substring(start, end);
+    }
+
+    private String updateBlock(String xml, String idAttribute) {
+        int start = xml.indexOf("<update id=\"" + idAttribute);
+        int end = xml.indexOf("</update>", start);
         return xml.substring(start, end);
     }
 

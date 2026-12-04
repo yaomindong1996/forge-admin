@@ -4,6 +4,7 @@ import com.mdframe.forge.plugin.system.entity.SysConfig;
 import com.mdframe.forge.plugin.system.entity.SysDictData;
 import com.mdframe.forge.plugin.system.entity.SysDictType;
 import com.mdframe.forge.plugin.system.entity.SysOrg;
+import com.mdframe.forge.plugin.system.entity.SysResource;
 import com.mdframe.forge.plugin.system.entity.SysRole;
 import com.mdframe.forge.plugin.system.listener.DictChangeEvent;
 import com.mdframe.forge.plugin.system.mapper.SysConfigMapper;
@@ -17,6 +18,7 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -164,6 +166,63 @@ class TenantBaseDataBootstrapServiceTest {
     }
 
     @Test
+    void shouldGrantAncestorsAndOperationsWhenPackageWhitelistIsSet() {
+        AtomicReference<Object> grantedIds = new AtomicReference<>();
+        TenantBaseDataBootstrapMapper bootstrapMapper = proxy(TenantBaseDataBootstrapMapper.class, (method, args) -> {
+            switch (method) {
+                case "countRolesByKey" -> {
+                    return 0L;
+                }
+                case "selectActiveResourceLinks" -> {
+                    return List.of(
+                            link(1L, 1, 0L),
+                            link(10L, 2, 1L),
+                            link(11L, 3, 10L),
+                            link(12L, 4, 10L),
+                            link(20L, 2, 1L),
+                            link(21L, 3, 20L));
+                }
+                case "copyRoleResourcesByWhitelist" -> {
+                    grantedIds.set(args[2]);
+                    return 4;
+                }
+                default -> {
+                    return defaultValue(method);
+                }
+            }
+        });
+        SysRoleMapper roleMapper = proxy(SysRoleMapper.class, (method, args) -> {
+            if ("insert".equals(method)) {
+                ((SysRole) args[0]).setId(88L);
+                return 1;
+            }
+            return defaultValue(method);
+        });
+        TenantBaseDataBootstrapService service = new TenantBaseDataBootstrapService(
+                bootstrapMapper,
+                proxy(SysDictTypeMapper.class, (method, args) -> defaultValue(method)),
+                proxy(SysDictDataMapper.class, (method, args) -> defaultValue(method)),
+                proxy(SysConfigMapper.class, (method, args) -> defaultValue(method)),
+                proxy(SysOrgMapper.class, (method, args) -> defaultValue(method)),
+                roleMapper,
+                event -> {
+                });
+
+        service.ensureFromDefaultTenant(
+                9L, List.of(TenantBootstrapPackages.TENANT_ADMIN_ROLE), "演示租户", List.of(10L));
+
+        assertThat(grantedIds.get()).isEqualTo(Set.of(1L, 10L, 11L, 12L));
+    }
+
+    private static SysResource link(Long id, int type, Long parentId) {
+        SysResource resource = new SysResource();
+        resource.setId(id);
+        resource.setResourceType(type);
+        resource.setParentId(parentId);
+        return resource;
+    }
+
+    @Test
     void shouldSkipAllWhenPackagesEmpty() {
         AtomicInteger inserts = new AtomicInteger();
         TenantBaseDataBootstrapService service = new TenantBaseDataBootstrapService(
@@ -224,7 +283,8 @@ class TenantBaseDataBootstrapServiceTest {
     private static Object defaultValue(String method) {
         return switch (method) {
             case "countActiveDictTypes", "countActiveConfigs", "countActiveOrgs", "countRolesByKey" -> 0L;
-            case "selectActiveDictTypes", "selectActiveDictData", "selectActiveConfigs" -> List.of();
+            case "selectActiveDictTypes", "selectActiveDictData", "selectActiveConfigs",
+                 "selectActiveResourceLinks" -> List.of();
             case "selectTemplateAdminRoleId" -> null;
             case "insert", "updateById", "copyRoleResourcesExcludingTenantMgmt",
                  "copyRoleResourcesByWhitelist",

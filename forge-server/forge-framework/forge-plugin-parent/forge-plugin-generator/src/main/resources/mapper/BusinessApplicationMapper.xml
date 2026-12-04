@@ -88,12 +88,25 @@
                COALESCE(binding_stats.flow_count, 0) AS flowCount,
                (COALESCE(binding_stats.extension_count, 0)
                 + COALESCE(extension_stats.extension_count, 0)) AS extensionCount,
+               <!-- options 在 PostgreSQL / SQL Server 是 text，不能用 MySQL JSON_LENGTH -->
                <choose>
                  <when test="_databaseId == 'postgresql'">
-                   COALESCE(jsonb_array_length(a.options::jsonb -&gt; 'inAppBuilder' -&gt; 'nodes'), 0) AS pageCount,
+               CASE
+                 WHEN a.options IS NULL OR btrim(a.options) = '' THEN 0
+                 WHEN jsonb_typeof((a.options::jsonb -> 'inAppBuilder') -> 'nodes') = 'array'
+                   THEN jsonb_array_length((a.options::jsonb -> 'inAppBuilder') -> 'nodes')
+                 ELSE 0
+               END AS pageCount,
+                 </when>
+                 <when test="_databaseId == 'sqlserver'">
+               CASE
+                 WHEN a.options IS NULL OR ISJSON(a.options) &lt;&gt; 1 THEN 0
+                 WHEN JSON_QUERY(a.options, '$.inAppBuilder.nodes') IS NULL THEN 0
+                 ELSE (SELECT COUNT(1) FROM OPENJSON(a.options, '$.inAppBuilder.nodes'))
+               END AS pageCount,
                  </when>
                  <otherwise>
-                   COALESCE(JSON_LENGTH(a.options, '$.inAppBuilder.nodes'), 0) AS pageCount,
+               COALESCE(JSON_LENGTH(a.options, '$.inAppBuilder.nodes'), 0) AS pageCount,
                  </otherwise>
                </choose>
                (CASE WHEN COALESCE(object_stats.primary_count, 0) = 1 THEN 0 ELSE 1 END
@@ -255,9 +268,26 @@
         LIMIT 1
     </select>
 
-    <!-- 审批表单解析只需要 inAppBuilder；不要 CAST AS varchar(64)，大 JSON 会被截断导致 nodes 为空 -->
+    <!--
+      审批表单只取 inAppBuilder。不要把整段 options CAST 成定长字符串，大 JSON 会被截成空 nodes。
+      PostgreSQL 列是 text，没有 MySQL 的 ->> 路径运算符；SQL Server 用 JSON_QUERY（nvarchar(max)，不截断）。
+    -->
     <select id="selectApplicationInAppBuilderJson" resultType="java.lang.String">
-        SELECT a.options->>'$.inAppBuilder'
+        SELECT
+        <choose>
+            <when test="_databaseId == 'postgresql'">
+                CASE
+                    WHEN a.options IS NULL OR btrim(a.options) = '' THEN NULL
+                    ELSE (a.options::jsonb -> 'inAppBuilder')::text
+                END
+            </when>
+            <when test="_databaseId == 'sqlserver'">
+                JSON_QUERY(a.options, '$.inAppBuilder')
+            </when>
+            <otherwise>
+                a.options->>'$.inAppBuilder'
+            </otherwise>
+        </choose>
         FROM ai_business_application a
         WHERE a.tenant_id = #{tenantId}
           AND a.del_flag = '0'
@@ -471,20 +501,23 @@
           AND del_flag = '0'
     </update>
 
+    <!-- 不用 UPDATE JOIN：PostgreSQL / SQL Server 会语法错误，设计器保存整单回滚。 -->
     <update id="markChangedByObjectId">
-        UPDATE ai_business_application a
-        INNER JOIN ai_business_application_object ao
-          ON ao.tenant_id = a.tenant_id
-         AND ao.application_id = a.id
-         AND ao.object_id = #{objectId}
-         AND ao.del_flag = '0'
-        SET a.design_status = CASE
-              WHEN a.design_status IN ('PUBLISHED', 'CHANGED') THEN 'CHANGED'
+        UPDATE ai_business_application
+        SET design_status = CASE
+              WHEN design_status IN ('PUBLISHED', 'CHANGED') THEN 'CHANGED'
               ELSE 'DRAFT'
             END,
-            a.update_time = CURRENT_TIMESTAMP
-        WHERE a.tenant_id = #{tenantId}
-          AND a.del_flag = '0'
+            update_time = CURRENT_TIMESTAMP
+        WHERE tenant_id = #{tenantId}
+          AND del_flag = '0'
+          AND id IN (
+              SELECT ao.application_id
+              FROM ai_business_application_object ao
+              WHERE ao.tenant_id = #{tenantId}
+                AND ao.object_id = #{objectId}
+                AND ao.del_flag = '0'
+          )
     </update>
 
     <update id="markPublished">

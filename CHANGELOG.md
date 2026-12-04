@@ -33,7 +33,11 @@
 ### Fixed
 - （2026-12-03）统一系统登录会话为 `Authorization: Bearer`，修复配置中心修改认证请求头后登录跳回的问题。旧请求头签发的会话需重新登录。
 - （2026-12-03）修复字段权限工作台的角色列表与字段表格无法滚动。恢复公告和消息模板的中文文案，修复管理端构建引用缺失依赖的问题。
+- （2026-12-03）编码流水号初始化不再使用 `CHAR_LENGTH`：SQL Server 不识别该函数，兼容旧水位的编码规则（默认开启）会在取号时语法错误，单据号发不出来。
+- （2026-11-27）任务耗时不再使用 MySQL 专用 `TIMESTAMPDIFF`/`DIV`。PostgreSQL 上任务结束和启动恢复会语法错误，执行记录一直停在运行中。改为按库计算毫秒差。
 - （2026-11-27）PostgreSQL 适配：Job 日志 duration / 应用 pageCount 增加 `_databaseId` 方言分支；Dynamic CRUD 主键数字串提升、逻辑删除禁止猜 Long、列类型读取勿用 catalog 过滤；新增 `pnpm db:check-mapper-dialect` 与约定 §5.20。
+- （2026-11-24）数值转文本不再使用 `CAST(... AS varchar)`。MySQL 不接受该写法，打开审批任务、加载审批人、业务流程运行记录会直接语法错误。改为 `CONCAT(列, '')`，MySQL / PostgreSQL / SQL Server 都能得到十进制文本。
+- （2026-11-22）SQL Server 行锁改写：无别名的 `FROM 表 WHERE ... FOR UPDATE` 不再把 `WHERE` 当成别名裁掉，审批等锁行查询可以带上原过滤条件。
 - （2026-11-21）低代码库表默认值：统一 `SqlStoredDefaultNormalizer` 清洗 PG `COLUMN_DEFAULT`（如 `'DRAFT'::character varying`），对比与 DDL 回写不再二次加引号；类型别名（character varying↔varchar 等）对齐；表映射/差异预览/同步前端超时分别放宽至 60s/60s/120s。
 - （2026-11-20）租户套餐菜单白名单：改为树勾选并经 `update-value` 写回；编辑开启拉详情回显；主表无变更时仍落库组成项。
 

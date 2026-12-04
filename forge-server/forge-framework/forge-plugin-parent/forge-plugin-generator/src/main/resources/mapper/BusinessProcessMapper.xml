@@ -158,7 +158,7 @@
     </resultMap>
 
     <select id="selectBySubjectObjectCode" resultMap="ObjectProcessSummaryMap">
-        <!-- 勿 CAST AS varchar(64)：MySQL 非法；CONCAT 在 MySQL/PG 均可把 bigint 转成字符串 -->
+        <!-- 勿 CAST AS varchar(64)：MySQL 非法；CONCAT 在 MySQL/PG/SQL Server 均可把数字转成字符串 -->
         SELECT CONCAT(p.id, '') AS id,
                p.process_name AS processName,
                p.process_code AS processCode,

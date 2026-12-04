@@ -56,6 +56,7 @@ class BusinessProcessMapperContractTest {
 
         assertEquals(String.class, BusinessObjectProcessVO.class.getDeclaredField("id").getType());
         assertTrue(query.contains("CONCAT(p.id, '')"));
+        assertFalse(query.toLowerCase().contains("as varchar"));
         assertTrue(query.contains("p.tenant_id = #{tenantId}"));
         assertTrue(query.contains("p.subject_object_code = #{objectCode}"));
         assertTrue(query.contains("p.del_flag = 0"));
@@ -199,7 +200,8 @@ class BusinessProcessMapperContractTest {
         assertEquals(String.class, BusinessProcessRunVO.class.getDeclaredField("id").getType());
         assertEquals(String.class, BusinessProcessRunVO.class.getDeclaredField("processVersionId").getType());
         assertEquals(String.class, BusinessProcessRunDetailVO.NodeRunVO.class.getDeclaredField("id").getType());
-        assertTrue(runPage.contains("CAST(r.id AS varchar(64))"));
+        assertTrue(runPage.contains("CONCAT(r.id, '')"));
+        assertFalse(runPage.toLowerCase().contains("as varchar"));
         assertTrue(runPage.contains("r.tenant_id = #{tenantId}"));
         assertFalse(runPage.contains("context_snapshot"));
         assertFalse(runPage.contains("idempotency_key"));

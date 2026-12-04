@@ -91,7 +91,7 @@ public class TenantBaseDataBootstrapService {
     }
 
     /**
-     * @param resourceWhitelist 非空时按白名单授予租户管理员菜单；空则从默认 admin 角色拷贝并排除租户管理
+     * @param resourceWhitelist 非空时授予这些菜单、其祖先目录，以及其下按钮/API；空则从默认 admin 角色拷贝并排除租户管理
      */
     @Transactional(rollbackFor = Exception.class)
     public BootstrapResult ensureFromDefaultTenant(Long targetTenantId,
@@ -258,8 +258,16 @@ public class TenantBaseDataBootstrapService {
         }
         int resources;
         if (resourceWhitelist != null && !resourceWhitelist.isEmpty()) {
+            // 套餐树只提交目录/菜单。不补祖先时侧栏按 parentId 组树会丢掉页面；
+            // 不补按钮和 API 时租户管理员能看见菜单，但操作和接口鉴权全部 403。
+            Set<Long> grantIds = TenantPackageResourceGrant.expand(
+                    resourceWhitelist, bootstrapMapper.selectActiveResourceLinks());
+            if (grantIds.isEmpty()) {
+                log.warn("租户 {} 套餐菜单白名单没有可授予的资源", targetTenantId);
+                return 1;
+            }
             resources = bootstrapMapper.copyRoleResourcesByWhitelist(
-                    targetTenantId, role.getId(), resourceWhitelist);
+                    targetTenantId, role.getId(), grantIds);
         } else {
             Long sourceRoleId = bootstrapMapper.selectTemplateAdminRoleId(DEFAULT_TENANT_ID);
             if (sourceRoleId == null) {

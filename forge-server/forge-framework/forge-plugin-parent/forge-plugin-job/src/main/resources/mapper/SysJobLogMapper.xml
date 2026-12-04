@@ -130,11 +130,17 @@
           AND job.del_flag = 0
     </select>
 
-    <!-- PG 禁止裸写 TIMESTAMPDIFF/DIV；SQL Server 运行时 rewriter 仍可吃 otherwise 分支 -->
-    <sql id="DurationMillisFromStart">
+    <!--
+      执行耗时（毫秒）。三库没有共同的时间差函数。
+      留在 MySQL 的 TIMESTAMPDIFF/DIV 上时，PostgreSQL 完成任务和启动恢复都会语法错误，执行记录停在运行中。
+    -->
+    <sql id="ElapsedMillis">
         <choose>
             <when test="_databaseId == 'postgresql'">
-                (EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - start_time)) * 1000)::bigint
+                CAST(EXTRACT(EPOCH FROM (CAST(CURRENT_TIMESTAMP AS timestamp) - start_time)) * 1000 AS bigint)
+            </when>
+            <when test="_databaseId == 'sqlserver'">
+                DATEDIFF(MILLISECOND, start_time, CURRENT_TIMESTAMP)
             </when>
             <otherwise>
                 TIMESTAMPDIFF(MICROSECOND, start_time, CURRENT_TIMESTAMP) DIV 1000
@@ -149,7 +155,7 @@
             exception_msg = #{exceptionMsg},
             retry_count = #{retryCount},
             end_time = CURRENT_TIMESTAMP,
-            duration = <include refid="DurationMillisFromStart"/>
+            duration = <include refid="ElapsedMillis"/>
         WHERE id = #{id}
           AND status = 2
           AND del_flag = 0
@@ -163,7 +169,7 @@
             process_instance_id = #{processInstanceId},
             retry_count = #{retryCount},
             end_time = CURRENT_TIMESTAMP,
-            duration = <include refid="DurationMillisFromStart"/>
+            duration = <include refid="ElapsedMillis"/>
         WHERE id = #{id}
           AND status = 2
           AND del_flag = 0
@@ -197,8 +203,8 @@
             end_time = CURRENT_TIMESTAMP,
             duration = CASE
                 WHEN start_time IS NULL THEN 0
-                WHEN <include refid="DurationMillisFromStart"/> &lt; 0 THEN 0
-                ELSE <include refid="DurationMillisFromStart"/>
+                WHEN <include refid="ElapsedMillis"/> &lt; 0 THEN 0
+                ELSE <include refid="ElapsedMillis"/>
             END
         WHERE del_flag = 0
           AND (

@@ -17,7 +17,10 @@ public interface SysIdSequenceMapper extends BaseMapper<SysIdSequence> {
      *
      * <p>旧 key 包含调用方 scope，新结构化规则会把多个旧 scope 合并到稳定规则 key，
      * 因此取相同规则、相同周期下所有旧 scope 的最大值作为新 key 的安全起点。</p>
+     *
+     * @param matchExtendedPeriod 1 表示周期长度为 10（yyyyMMddHH），同时匹配多 2 位或 4 位的旧键
      */
     Long selectLegacyMaxId(@Param("escapedLegacyKeyPattern") String escapedLegacyKeyPattern,
-                           @Param("legacyPeriod") String legacyPeriod);
+                           @Param("legacyPeriod") String legacyPeriod,
+                           @Param("matchExtendedPeriod") int matchExtendedPeriod);
 }
