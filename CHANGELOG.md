@@ -31,6 +31,7 @@
 
 ### Fixed
 - （2026-11-24）数值转文本不再使用 `CAST(... AS varchar)`。MySQL 不接受该写法，打开审批任务、加载审批人、业务流程运行记录会直接语法错误。改为 `CONCAT(列, '')`，MySQL / PostgreSQL / SQL Server 都能得到十进制文本。
+- （2026-11-22）SQL Server 行锁改写：无别名的 `FROM 表 WHERE ... FOR UPDATE` 不再把 `WHERE` 当成别名裁掉，审批等锁行查询可以带上原过滤条件。
 - （2026-11-20）租户套餐菜单白名单：改为树勾选并经 `update-value` 写回；编辑开启拉详情回显；主表无变更时仍落库组成项。
 
 ### Changed
