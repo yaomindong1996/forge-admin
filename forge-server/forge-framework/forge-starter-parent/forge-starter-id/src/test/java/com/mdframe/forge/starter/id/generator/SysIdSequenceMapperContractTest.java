@@ -22,7 +22,9 @@ class SysIdSequenceMapperContractTest {
         String query = xml.substring(start, end);
         assertTrue(query.contains("biz_key LIKE #{escapedLegacyKeyPattern}"));
         assertTrue(query.contains("ESCAPE '!'"));
+        assertTrue(query.contains("#{matchExtendedPeriod} = 1"));
         assertFalse(query.contains("LEFT(biz_key"));
+        assertFalse(query.contains("CHAR_LENGTH"), "SQL Server has no CHAR_LENGTH; period width is decided in Java");
         assertFalse(query.contains("SUBSTRING_INDEX"), "legacy match must stay portable (LIKE, not SUBSTRING_INDEX)");
     }
 
