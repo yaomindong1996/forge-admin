@@ -12,11 +12,11 @@
                   <span class="i-lucide:circle-help" aria-hidden="true" />
                 </button>
               </template>
-              数据范围决定能查看哪些记录。字段权限按角色设置每个字段的查看和编辑方式。
+              在这里维护业务页面的数据范围接入和查看字段规则。角色授权在角色管理中配置。
             </NTooltip>
           </div>
           <div class="data-permission-workbench__desc">
-            设置记录可见范围和角色字段权限
+            维护数据范围接入，按业务查看角色字段权限
           </div>
         </div>
       </div>
@@ -42,7 +42,7 @@
         <template #tab>
           <span class="data-permission-tab-label">
             <span class="data-permission-tab-icon i-lucide:list-filter" aria-hidden="true" />
-            数据范围
+            数据范围接入
           </span>
         </template>
         <AiCrudPage
@@ -56,7 +56,7 @@
           :before-render-form="beforeRenderForm"
           :before-submit="beforeSubmit"
           row-key="id"
-          add-button-text="新增规则"
+          add-button-text="新增接入"
           :show-render-mode-switch="false"
           :table-props="{ showRefresh: false }"
           :load-detail-on-edit="true"
@@ -179,7 +179,19 @@
             字段权限
           </span>
         </template>
-        <FieldPermissionPanel />
+        <FieldPermissionPanel>
+          <template #toolbar-end="{ role, objectCode, dirty }">
+            <NButton
+              v-if="canOpenRoleManagement"
+              size="small"
+              :disabled="dirty"
+              :title="dirty ? '请先保存或取消当前修改' : '打开此角色的字段权限'"
+              @click="openRoleFields(role.id, objectCode)"
+            >
+              在角色中配置
+            </NButton>
+          </template>
+        </FieldPermissionPanel>
       </NTabPane>
     </NTabs>
   </div>
@@ -193,6 +205,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { AiCrudPage } from '@/components/ai-form'
 import SystemTableCell from '@/components/common/SystemTableCell.vue'
 import { useDict } from '@/composables/useDict'
+import { usePermissionStore } from '@/store'
 import { toNumberDictOptions } from '@/utils/dict-options'
 import { request } from '@/utils/request'
 import DataScopeRuleEditor from './components/DataScopeRuleEditor.vue'
@@ -203,6 +216,9 @@ defineOptions({ name: 'DataScopeConfig' })
 
 const route = useRoute()
 const router = useRouter()
+const ROLE_MANAGEMENT_PATH = '/system/role'
+const permissionStore = usePermissionStore()
+const canOpenRoleManagement = computed(() => permissionStore.accessRoutes.some(item => item.path === ROLE_MANAGEMENT_PATH))
 const activeTab = ref(route.query.tab === 'field' ? 'field' : 'scope')
 const crudRef = ref(null)
 
@@ -284,29 +300,51 @@ const tableColumns = computed(() => [
   {
     prop: 'action',
     label: '操作',
-    width: isNarrow.value ? 64 : 150,
+    width: isNarrow.value ? 64 : 206,
     fixed: isNarrow.value ? undefined : 'right',
     render: isNarrow.value ? renderMobileActions : undefined,
     actions: isNarrow.value
       ? undefined
       : [
           { label: '编辑', key: 'edit', type: 'primary', onClick: row => crudRef.value?.showEdit(row) },
+          { label: '配置角色', key: 'authorize', visible: canConfigureRole, onClick: openRoleScope },
           { label: '删除', key: 'delete', type: 'error', onClick: handleDelete },
         ],
   },
 ].filter(column => !isNarrow.value || !['scopeFields', 'remark'].includes(column.prop)))
 
 function renderMobileActions(row) {
+  const actions = {
+    edit: () => crudRef.value?.showEdit(row),
+    authorize: () => openRoleScope(row),
+    delete: () => handleDelete(row),
+  }
   return h(NDropdown, {
     trigger: 'click',
-    options: [{ label: '编辑', key: 'edit' }, { label: '删除', key: 'delete' }],
-    onSelect: key => key === 'edit' ? crudRef.value?.showEdit(row) : handleDelete(row),
+    options: [
+      { label: '编辑', key: 'edit' },
+      ...(canConfigureRole(row) ? [{ label: '配置角色', key: 'authorize' }] : []),
+      { label: '删除', key: 'delete' },
+    ],
+    onSelect: key => actions[key]?.(),
   }, {
     default: () => h(NButton, {
       'text': true,
       'aria-label': `${row.resourceName || '此规则'}的更多操作`,
     }, { default: () => h('span', { 'class': 'i-lucide:ellipsis', 'aria-hidden': true }) }),
   })
+}
+
+function canConfigureRole(row) {
+  return canOpenRoleManagement.value && Number(row.enabled) === 1 && !!row.resourceCode
+}
+
+function openRoleScope(row) {
+  router.push({ path: ROLE_MANAGEMENT_PATH, query: { permissionModule: row.resourceCode, permissionPageName: row.resourceName } })
+}
+
+function openRoleFields(roleId, objectCode) {
+  router.push({ path: ROLE_MANAGEMENT_PATH, query: { authorizeRole: roleId, permissionObject: objectCode } })
 }
 
 const editSchema = computed(() => [

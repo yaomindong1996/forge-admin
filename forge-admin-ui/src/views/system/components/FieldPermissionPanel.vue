@@ -9,6 +9,12 @@ import { useRoleFieldPermissions } from './useRoleFieldPermissions'
 
 defineOptions({ name: 'FieldPermissionPanel' })
 
+const props = defineProps({
+  role: { type: Object, default: null },
+  target: { type: Object, default: null },
+})
+const context = props.role && props.target ? computed(() => ({ role: props.role, target: props.target })) : null
+
 const {
   canEdit,
   catalogLoading,
@@ -38,7 +44,7 @@ const {
   selectedRole,
   selectedRoleId,
   setAccess,
-} = useRoleFieldPermissions()
+} = useRoleFieldPermissions(context)
 const dialog = useDialog()
 const selectedCodes = ref(new Set())
 const maskFields = ref([])
@@ -103,6 +109,11 @@ async function saveDraft() {
   if (!changes.value.size)
     clearSelection()
 }
+
+defineExpose({
+  changeCount: computed(() => changes.value.size),
+  save: () => save({ quiet: true }),
+})
 </script>
 
 <template>
@@ -113,8 +124,11 @@ async function saveDraft() {
         重试
       </NButton>
     </NAlert>
-    <MasterDetailWorkspace class="field-permission-workspace" persist-key="system-field-permission" :aside-width="260" :min-aside-width="236">
-      <template #aside>
+    <component
+      :is="context ? 'div' : MasterDetailWorkspace"
+      v-bind="context ? { class: 'field-permission-embedded' } : { class: 'field-permission-workspace', persistKey: 'system-field-permission', asideWidth: 260, minAsideWidth: 236 }"
+    >
+      <template v-if="!context" #aside>
         <section class="field-role-list" aria-label="角色列表">
           <header class="field-role-list__header">
             <h3>
@@ -134,19 +148,19 @@ async function saveDraft() {
             </template>
             <NEmpty v-else-if="!filteredRoles.length" size="small" :description="roleQuery ? '没有匹配的角色' : '暂无可配置角色'" />
             <button
-              v-for="role in filteredRoles"
-              :key="role.id"
+              v-for="availableRole in filteredRoles"
+              :key="availableRole.id"
               type="button"
               class="field-role-list__item"
-              :class="{ 'is-selected': selectedRoleId === role.id }"
-              :aria-pressed="selectedRoleId === role.id"
+              :class="{ 'is-selected': selectedRoleId === availableRole.id }"
+              :aria-pressed="selectedRoleId === availableRole.id"
               :disabled="saving"
-              @click="selectRole(role.id)"
+              @click="selectRole(availableRole.id)"
             >
               <span class="field-role-list__icon i-lucide:users-round" aria-hidden="true" />
               <span class="field-role-list__name">
-                <span>{{ role.roleName || role.roleKey }}</span>
-                <small v-if="role.roleKey && role.roleKey !== role.roleName">{{ role.roleKey }}</small>
+                <span>{{ availableRole.roleName || availableRole.roleKey }}</span>
+                <small v-if="availableRole.roleKey && availableRole.roleKey !== availableRole.roleName">{{ availableRole.roleKey }}</small>
               </span>
               <span class="field-role-list__check i-lucide:check" aria-hidden="true" />
             </button>
@@ -155,7 +169,7 @@ async function saveDraft() {
       </template>
 
       <section class="field-editor" aria-label="角色字段设置">
-        <header class="field-editor__header">
+        <header v-if="!context" class="field-editor__header">
           <span class="field-editor__role-icon" aria-hidden="true"><span class="i-lucide:users-round" /></span>
           <div class="field-editor__identity">
             <div class="field-editor__title">
@@ -168,7 +182,7 @@ async function saveDraft() {
         </header>
 
         <div v-if="selectedRole" class="field-editor__toolbar">
-          <label class="field-editor__page">
+          <label v-if="!context" class="field-editor__page">
             <span>适用页面</span>
             <NSelect
               :value="pageCode"
@@ -208,6 +222,7 @@ async function saveDraft() {
               </NButton>
             </NDropdown>
           </template>
+          <slot v-if="!context && selectedPage" name="toolbar-end" :role="selectedRole" :object-code="pageCode" :dirty="changes.size > 0" />
         </div>
 
         <div class="field-editor__body" role="region" aria-label="可滚动的字段列表" :aria-busy="fieldsLoading" tabindex="0">
@@ -270,9 +285,9 @@ async function saveDraft() {
           </NButton>
         </div>
       </section>
-    </MasterDetailWorkspace>
+    </component>
 
-    <footer v-if="selectedPage && canEdit" class="field-permission-panel__footer">
+    <footer v-if="!context && selectedPage && canEdit" class="field-permission-panel__footer">
       <span class="field-permission-panel__status" role="status">
         <span v-if="savedMessage && !changes.size" class="field-permission-panel__saved i-lucide:circle-check" aria-hidden="true" />
         {{ permissionStatus }}

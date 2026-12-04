@@ -52,17 +52,19 @@ function sameAccess(left, right) {
   return left.level === right.level && left.maskRule === right.maskRule && left.maskPattern === right.maskPattern
 }
 
-export function useRoleFieldPermissions() {
+export function useRoleFieldPermissions(context = null) {
   const dialog = useDialog()
   const message = useMessage()
   const roles = ref([])
   const pages = ref([])
   const catalogLoading = ref(false)
   const catalogErrors = ref([])
-  const selectedRoleId = ref(null)
-  const pageCode = ref(null)
-  const selectedRole = computed(() => roles.value.find(role => role.id === selectedRoleId.value))
-  const selectedPage = computed(() => pages.value.find(page => page.value === pageCode.value))
+  const roleSelection = ref(null)
+  const pageSelection = ref(null)
+  const selectedRoleId = computed(() => context ? String(context.value.role.id) : roleSelection.value)
+  const pageCode = computed(() => context ? context.value.target.objectCode : pageSelection.value)
+  const selectedRole = computed(() => context ? { ...context.value.role, id: selectedRoleId.value } : roles.value.find(role => role.id === selectedRoleId.value))
+  const selectedPage = computed(() => context ? { value: pageCode.value } : pages.value.find(page => page.value === pageCode.value))
   const roleQuery = ref('')
   const fieldQuery = ref('')
   const configuredOnly = ref(false)
@@ -187,31 +189,41 @@ export function useRoleFieldPermissions() {
     })
   }
 
-  async function save() {
-    if (!canEdit.value || saving.value || fieldsLoading.value || !selectedRole.value || !selectedPage.value || !changes.value.size)
-      return
+  async function save({ quiet = false } = {}) {
+    if (!changes.value.size)
+      return true
+    if (!canEdit.value || saving.value || fieldsLoading.value || !selectedRole.value || !selectedPage.value)
+      return false
     saving.value = true
     try {
-      await saveRoleFieldAccess({
+      const result = await saveRoleFieldAccess({
         objectCode: pageCode.value,
         roleId: selectedRoleId.value,
         changes: [...changes.value].map(([fieldCode, access]) => ({ fieldCode, ...access })),
       })
+      if (result?.code !== 200)
+        throw new Error(result?.message || '保存字段权限失败')
       discardChanges()
       lastSavedAt.value = new Date()
-      message.success('角色字段权限已保存')
+      if (!quiet)
+        message.success('角色字段权限已保存')
       await loadFields()
+      return true
     }
     catch (error) {
+      if (quiet)
+        throw error
       message.error(error?.message || '保存字段权限失败')
+      return false
     }
     finally {
       saving.value = false
     }
   }
 
-  watch([selectedRoleId, pageCode], loadFields)
-  onMounted(loadCatalog)
+  watch([selectedRoleId, pageCode], loadFields, { immediate: !!context })
+  if (!context)
+    onMounted(loadCatalog)
 
   return {
     canEdit,
@@ -240,7 +252,7 @@ export function useRoleFieldPermissions() {
     selectedRole,
     selectedRoleId,
     setAccess,
-    selectRole: id => changeSelection(selectedRoleId, id),
-    selectPage: code => changeSelection(pageCode, code),
+    selectRole: id => changeSelection(roleSelection, id),
+    selectPage: code => changeSelection(pageSelection, code),
   }
 }

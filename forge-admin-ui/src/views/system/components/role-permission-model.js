@@ -64,6 +64,8 @@ export function buildWorkspaceModules(tree, dataScopeModules = []) {
             key: `page:${node.id}`,
             name: node.resourceName || '未命名页面',
             path: nextBreadcrumbs.slice(0, -1).join(' / '),
+            routePath: node.path,
+            pageComponent: node.component,
             accessItem,
             actionItems: items,
             resourceIds,

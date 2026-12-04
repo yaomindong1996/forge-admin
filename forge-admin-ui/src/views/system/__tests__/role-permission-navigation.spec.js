@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { h } from 'vue'
+import { resolveRoleFieldTarget } from '@/views/system/components/role-permission-field-target'
 import {
   buildPermissionNavigationTree,
   buildWorkspaceModules,
@@ -9,6 +10,28 @@ import {
   findPermissionNavigationNode,
 } from '@/views/system/components/role-permission-model'
 import RolePermissionNavigation from '@/views/system/components/RolePermissionNavigation.vue'
+
+describe('role field targets', () => {
+  const employee = { objectCode: 'employee', pageComponent: 'employee/index', label: '员工管理', source: 'CODE' }
+  const employeeDirectory = { objectCode: 'hr_directory', label: '员工管理', source: 'LOWCODE' }
+  const targets = [employee, employeeDirectory]
+
+  it('keeps the menu component and runtime path and binds declared objects by client', () => {
+    const menu = (id, detail) => ({ id, resourceName: '员工管理', resourceType: 2, ...detail })
+    const pages = buildWorkspaceModules([
+      menu(1, { component: '/src/views/employee/index.vue' }),
+      menu(2, { path: '/ai/crud-page/hr_directory?appId=1' }),
+      menu(3, { path: '/pages/lowcode-runtime?configKey=hr_directory&appId=1' }),
+    ]).flatMap(module => module.pages)
+
+    expect(pages.map(page => resolveRoleFieldTarget(page, targets))).toEqual([employee, employeeDirectory, employeeDirectory])
+  })
+
+  it('keeps an unregistered same-name page unbound', () => {
+    expect(resolveRoleFieldTarget({ name: '员工管理', pageComponent: 'archive/index', routePath: '/archive' }, targets)).toBeUndefined()
+    expect(resolveRoleFieldTarget({ routePath: '/ai/crud-page/employee' }, targets)).toBeUndefined()
+  })
+})
 
 const CheckboxStub = {
   name: 'NCheckbox',

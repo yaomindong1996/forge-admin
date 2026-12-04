@@ -7,37 +7,20 @@ import { useDict } from '@/composables/useDict'
 import { useUserStore } from '@/store'
 import { request } from '@/utils'
 import {
-  buildSystemRoleEditSchema,
-  createRoleKeyAutoCode,
-  resolveRoleEditSchemaOptions,
-  toNumberOptions,
-} from '../schemas/systemRoleEditSchema'
-import {
   buildRoleUserOrgTreeOptions,
   flattenOrgNodes,
   getOrgNodeTone,
   normalizeNumberList,
   normalizeSingleNumber,
 } from '../role-organization-presentation'
+import {
+  buildSystemRoleEditSchema,
+  createRoleKeyAutoCode,
+  resolveRoleEditSchemaOptions,
+  toNumberOptions,
+} from '../schemas/systemRoleEditSchema'
 
-export function applyRolePagePart1() {
-  const __impl = {}
-  const mut = {}
-
-  // part2 延迟实现：setup 结束后经 __impl 转发，避免拆分后跨 part 裸引用报错
-  function createFallbackDataScopeSettings(...args) {
-    return __impl.createFallbackDataScopeSettings(...args)
-  }
-  async function loadAuthClientResources(...args) {
-    return __impl.loadAuthClientResources(...args)
-  }
-  async function loadClientList(...args) {
-    return __impl.loadClientList(...args)
-  }
-  async function loadRoleDataScopes(...args) {
-    return __impl.loadRoleDataScopes(...args)
-  }
-
+export function applyRolePagePart1(scopeFocus) {
   const USER_STATUS_DICT = 'sys_user_status'
   const ROLE_DATA_SCOPE_DICT = 'sys_role_data_scope'
   const ROLE_TYPE_DICT = 'sys_role_type'
@@ -55,16 +38,8 @@ export function applyRolePagePart1() {
   const ROLE_ORG_SCOPE_CUSTOM = 2
 
   const authModalVisible = ref(false)
-  const authLoading = ref(false)
-  const authLoadFailed = ref(false)
-  const authSubmitLoading = ref(false)
-  const resourceTreeData = ref([])
-  const checkedResourceKeys = ref([])
-  const dataScopeLoading = ref(false)
-  const dataScopeLoadFailed = ref(false)
-  const dataScopeSettings = ref({ defaultDataScope: 5, modules: [] })
-  const clientList = ref([])
-  const currentAuthClientCode = ref('pc')
+  const authorizationRole = ref({})
+  const authorizationFocus = ref(null)
 
   const currentRole = ref({})
   const addUserModalVisible = ref(false)
@@ -92,12 +67,6 @@ export function applyRolePagePart1() {
 
   const userStatusOptions = computed(() => toNumberOptions(dict.value[USER_STATUS_DICT]))
   const dataScopeOptions = computed(() => toNumberOptions(dict.value[ROLE_DATA_SCOPE_DICT]))
-  const manageableDataScopeOptions = computed(() => {
-    if (userStore.isAdmin)
-      return dataScopeOptions.value
-    const deniedScopes = Number(userStore.userType) === 2 ? [1, 2] : [1]
-    return dataScopeOptions.value.filter(item => !deniedScopes.includes(Number(item.value)))
-  })
   const roleTypeOptions = computed(() => toNumberOptions(dict.value[ROLE_TYPE_DICT]))
   const roleStatusOptions = computed(() => toNumberOptions(dict.value[NORMAL_DISABLE_DICT]))
   const yesNoOptions = computed(() => toNumberOptions(dict.value[YES_NO_DICT]))
@@ -287,16 +256,6 @@ export function applyRolePagePart1() {
     if (allRoleOrgIds.value.length === 0 || (roleScopeMode.value === 'custom' && checkedRoleOrgKeys.value.length === 0))
       return 'warning'
     return roleScopeMode.value === 'global' ? 'success' : 'info'
-  })
-
-  const authClientTabs = computed(() => {
-    if (clientList.value.length > 0)
-      return clientList.value
-    return [{ clientCode: 'pc', clientName: 'PC端' }]
-  })
-  const currentAuthClientName = computed(() => {
-    const client = authClientTabs.value.find(item => item.clientCode === currentAuthClientCode.value)
-    return client?.clientName || currentAuthClientCode.value || '-'
   })
 
   watch(roleUserOrgOptions, (options) => {
@@ -553,7 +512,11 @@ export function applyRolePagePart1() {
       const res = await request.get('/system/role/page', { params })
       if (res.code === 200) {
         roleList.value = res.data?.records || res.data?.list || []
-        if (!roleList.value.some(item => item.id === currentRole.value?.id)) {
+        const selected = roleList.value.find(item => item.id === currentRole.value?.id)
+        if (selected) {
+          currentRole.value = selected
+        }
+        else {
           const firstRole = roleList.value[0]
           if (firstRole) {
             await handleSelectRole(firstRole)
@@ -928,24 +891,14 @@ export function applyRolePagePart1() {
   }
 
   // 授权
-  async function handleAuth(row) {
+  async function handleAuth(row, focus = scopeFocus.value) {
     if (!row?.id)
       return
     if (currentRole.value?.id !== row.id)
       await handleSelectRole(row)
+    authorizationRole.value = row
+    authorizationFocus.value = focus
     authModalVisible.value = true
-    authLoadFailed.value = false
-    dataScopeLoadFailed.value = false
-    dataScopeSettings.value = createFallbackDataScopeSettings()
-
-    await Promise.all([
-      loadClientList(),
-      loadRoleDataScopes(),
-    ])
-    if (!authClientTabs.value.some(item => item.clientCode === currentAuthClientCode.value)) {
-      currentAuthClientCode.value = authClientTabs.value[0]?.clientCode || 'pc'
-    }
-    await loadAuthClientResources()
   }
 
   // 获取所有节点的 key（用于展开/收起）
@@ -959,31 +912,7 @@ export function applyRolePagePart1() {
     return keys
   }
 
-  // 加载资源树
-  async function loadResourceTree() {
-    try {
-      const res = await request.get('/system/resource/assignable-tree', {
-        params: { clientCode: currentAuthClientCode.value },
-      })
-      if (res.code === 200) {
-        resourceTreeData.value = res.data || []
-        return
-      }
-      throw new Error(res.message || '资源树响应异常')
-    }
-    catch (error) {
-      authLoadFailed.value = true
-      console.error('加载资源树失败:', error)
-      window.$message.error('加载资源树失败')
-    }
-  }
-
-  // 加载角色已有的资源
-  // 本 part 的方法直接随返回值导出；__impl 只保留跨 part 的延迟实现。
-
   return {
-    __impl,
-    mut,
     beforeLoadRoleUserList,
     beforeSubmit,
     buildRoleTenantParams,
@@ -1020,7 +949,6 @@ export function applyRolePagePart1() {
     isRoleDisabled,
     isUserEnabled,
     loadAssignedUserIds,
-    loadResourceTree,
     loadRoleApplicableOrgIds,
     loadRoleList,
     loadRoleOrgTree,
@@ -1055,16 +983,8 @@ export function applyRolePagePart1() {
     ROLE_ORG_SCOPE_GLOBAL,
     ROLE_ORG_SCOPE_CUSTOM,
     authModalVisible,
-    authLoading,
-    authLoadFailed,
-    authSubmitLoading,
-    resourceTreeData,
-    checkedResourceKeys,
-    dataScopeLoading,
-    dataScopeLoadFailed,
-    dataScopeSettings,
-    clientList,
-    currentAuthClientCode,
+    authorizationRole,
+    authorizationFocus,
     currentRole,
     addUserModalVisible,
     addUserLoading,
@@ -1085,7 +1005,6 @@ export function applyRolePagePart1() {
     roleOrgTreeExpandAll,
     userStatusOptions,
     dataScopeOptions,
-    manageableDataScopeOptions,
     roleTypeOptions,
     roleStatusOptions,
     yesNoOptions,
@@ -1103,8 +1022,6 @@ export function applyRolePagePart1() {
     roleUserTableColumns,
     roleOrgScopeSummary,
     roleOrgScopeTagType,
-    authClientTabs,
-    currentAuthClientName,
     searchSchema,
     tableColumns,
     editSchema,

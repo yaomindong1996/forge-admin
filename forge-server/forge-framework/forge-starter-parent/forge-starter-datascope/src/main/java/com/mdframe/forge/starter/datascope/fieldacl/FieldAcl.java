@@ -22,6 +22,9 @@ public @interface FieldAcl {
     /** 配置台显示名。省略时沿用已有配置的业务对象编码。 */
     String label() default "";
 
+    /** 角色授权工作台中的菜单组件，例如 employee/index。 */
+    String pageComponent() default "";
+
     Field[] fields() default {};
 
     @Target({})
