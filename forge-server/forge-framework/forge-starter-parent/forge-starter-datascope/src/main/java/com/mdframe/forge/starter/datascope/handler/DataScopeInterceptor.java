@@ -321,11 +321,12 @@ public class DataScopeInterceptor implements InnerInterceptor {
             return null;
         }
         String qualifiedPk = StrUtil.isNotBlank(tableAlias) ? tableAlias + "." + recordColumn : recordColumn;
+        // MySQL 的 CAST 不接受 varchar；CONCAT 在 MySQL / PostgreSQL / SQL Server 上都能得到十进制文本。
         String sql = "EXISTS (SELECT 1 FROM sys_flow_record_participant p WHERE p.tenant_id = "
                 + context.getTenantId()
                 + " AND p.user_id = '" + escapeSqlLiteral(String.valueOf(context.getUserId()))
                 + "' AND p.business_type = '" + escapeSqlLiteral(businessType)
-                + "' AND p.business_id = CAST(" + qualifiedPk + " AS varchar(64)))";
+                + "' AND p.business_id = CONCAT(" + qualifiedPk + ", ''))";
         try {
             return CCJSqlParserUtil.parseCondExpression(sql);
         } catch (Exception e) {

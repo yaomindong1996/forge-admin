@@ -31,6 +31,10 @@ class FlowTaskMapperSqlContractTest {
                 "TaskListUserJoins must use portable id-to-text equality");
         assertFalse(xml.contains("REGEXP"), "FlowTaskMapper must not use MySQL-only REGEXP");
         assertFalse(xml.contains("UNSIGNED"), "FlowTaskMapper must not use MySQL-only UNSIGNED cast");
+        assertTrue(statement(xml, "selectByIdOrTaskIdAndTenant").contains("CONCAT(t.id, '') = #{taskId}"),
+                "id fallback must use CONCAT; MySQL rejects CAST(... AS varchar)");
+        assertFalse(xml.toLowerCase().contains("as varchar"),
+                "MySQL rejects CAST(... AS varchar)");
     }
 
     @Test

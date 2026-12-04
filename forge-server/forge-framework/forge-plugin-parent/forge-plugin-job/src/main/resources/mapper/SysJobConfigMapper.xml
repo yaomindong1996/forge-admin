@@ -165,6 +165,7 @@
           AND del_flag = 0
     </update>
 
+    <!-- MySQL：UPDATE JOIN。PostgreSQL / SQL Server 不接受该语法，终态已写入后这条失败会跳过失败告警。 -->
     <update id="applyExecutionOutcome">
         UPDATE sys_job_config job
         INNER JOIN sys_job_log execution
@@ -179,6 +180,61 @@
             job.last_completion_time = execution.end_time,
             job.last_completion_execution_id = execution.id,
             job.update_time = CURRENT_TIMESTAMP
+        WHERE job.del_flag = 0
+          AND #{status} IN (0, 1)
+          AND execution.end_time IS NOT NULL
+          AND (
+            job.last_completion_time IS NULL
+            OR execution.end_time &gt; job.last_completion_time
+            OR (
+              execution.end_time = job.last_completion_time
+              AND execution.id &gt; COALESCE(job.last_completion_execution_id, 0)
+            )
+          )
+    </update>
+
+    <update id="applyExecutionOutcome" databaseId="postgresql">
+        UPDATE sys_job_config AS job
+        SET consecutive_failures = CASE
+                WHEN #{status} = 1 THEN 0
+                ELSE consecutive_failures + 1
+            END,
+            last_completion_time = execution.end_time,
+            last_completion_execution_id = execution.id,
+            update_time = CURRENT_TIMESTAMP
+        FROM sys_job_log AS execution
+        WHERE execution.id = #{executionId}
+          AND execution.job_config_id = job.id
+          AND execution.status = #{status}
+          AND execution.del_flag = 0
+          AND job.del_flag = 0
+          AND #{status} IN (0, 1)
+          AND execution.end_time IS NOT NULL
+          AND (
+            job.last_completion_time IS NULL
+            OR execution.end_time &gt; job.last_completion_time
+            OR (
+              execution.end_time = job.last_completion_time
+              AND execution.id &gt; COALESCE(job.last_completion_execution_id, 0)
+            )
+          )
+    </update>
+
+    <update id="applyExecutionOutcome" databaseId="sqlserver">
+        UPDATE job
+        SET consecutive_failures = CASE
+                WHEN #{status} = 1 THEN 0
+                ELSE job.consecutive_failures + 1
+            END,
+            last_completion_time = execution.end_time,
+            last_completion_execution_id = execution.id,
+            update_time = CURRENT_TIMESTAMP
+        FROM sys_job_config job
+        INNER JOIN sys_job_log execution
+          ON execution.id = #{executionId}
+         AND execution.job_config_id = job.id
+         AND execution.status = #{status}
+         AND execution.del_flag = 0
         WHERE job.del_flag = 0
           AND #{status} IN (0, 1)
           AND execution.end_time IS NOT NULL

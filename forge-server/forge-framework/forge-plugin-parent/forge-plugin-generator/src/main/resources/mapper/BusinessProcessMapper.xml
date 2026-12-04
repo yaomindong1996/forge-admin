@@ -158,7 +158,7 @@
     </resultMap>
 
     <select id="selectBySubjectObjectCode" resultMap="ObjectProcessSummaryMap">
-        SELECT CAST(p.id AS varchar(64)) AS id,
+        SELECT CONCAT(p.id, '') AS id,
                p.process_name AS processName,
                p.process_code AS processCode,
                p.status,

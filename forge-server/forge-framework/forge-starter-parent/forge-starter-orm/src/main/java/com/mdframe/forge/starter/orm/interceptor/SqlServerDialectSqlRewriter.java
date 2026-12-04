@@ -33,8 +33,16 @@ public final class SqlServerDialectSqlRewriter {
 
     private static final Pattern SELECT_HEAD = Pattern.compile("(?is)\\bSELECT\\s+(?:DISTINCT\\s+|ALL\\s+)?");
 
+    /**
+     * 紧跟表名、不能当成别名的子句关键字。
+     * 可选别名若吞掉 {@code WHERE} 等词，{@code from.end()} 会把条件整段裁掉。
+     */
+    private static final String FROM_CLAUSE_KEYWORD =
+            "WHERE|INNER|LEFT|RIGHT|FULL|JOIN|CROSS|OUTER|ON|GROUP|ORDER|LIMIT|HAVING|UNION|FOR|WITH|SET";
+
     private static final Pattern FROM_TABLE = Pattern.compile(
-            "(?is)\\bFROM\\s+((?:\\[[^\\]]+\\]|[\\w.]+))(?:\\s+(?:AS\\s+)?((?:\\[[^\\]]+\\]|\\w+)))?");
+            "(?is)\\bFROM\\s+((?:\\[[^\\]]+\\]|[\\w.]+))"
+                    + "(?:\\s+(?:AS\\s+)?(?!(?:" + FROM_CLAUSE_KEYWORD + ")\\b)((?:\\[[^\\]]+\\]|\\w+)))?");
 
     /** MySQL 微秒差再除 1000 ≈ 毫秒；SQL Server 直接按毫秒差。 */
     private static final Pattern TIMESTAMPDIFF_MILLIS = Pattern.compile(
