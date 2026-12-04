@@ -59,6 +59,26 @@ class BusinessApplicationMapperTest {
     }
 
     @Test
+    @DisplayName("page count and approval form JSON use a dialect that does not truncate")
+    void pageCountAndInAppBuilderJsonArePortable() throws IOException {
+        String xml = resource("mapper/BusinessApplicationMapper.xml");
+        String stats = section(xml, "<sql id=\"Application_VO_Stats_From\">", "</sql>");
+        String formJson = section(xml, "<select id=\"selectApplicationInAppBuilderJson\"", "</select>");
+
+        assertTrue(stats.contains("COALESCE(JSON_LENGTH(a.options, '$.inAppBuilder.nodes'), 0) AS pageCount"));
+        assertTrue(stats.contains("jsonb_array_length((a.options::jsonb -> 'inAppBuilder') -> 'nodes')"));
+        assertTrue(stats.contains("OPENJSON(a.options, '$.inAppBuilder.nodes')"));
+        assertTrue(stats.contains("_databaseId == 'postgresql'"));
+        assertTrue(stats.contains("_databaseId == 'sqlserver'"));
+
+        assertTrue(formJson.contains("a.options->>'$.inAppBuilder'"));
+        assertTrue(formJson.contains("(a.options::jsonb -> 'inAppBuilder')::text"));
+        assertTrue(formJson.contains("JSON_QUERY(a.options, '$.inAppBuilder')"));
+        assertFalse(formJson.contains("CAST"));
+        assertFalse(formJson.contains("varchar"));
+    }
+
+    @Test
     @DisplayName("suite mapper resolves a tenant-scoped recursive subtree")
     void suiteMapperResolvesTenantScopedRecursiveSubtree() throws IOException {
         String xml = resource("mapper/BusinessSuiteMapper.xml");
