@@ -1,550 +1,21 @@
-<template>
-  <div ref="pageRef" class="system-menu-page">
-    <!-- 标题、客户端筛选与页面级操作（单行，避免 n-tabs 异步挂载后下划线不刷新） -->
-    <div class="menu-workbench-header">
-      <div class="header-main">
-        <div class="header-brand">
-          <h2 data-assistant-guide="page">
-            菜单管理
-          </h2>
-          <div class="client-segment" role="tablist" aria-label="按客户端筛选菜单">
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="isAllClientsFilter"
-              :class="{ 'is-active': isAllClientsFilter }"
-              @click="handleClientTabChange('')"
-            >
-              全部
-            </button>
-            <button
-              v-for="client in clientFilterTabs"
-              :key="client.clientCode"
-              type="button"
-              role="tab"
-              :aria-selected="currentClientCode === client.clientCode"
-              :class="{ 'is-active': currentClientCode === client.clientCode }"
-              @click="handleClientTabChange(client.clientCode)"
-            >
-              {{ client.clientName }}
-            </button>
-          </div>
-        </div>
-
-        <div class="header-actions">
-          <NButton size="small" :loading="loading" @click="loadResourceTree">
-            <template #icon>
-              <i class="i-material-symbols:refresh" />
-            </template>
-            刷新
-          </NButton>
-          <NButton size="small" type="primary" data-assistant-guide="add" @click="handleAddRoot">
-            <template #icon>
-              <i class="i-material-symbols:add" />
-            </template>
-            新增顶级菜单
-          </NButton>
-        </div>
-      </div>
-    </div>
-
-    <MasterDetailWorkspace
-      class="menu-workbench-body"
-      persist-key="system-menu-255"
-      :aside-width="280"
-      :min-aside-width="255"
-    >
-      <!-- 左侧只负责定位目录和菜单 -->
-      <template #aside>
-        <aside class="tree-pane">
-          <div class="pane-head">
-            <div>
-              <span class="pane-title">资源结构</span>
-              <span class="pane-subtitle">目录 / 菜单</span>
-            </div>
-            <div class="tree-head-actions">
-              <NButton quaternary size="tiny" @click="expandNavigationTree">
-                <template #icon>
-                  <i class="i-material-symbols:unfold-more" />
-                </template>
-                展开
-              </NButton>
-              <NButton quaternary size="tiny" @click="collapseNavigationTree">
-                <template #icon>
-                  <i class="i-material-symbols:unfold-less" />
-                </template>
-                折叠
-              </NButton>
-            </div>
-          </div>
-
-          <n-input
-            v-model:value="treeKeyword"
-            size="small"
-            clearable
-            placeholder="筛选左侧结构"
-            class="tree-search"
-          >
-            <template #prefix>
-              <i class="i-material-symbols:search" />
-            </template>
-          </n-input>
-
-          <div class="tree-scroll">
-            <div v-if="loading" class="menu-tree-skeleton">
-              <div
-                v-for="index in 10"
-                :key="index"
-                class="menu-tree-skeleton-row"
-                :style="{ paddingLeft: `${(index % 3) * 16}px` }"
-              >
-                <n-skeleton circle size="small" />
-                <n-skeleton text :width="`${72 - (index % 4) * 8}%`" />
-              </div>
-            </div>
-            <n-tree
-              v-else
-              block-line
-              selectable
-              :data="navigationTreeData"
-              :expanded-keys="navigationExpandedKeys"
-              :selected-keys="navigationSelectedKeys"
-              :render-label="renderNavigationLabel"
-              key-field="key"
-              label-field="label"
-              children-field="children"
-              @update:selected-keys="handleNavigationSelect"
-              @update:expanded-keys="handleNavigationExpandedKeys"
-            />
-          </div>
-        </aside>
-      </template>
-
-      <main class="list-pane">
-        <!-- 当前层级与查询；低频筛选按需展开 -->
-        <div class="list-toolbar">
-          <div class="list-context">
-            <nav class="context-breadcrumbs" aria-label="资源层级">
-              <template v-for="(item, index) in contextBreadcrumbs" :key="item.id">
-                <i v-if="index" class="i-lucide:chevron-right" aria-hidden="true" />
-                <button
-                  type="button" :aria-current="index === contextBreadcrumbs.length - 1 ? 'page' : undefined"
-                  :title="item.label" @click="enterResource(item)"
-                >
-                  {{ item.label }}
-                </button>
-              </template>
-            </nav>
-            <span class="context-subtitle">{{ displayRows.length }} 项资源</span>
-          </div>
-          <div class="list-toolbar-right">
-            <div class="list-filters">
-              <n-input
-                v-model:value="resourceKeyword"
-                size="small"
-                clearable
-                placeholder="搜索名称 / 路由 / 权限 / API"
-                class="keyword-input"
-                data-assistant-guide="search"
-              >
-                <template #prefix>
-                  <i class="i-material-symbols:search" />
-                </template>
-              </n-input>
-              <n-popover v-model:show="workspace.filtersVisible" trigger="click" placement="bottom-end" :show-arrow="false">
-                <template #trigger>
-                  <NButton size="small" :type="activeFilterCount ? 'primary' : 'default'" :secondary="!!activeFilterCount">
-                    <template #icon>
-                      <i class="i-lucide:list-filter" />
-                    </template>
-                    筛选{{ activeFilterCount ? ` (${activeFilterCount})` : '' }}
-                  </NButton>
-                </template>
-                <div class="resource-filter-panel">
-                  <label>资源类型</label>
-                  <n-select v-model:value="resourceTypeFilter" size="small" clearable placeholder="全部类型" :options="resourceTypeFilterOptions" />
-                  <label>显示状态</label>
-                  <n-select v-model:value="visibleFilter" size="small" clearable placeholder="全部状态" :options="visibleFilterOptions" />
-                  <div class="filter-actions">
-                    <NButton size="small" @click="resetResourceFilters">
-                      重置
-                    </NButton>
-                    <NButton size="small" type="primary" @click="workspace.filtersVisible = false">
-                      完成
-                    </NButton>
-                  </div>
-                </div>
-              </n-popover>
-              <!-- 左侧树选中的是「当前层」本身；列表只展示下级，本级配置必须单独入口 -->
-              <NButton v-if="currentNode" size="small" secondary @click="openResourceDetail(currentNode)">
-                本级详情
-              </NButton>
-              <NButton v-if="currentNode" size="small" data-assistant-guide="edit" @click="handleEdit(currentNode)">
-                编辑本级
-              </NButton>
-              <NButton v-if="currentNode" size="small" type="primary" @click="handleAdd(currentNode)">
-                <template #icon>
-                  <i class="i-lucide:plus" />
-                </template>新增子项
-              </NButton>
-            </div>
-          </div>
-        </div>
-        <!-- 勾选后才出现批量动作，不占据日常浏览首屏 -->
-        <div class="resource-selection-bar">
-          <NCheckbox
-            size="small" :checked="allDisplayRowsChecked" :indeterminate="displayRowsCheckIndeterminate"
-            :disabled="displayRows.length === 0" @update:checked="handleDisplayRowsCheckedChange"
-          >
-            全选当前结果
-          </NCheckbox>
-          <template v-if="checkedResourceIds.length">
-            <span class="checked-count">已选 {{ checkedResourceIds.length }} 项</span>
-            <NButton size="tiny" secondary @click="openBatchMigrate">
-              批量迁移
-            </NButton>
-            <NButton size="tiny" type="error" secondary :loading="batchActionLoading" @click="handleBatchDelete">
-              批量删除
-            </NButton>
-            <NButton size="tiny" text @click="clearCheckedResources">
-              取消选择
-            </NButton>
-          </template>
-          <span v-else class="selection-hint">
-            {{ currentNode ? '右侧为下级列表；改本级请用「编辑本级」' : '点击名称进入下级，点击行查看详情' }}
-          </span>
-        </div>
-        <!-- 当前层资源列表，自身滚动 -->
-        <div class="resource-list-scroll cus-scroll-y">
-          <div v-if="loading" class="resource-list-skeleton">
-            <div v-for="index in 9" :key="index" class="resource-list-skeleton-row">
-              <n-skeleton circle size="small" />
-              <div class="resource-list-skeleton-main">
-                <n-skeleton text :width="`${42 + (index % 4) * 8}%`" />
-                <n-skeleton text :width="`${58 - (index % 3) * 7}%`" />
-              </div>
-              <n-skeleton text width="34%" />
-              <n-skeleton text width="36px" />
-              <n-skeleton text width="48px" />
-            </div>
-          </div>
-          <template v-else>
-            <div v-if="displayRows.length === 0" class="resource-list-empty">
-              <i class="i-material-symbols:database-off-outline" />
-              <template v-if="hasSearch">
-                <span>没有匹配的资源</span>
-                <NButton size="small" text type="primary" @click="resetResourceFilters">
-                  清除查询条件
-                </NButton>
-              </template>
-              <template v-else-if="currentNode">
-                <span>「{{ currentNode.resourceName }}」下暂无子资源</span>
-                <span class="empty-hint">可先编辑本级配置，或新增子项</span>
-                <div class="empty-actions">
-                  <NButton size="small" data-assistant-guide="edit" @click="handleEdit(currentNode)">
-                    编辑本级
-                  </NButton>
-                  <NButton size="small" type="primary" @click="handleAdd(currentNode)">
-                    新增子项
-                  </NButton>
-                </div>
-              </template>
-              <span v-else>当前层级暂无资源</span>
-            </div>
-
-            <div
-              v-for="row in displayRows"
-              :key="row.id"
-              class="resource-list-row"
-              :class="{ 'is-active': activeResource?.id === row.id, 'is-checked': checkedResourceIdSet.has(row.id) }"
-              @click="openResourceDetail(row)"
-            >
-              <div class="resource-list-check" @click.stop>
-                <NCheckbox
-                  size="small"
-                  :aria-label="`选择资源 ${row.resourceName}`"
-                  :checked="checkedResourceIdSet.has(row.id)"
-                  @update:checked="checked => handleResourceCheckedChange(row, checked)"
-                />
-              </div>
-
-              <div class="resource-list-main">
-                <span
-                  class="resource-level-spacer"
-                  :class="{ 'has-level': getDisplayLevel(row) > 0 }"
-                  :style="{ width: `${getDisplayLevel(row) * 18}px` }"
-                />
-                <span class="resource-icon-shell">
-                  <IconRenderer
-                    v-if="getRenderableIcon(row)"
-                    :icon="getRenderableIcon(row)"
-                    :font-size="15"
-                    custom-style="color: var(--primary-color, #4C6EF5)"
-                  />
-                  <IconRenderer
-                    v-else
-                    :icon="getResourceTypeConfig(row.resourceType).icon"
-                    :font-size="15"
-                  />
-                </span>
-
-                <div class="resource-list-copy">
-                  <div class="resource-title-line">
-                    <button
-                      type="button" class="resource-name" :title="row.resourceName"
-                      :aria-label="[1, 2].includes(Number(row.resourceType)) ? `进入 ${row.resourceName} 下级资源` : `查看 ${row.resourceName} 详情`"
-                      @click.stop="handleResourceName(row)"
-                    >
-                      {{ row.resourceName || '-' }}
-                      <i v-if="[1, 2].includes(Number(row.resourceType))" class="i-lucide:chevron-right" />
-                    </button>
-                    <span class="resource-type-badge">
-                      {{ getResourceTypeText(row.resourceType) }}
-                    </span>
-                    <span v-if="!currentClientCode" class="resource-client-chip">
-                      {{ getClientDisplayName(row.clientCode) }}
-                    </span>
-                  </div>
-                  <div class="resource-meta-line">
-                    {{ getResourceSubtitle(row) }}
-                  </div>
-                </div>
-              </div>
-
-              <div class="resource-route-summary">
-                <span>{{ getPrimaryRouteText(row) }}</span>
-                <small v-if="getSecondaryRouteText(row)">{{ getSecondaryRouteText(row) }}</small>
-              </div>
-
-              <div class="resource-list-sort">
-                <NInputNumber
-                  v-if="row._editingSort"
-                  :value="row.sort"
-                  :min="0"
-                  :show-button="false"
-                  size="small"
-                  class="inline-sort-input"
-                  @click.stop
-                  @update:value="value => handleSortCommit(row, value)"
-                  @blur="row._editingSort = false"
-                />
-                <button v-else class="sort-chip" :aria-label="`调整 ${row.resourceName} 排序`" title="点击调整排序" @click.stop="row._editingSort = true">
-                  {{ row.sort ?? 0 }}
-                </button>
-              </div>
-              <div class="resource-list-status">
-                <NTooltip trigger="hover">
-                  <template #trigger>
-                    <NButton
-                      quaternary
-                      circle
-                      size="tiny"
-                      class="table-icon-action visibility-icon-button"
-                      :aria-label="`${Number(row.visible) === 1 ? '隐藏' : '显示'} ${row.resourceName}`"
-                      :class="Number(row.visible) === 1 ? 'is-visible' : 'is-hidden'"
-                      @click.stop="handleInlineUpdate(row, 'visible', Number(row.visible) === 1 ? 0 : 1)"
-                    >
-                      <template #icon>
-                        <i :class="Number(row.visible) === 1 ? 'i-material-symbols:visibility' : 'i-material-symbols:visibility-off'" />
-                      </template>
-                    </NButton>
-                  </template>
-                  {{ Number(row.visible) === 1 ? '点击隐藏' : '点击显示' }}
-                </NTooltip>
-              </div>
-              <div class="resource-list-actions">
-                <button
-                  type="button" class="resource-text-action text-info" :aria-label="`查看 ${row.resourceName} 详情`"
-                  @click.stop="openResourceDetail(row)"
-                >
-                  详情
-                </button>
-                <NTooltip trigger="hover">
-                  <template #trigger>
-                    <button type="button" class="resource-text-action text-primary" :aria-label="`编辑 ${row.resourceName}`" @click.stop="handleEdit(row)">
-                      编辑
-                    </button>
-                  </template>
-                  编辑
-                </NTooltip>
-                <NDropdown
-                  trigger="click"
-                  :options="getMoreActionOptions(row)"
-                  @select="key => handleMoreAction(key, row)"
-                >
-                  <NTooltip trigger="hover">
-                    <template #trigger>
-                      <NButton quaternary circle size="tiny" class="table-icon-action" :aria-label="`${row.resourceName} 更多操作`" @click.stop>
-                        <template #icon>
-                          <i class="i-material-symbols:more-horiz" />
-                        </template>
-                      </NButton>
-                    </template>
-                    更多操作
-                  </NTooltip>
-                </NDropdown>
-              </div>
-            </div>
-          </template>
-        </div>
-      </main>
-    </MasterDetailWorkspace>
-    <!-- 按需详情与原有编辑/批量弹层 -->
-    <MenuResourceDetail
-      :resource="activeResource" :icon="getRenderableIcon(activeResource)"
-      :type-label="getResourceTypeText(activeResource?.resourceType)"
-      :client-label="getClientDisplayName(activeResource?.clientCode)"
-      :visible-options="visibleOptions" :child-summary="activeChildSummary"
-      @enter="enterResource" @edit="editResourceFromDetail" @add="addResourceFromDetail" @delete="handleDelete"
-    />
-    <n-drawer v-model:show="drawerVisible" :width="drawerWidth" placement="right" :trap-focus="false">
-      <n-drawer-content :title="drawerTitle" closable>
-        <AiForm
-          ref="formRef"
-          v-model:value="formData"
-          class="system-edit-form"
-          :schema="editSchema"
-          :grid-cols="24"
-          :x-gap="16"
-          :y-gap="8"
-          :show-actions="false"
-          label-placement="top"
-          label-align="left"
-          size="small"
-        >
-          <!-- 图标：只用 IconSelector 触发器，字体/图片在抽屉内选，避免表单里叠两层预览 -->
-          <template #icon="{ value, updateValue }">
-            <div class="menu-icon-field">
-              <IconSelector :model-value="value || ''" @update:model-value="updateValue" />
-              <div class="route-select-hint">
-                点击选择字体图标或图片图标
-              </div>
-            </div>
-          </template>
-
-          <template #path="{ value, updateValue, formData: slotFormData }">
-            <div class="route-select-field">
-              <NAutoComplete
-                :value="value"
-                :options="Number(slotFormData?.isExternal) === 1 ? [] : getAvailableRouteOptions(slotFormData, value)"
-                clearable
-                :placeholder="Number(slotFormData?.isExternal) === 1 ? 'https://example.com' : '输入或选择页面路由，如 /system/user'"
-                :render-label="renderRouteOptionLabel"
-                @update:value="routePath => handleRoutePathChange(routePath, updateValue, slotFormData)"
-              />
-              <div class="route-select-hint">
-                {{ Number(slotFormData?.isExternal) === 1 ? '填写完整 http/https 地址' : '可搜索已有页面路由' }}
-              </div>
-              <div v-if="Number(slotFormData?.isExternal) !== 1 && slotFormData?.component" class="route-select-hint">
-                组件路径：{{ slotFormData.component }}
-              </div>
-            </div>
-          </template>
-
-          <template #component="{ value, updateValue, formData: slotFormData }">
-            <div class="route-select-field">
-              <NAutoComplete
-                :value="normalizeComponentValue(value)"
-                :options="getAvailableComponentOptions(slotFormData, value)"
-                clearable
-                placeholder="输入或选择组件路径，如 system/user"
-                :render-label="renderComponentOptionLabel"
-                @update:value="component => handleComponentPathChange(component, updateValue, slotFormData)"
-              />
-              <div class="route-select-hint">
-                可搜索已有组件路径
-              </div>
-            </div>
-          </template>
-        </AiForm>
-
-        <template #footer>
-          <n-space justify="end">
-            <NButton @click="drawerVisible = false">
-              取消
-            </NButton>
-            <NButton type="primary" :loading="submitLoading" data-assistant-guide="save" @click="handleDrawerSubmit">
-              保存
-            </NButton>
-          </n-space>
-        </template>
-      </n-drawer-content>
-    </n-drawer>
-
-    <n-modal
-      v-model:show="batchMigrateVisible"
-      preset="card"
-      title="批量迁移归属"
-      :bordered="false"
-      :mask-closable="!batchActionLoading"
-      :style="{ width: 'min(520px, calc(100vw - 32px))' }"
-    >
-      <div class="batch-migrate-content">
-        <n-alert type="info" :bordered="false">
-          已选 {{ checkedResourceIds.length }} 项，实际迁移 {{ batchMigrateRootRows.length }} 个根节点
-        </n-alert>
-        <n-form label-placement="left" label-width="90" size="small">
-          <n-form-item label="目标上级">
-            <n-tree-select
-              v-model:value="batchMigrateParentId"
-              :options="batchMigrateParentOptions"
-              clearable
-              filterable
-              default-expand-all
-              key-field="value"
-              label-field="label"
-              children-field="children"
-              placeholder="请选择目标上级资源"
-            />
-          </n-form-item>
-        </n-form>
-      </div>
-
-      <template #footer>
-        <n-space justify="end">
-          <NButton :disabled="batchActionLoading" @click="batchMigrateVisible = false">
-            取消
-          </NButton>
-          <NButton type="primary" :loading="batchActionLoading" @click="handleBatchMigrateSubmit">
-            确认迁移
-          </NButton>
-        </n-space>
-      </template>
-    </n-modal>
-
-    <IconSelector
-      ref="tableIconSelectorRef"
-      :trigger="false"
-      :model-value="tableIconValue"
-      @update:model-value="handleTableIconSelected"
-    />
-  </div>
-</template>
-
 <script setup>
+import { NButton, NDropdown, NFormItem, NModal, NSpace, NTreeSelect } from 'naive-ui'
+import { computed } from 'vue'
+import MasterDetailWorkspace from '@/components/common/MasterDetailWorkspace.vue'
+import IconSelector from '@/components/IconSelector.vue'
+import MenuDirectoryPanel from './components/MenuDirectoryPanel.vue'
+import MenuResourceDetail from './components/MenuResourceDetail.vue'
+import MenuResourceEditor from './components/MenuResourceEditor.vue'
+import MenuResourceTable from './components/MenuResourceTable.vue'
+import MenuResourceToolbar from './components/MenuResourceToolbar.vue'
 import { useMenuPage } from './composables/useMenuPage'
-import { menuPageLocalComponents } from './menuPageLocalComponents'
 
 defineOptions({ name: 'MenuPage' })
-const {
-  AiForm,
-  IconRenderer,
-  IconSelector,
-  MasterDetailWorkspace,
-  MenuResourceDetail,
-  NAutoComplete,
-  NButton,
-  NCheckbox,
-  NDropdown,
-  NInputNumber,
-  NTooltip,
-} = menuPageLocalComponents
 const api = useMenuPage()
 const {
   activeChildSummary,
   activeFilterCount,
   activeResource,
-  addResourceFromDetail,
   allDisplayRowsChecked,
   batchActionLoading,
   batchMigrateParentId,
@@ -558,7 +29,6 @@ const {
   collapseNavigationTree,
   contextBreadcrumbs,
   currentClientCode,
-  isAllClientsFilter,
   currentNode,
   displayRows,
   displayRowsCheckIndeterminate,
@@ -569,32 +39,28 @@ const {
   editSchema,
   enterResource,
   expandNavigationTree,
+  flatResources,
   formData,
+  formRef,
   getAvailableComponentOptions,
   getAvailableRouteOptions,
   getClientDisplayName,
-  getDisplayLevel,
   getMoreActionOptions,
   getPrimaryRouteText,
   getRenderableIcon,
   getResourceSubtitle,
-  getResourceTypeConfig,
   getResourceTypeText,
-  getSecondaryRouteText,
   handleAdd,
   handleAddRoot,
   handleBatchDelete,
   handleBatchMigrateSubmit,
   handleClientTabChange,
   handleComponentPathChange,
-  handleDelete,
+  handleDirectoryAction,
   handleDisplayRowsCheckedChange,
   handleDrawerSubmit,
-  handleEdit,
-  handleInlineUpdate,
-  handleMoreAction,
   handleNavigationExpandedKeys,
-  handleNavigationSelect,
+  handleResourceAction,
   handleResourceCheckedChange,
   handleResourceName,
   handleRoutePathChange,
@@ -603,33 +69,255 @@ const {
   hasSearch,
   loadResourceTree,
   loading,
+  migrationRows,
   navigationExpandedKeys,
   navigationSelectedKeys,
   navigationTreeData,
   normalizeComponentValue,
   openBatchMigrate,
   openResourceDetail,
+  pageRef,
   renderComponentOptionLabel,
-  renderNavigationLabel,
   renderRouteOptionLabel,
   resetResourceFilters,
   resourceKeyword,
   resourceTypeFilter,
   resourceTypeFilterOptions,
+  singleMoveResource,
   submitLoading,
+  tableIconSelectorRef,
   tableIconValue,
   treeKeyword,
   visibleFilter,
   visibleFilterOptions,
   visibleOptions,
-  workspace,
-  pageRef,
-  formRef,
-  tableIconSelectorRef,
 } = api
 
-// 保留历史页面公开编排接口；模板 ref 直接连接 composable 的真实实例。
+const directoryCount = computed(() => flatResources.value.filter(row => [1, 2].includes(Number(row.resourceType))).length)
+const ancestors = computed(() => contextBreadcrumbs.value.slice(0, -1))
+const currentLabel = computed(() => currentNode.value?.resourceName || '全部资源')
+const listSummary = computed(() => {
+  if (loading.value)
+    return '加载中…'
+  if (hasSearch.value)
+    return `${displayRows.value.length} 项结果 · 含下级`
+  return `${displayRows.value.length} 个${currentNode.value ? '直属子项' : '顶级资源'}`
+})
+const tableFormat = {
+  icon: getRenderableIcon,
+  client: getClientDisplayName,
+  parent: getResourceSubtitle,
+  type: getResourceTypeText,
+  address: getPrimaryRouteText,
+}
+const routeEditor = {
+  availableRoutes: getAvailableRouteOptions,
+  availableComponents: getAvailableComponentOptions,
+  normalizeComponent: normalizeComponentValue,
+  renderRoute: renderRouteOptionLabel,
+  renderComponent: renderComponentOptionLabel,
+  changeRoute: handleRoutePathChange,
+  changeComponent: handleComponentPathChange,
+}
+
+function handleBatchAction(action) {
+  if (action === 'move')
+    openBatchMigrate()
+  else if (action === 'delete')
+    handleBatchDelete()
+  else
+    clearCheckedResources()
+}
+
 defineExpose(api)
 </script>
+
+<template>
+  <div ref="pageRef" class="system-menu-page">
+    <!-- 客户端和页面刷新 -->
+    <header class="menu-workbench-header">
+      <h1 data-assistant-guide="page">
+        菜单管理
+      </h1>
+      <div class="menu-client-picker">
+        <div class="client-segment" role="group" aria-label="按客户端筛选菜单">
+          <button type="button" :aria-pressed="!currentClientCode" @click="handleClientTabChange('')">
+            全部
+          </button>
+          <button
+            v-for="client in clientFilterTabs"
+            :key="client.clientCode"
+            type="button"
+            :aria-pressed="currentClientCode === client.clientCode"
+            @click="handleClientTabChange(client.clientCode)"
+          >
+            {{ client.clientName }}
+          </button>
+        </div>
+      </div>
+      <NButton size="small" class="menu-refresh" :loading="loading" @click="loadResourceTree()">
+        <template #icon>
+          <i class="i-lucide:refresh-cw" aria-hidden="true" />
+        </template>
+        刷新
+      </NButton>
+    </header>
+
+    <MasterDetailWorkspace class="menu-workbench-body" persist-key="system-menu-255" :aside-width="316" :min-aside-width="240">
+      <!-- 目录导航 -->
+      <template #aside>
+        <MenuDirectoryPanel
+          v-model:keyword="treeKeyword"
+          :nodes="navigationTreeData"
+          :selected-keys="navigationSelectedKeys"
+          :expanded-keys="navigationExpandedKeys"
+          :count="directoryCount"
+          :loading="loading"
+          @add-root="handleAddRoot"
+          @action="handleDirectoryAction"
+          @select="id => enterResource({ id })"
+          @update:expanded-keys="handleNavigationExpandedKeys"
+          @expand="expandNavigationTree"
+          @collapse="collapseNavigationTree"
+        />
+      </template>
+
+      <!-- 当前目录、筛选和直属子项 -->
+      <section class="menu-resource-pane" aria-label="资源工作区">
+        <header class="resource-context">
+          <nav class="context-breadcrumbs" aria-label="资源层级">
+            <i :class="currentNode ? 'i-lucide:folder' : 'i-lucide:layers'" aria-hidden="true" class="context-icon" />
+            <template v-for="ancestor in ancestors" :key="ancestor.id">
+              <button type="button" :title="ancestor.label" @click="enterResource(ancestor)">
+                {{ ancestor.label }}
+              </button>
+              <i class="i-lucide:chevron-right" aria-hidden="true" />
+            </template>
+            <h2 :title="currentLabel" aria-current="page">
+              {{ currentLabel }}
+            </h2>
+          </nav>
+          <div class="resource-context__actions">
+            <span aria-live="polite">{{ listSummary }}</span>
+            <NDropdown
+              v-if="currentNode"
+              trigger="click"
+              placement="bottom-end"
+              :options="getMoreActionOptions(currentNode, true)"
+              @select="key => handleResourceAction(key, currentNode)"
+            >
+              <NButton size="small" quaternary :disabled="loading" title="操作当前目录本身">
+                本级操作
+                <template #icon>
+                  <i class="i-lucide:ellipsis" aria-hidden="true" />
+                </template>
+              </NButton>
+            </NDropdown>
+          </div>
+        </header>
+
+        <MenuResourceToolbar
+          v-model:keyword="resourceKeyword"
+          v-model:type="resourceTypeFilter"
+          v-model:status="visibleFilter"
+          :has-parent="!!currentNode"
+          :count="checkedResourceIds.length"
+          :filter-count="activeFilterCount"
+          :loading="loading"
+          :batch-loading="batchActionLoading"
+          :type-options="resourceTypeFilterOptions"
+          :status-options="visibleFilterOptions"
+          @add="currentNode ? handleAdd(currentNode) : handleAddRoot()"
+          @batch="handleBatchAction"
+          @reset="resetResourceFilters"
+        />
+
+        <MenuResourceTable
+          :rows="displayRows"
+          :current-name="currentNode?.resourceName"
+          :loading="loading"
+          :has-search="hasSearch"
+          :all-clients="!currentClientCode"
+          :checked-ids="checkedResourceIdSet"
+          :all-checked="allDisplayRowsChecked"
+          :indeterminate="displayRowsCheckIndeterminate"
+          :active-id="activeResource?.id"
+          :visible-options="visibleOptions"
+          :format="tableFormat"
+          @open="handleResourceName"
+          @detail="openResourceDetail"
+          @action="handleResourceAction"
+          @check="handleResourceCheckedChange"
+          @check-all="handleDisplayRowsCheckedChange"
+          @sort="handleSortCommit"
+          @reset="resetResourceFilters"
+        />
+      </section>
+    </MasterDetailWorkspace>
+
+    <!-- 在当前工作台查看、编辑和迁移 -->
+    <MenuResourceDetail
+      :resource="activeResource"
+      :icon="getRenderableIcon(activeResource)"
+      :type-label="getResourceTypeText(activeResource?.resourceType)"
+      :client-label="getClientDisplayName(activeResource?.clientCode)"
+      :visible-options="visibleOptions"
+      :child-summary="activeChildSummary"
+      @enter="enterResource"
+      @edit="editResourceFromDetail"
+    />
+    <MenuResourceEditor
+      v-model:show="drawerVisible"
+      v-model:value="formData"
+      v-model:form="formRef"
+      :title="drawerTitle"
+      :width="drawerWidth"
+      :schema="editSchema"
+      :saving="submitLoading"
+      :route-editor="routeEditor"
+      @save="handleDrawerSubmit"
+    />
+
+    <NModal
+      v-model:show="batchMigrateVisible"
+      preset="card"
+      :title="singleMoveResource ? `移动「${singleMoveResource.resourceName}」` : '迁移所选资源'"
+      :bordered="false"
+      :mask-closable="!batchActionLoading"
+      :style="{ width: 'min(480px, calc(100vw - 32px))' }"
+    >
+      <p v-if="!singleMoveResource" class="migration-summary">
+        已选 {{ migrationRows.length }} 项
+        <span v-if="batchMigrateRootRows.length < migrationRows.length">，子项随上级一起迁移</span>
+      </p>
+      <NFormItem label="目标上级" label-placement="top">
+        <NTreeSelect
+          v-model:value="batchMigrateParentId"
+          :options="batchMigrateParentOptions"
+          filterable
+          key-field="value"
+          placeholder="选择移动目标"
+        />
+      </NFormItem>
+      <template #footer>
+        <NSpace justify="end">
+          <NButton :disabled="batchActionLoading" @click="batchMigrateVisible = false">
+            取消
+          </NButton>
+          <NButton type="primary" :loading="batchActionLoading" @click="handleBatchMigrateSubmit">
+            确认移动
+          </NButton>
+        </NSpace>
+      </template>
+    </NModal>
+
+    <IconSelector
+      ref="tableIconSelectorRef"
+      :trigger="false"
+      :model-value="tableIconValue"
+      @update:model-value="handleTableIconSelected"
+    />
+  </div>
+</template>
 
 <style scoped src="./menuPage.css"></style>

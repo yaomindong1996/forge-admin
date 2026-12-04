@@ -1,13 +1,5 @@
 /** menu.vue setup part 1. */
 
-import {
-  AddOutline,
-  ColorPaletteOutline,
-  CopyOutline,
-  KeyOutline,
-  TrashOutline,
-} from '@vicons/ionicons5'
-import { NIcon } from 'naive-ui'
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import api from '@/api'
 import { useDict } from '@/composables'
@@ -20,7 +12,13 @@ import {
   resolveFreshResourceRow,
   resolveResourceContextRows,
 } from '../menu-interaction-utils'
-import { buildNavigationTree, getResourceTypeConfig, renderNavigationLabel } from '../menu-tree-presentation'
+import {
+  buildNavigationTree,
+  collectExpandableMenuKeys,
+  getMoreActionOptions,
+  getResourceTypeConfig,
+  renderNavigationLabel,
+} from '../menu-tree-presentation'
 
 export function applyMenuPagePart1() {
   const __impl = {}
@@ -47,6 +45,9 @@ export function applyMenuPagePart1() {
 
   const currentUserClientCode = computed(() => userStore.userInfo?.userClient || 'pc')
   const routeOptions = getMenuRouteOptions()
+  let treeRequestId = 0
+  let editorRequestId = 0
+  let keepEditorContext = false
 
   const pageRef = ref(null)
   const formRef = ref(null)
@@ -72,6 +73,7 @@ export function applyMenuPagePart1() {
   const formData = ref({})
   const batchMigrateVisible = ref(false)
   const batchMigrateParentId = ref(0)
+  const singleMoveResource = ref(null)
   const formIconTab = ref('font')
   const tableIconSelectorRef = ref(null)
   const tableIconEditRow = ref(null)
@@ -95,8 +97,7 @@ export function applyMenuPagePart1() {
   })
 
   const drawerTitle = computed(() => drawerMode.value === 'edit' ? '编辑资源' : '新增资源')
-  // 三列顶标签表单需要更宽抽屉，避免字段挤成一列
-  const drawerWidth = computed(() => Math.min(1080, Math.max(920, Math.floor(window.innerWidth * 0.72))))
+  const drawerWidth = 'min(920px, 100vw)'
 
   const clientCodeOptions = computed(() => {
     return clientList.value.map(client => ({
@@ -127,9 +128,9 @@ export function applyMenuPagePart1() {
 
   const navigationSelectedKeys = computed(() => {
     if (!selectedResourceId.value)
-      return []
+      return [0]
     const exists = flatResources.value.some(item => item.id === selectedResourceId.value)
-    return exists ? [selectedResourceId.value] : []
+    return exists ? [selectedResourceId.value] : [0]
   })
 
   const currentNode = computed(() => {
@@ -165,7 +166,7 @@ export function applyMenuPagePart1() {
         label: '全部资源',
         resourceName: '全部资源',
         resourceType: 0,
-        children,
+        children: children.length ? children : undefined,
       },
     ]
   })
@@ -198,17 +199,14 @@ export function applyMenuPagePart1() {
     return checkedCount > 0 && checkedCount < displayRows.value.length
   })
 
+  const migrationRows = computed(() => singleMoveResource.value ? [singleMoveResource.value] : checkedResourceRows.value)
   const batchMigrateRootRows = computed(() => {
-    const checkedIds = checkedResourceIdSet.value
-    return checkedResourceRows.value.filter(row => !hasCheckedAncestor(row, checkedIds))
+    const ids = new Set(migrationRows.value.map(row => row.id))
+    return migrationRows.value.filter(row => !hasCheckedAncestor(row, ids))
   })
 
   const batchMigrateDisabledParentIds = computed(() => {
-    const disabledIds = new Set(checkedResourceIds.value)
-    checkedResourceRows.value.forEach((row) => {
-      collectRowDescendantIds(row).forEach(id => disabledIds.add(id))
-    })
-    return disabledIds
+    return new Set(migrationRows.value.flatMap(row => [row.id, ...collectRowDescendantIds(row)]).map(String))
   })
 
   const batchMigrateParentOptions = computed(() => [
@@ -217,9 +215,13 @@ export function applyMenuPagePart1() {
   ])
 
   watch(currentClientCode, async () => {
+    editorRequestId++
+    drawerVisible.value = false
     selectedResourceId.value = 0
     selectedRow.value = null
     checkedResourceIds.value = []
+    batchMigrateVisible.value = false
+    singleMoveResource.value = null
     pendingParentId.value = null
     pendingClientCode.value = null
     await loadResourceTree({ expandAll: false })
@@ -265,9 +267,12 @@ export function applyMenuPagePart1() {
   }
 
   async function loadResourceTree(options = {}) {
+    const requestId = ++treeRequestId
     loading.value = true
     try {
       const res = await request.get('/system/resource/tree', { params: publicParams.value })
+      if (requestId !== treeRequestId)
+        return
       const list = normalizeListResponse(res)
       allResources.value = Array.isArray(list) ? list : []
       syncParentResourceOptions(allResources.value)
@@ -280,11 +285,14 @@ export function applyMenuPagePart1() {
       await nextTick()
     }
     catch (error) {
+      if (requestId !== treeRequestId)
+        return
       console.error('加载资源树失败:', error)
       window.$message?.error('加载资源树失败')
     }
     finally {
-      loading.value = false
+      if (requestId === treeRequestId)
+        loading.value = false
     }
   }
 
@@ -380,17 +388,7 @@ export function applyMenuPagePart1() {
   }
 
   function getExpandableNavigationKeys() {
-    const keys = []
-    const walk = (items = []) => {
-      items.forEach((item) => {
-        if (item.children?.length) {
-          keys.push(item.key ?? item.id)
-          walk(item.children)
-        }
-      })
-    }
-    walk(navigationTreeData.value)
-    return keys
+    return collectExpandableMenuKeys(navigationTreeData.value)
   }
 
   function handleNavigationSelect(keys) {
@@ -444,40 +442,6 @@ export function applyMenuPagePart1() {
   async function handleSortCommit(row, value) {
     row._editingSort = false
     await handleInlineUpdate(row, 'sort', value ?? 0)
-  }
-
-  function renderMoreActionIcon(icon) {
-    return h(NIcon, { size: 16 }, { default: () => h(icon) })
-  }
-
-  function getMoreActionOptions(row) {
-    return [
-      { label: '新增子项', key: 'add', icon: () => renderMoreActionIcon(AddOutline) },
-      {
-        label: '更换图标',
-        key: 'icon',
-        disabled: Number(row.resourceType) > 2,
-        icon: () => renderMoreActionIcon(ColorPaletteOutline),
-      },
-      {
-        label: '复制路由',
-        key: 'copyPath',
-        disabled: !row.path,
-        icon: () => renderMoreActionIcon(CopyOutline),
-      },
-      {
-        label: '复制权限',
-        key: 'copyPerms',
-        disabled: !row.perms,
-        icon: () => renderMoreActionIcon(KeyOutline),
-      },
-      {
-        label: '删除',
-        key: 'delete',
-        icon: () => renderMoreActionIcon(TrashOutline),
-        props: { style: { color: 'var(--error-color, #d03050)' } },
-      },
-    ]
   }
 
   function getResourceSubtitle(row) {
@@ -573,7 +537,7 @@ export function applyMenuPagePart1() {
 
   function buildBatchMigrateParentOptions(list = [], disabledIds = new Set()) {
     return (Array.isArray(list) ? list : [])
-      .filter(item => !disabledIds.has(item.id))
+      .filter(item => !disabledIds.has(String(item.id)))
       .map((item) => {
         const children = buildBatchMigrateParentOptions(item.children || [], disabledIds)
         return {
@@ -615,20 +579,26 @@ export function applyMenuPagePart1() {
   }
 
   function handleAdd(row) {
+    editorRequestId++
     syncParentResourceOptions()
     pendingParentId.value = row?.id ?? selectedResourceId.value ?? 0
     pendingClientCode.value = row?.clientCode || currentNode.value?.clientCode || currentClientCode.value || null
     drawerMode.value = 'add'
+    keepEditorContext = false
     __impl.resetPermsAutoCode?.()
     formData.value = beforeRenderForm(null)
     drawerVisible.value = true
     nextTick(() => formRef.value?.restoreValidation?.())
   }
 
-  async function handleEdit(row) {
+  async function handleEdit(row, { keepContext = false } = {}) {
+    const requestId = ++editorRequestId
+    const detail = await loadResourceDetail(row)
+    if (requestId !== editorRequestId)
+      return
     syncParentResourceOptions()
     drawerMode.value = 'edit'
-    const detail = await loadResourceDetail(row)
+    keepEditorContext = keepContext
     formData.value = beforeRenderForm({ ...row, ...detail })
     drawerVisible.value = true
     selectedRow.value = row
@@ -752,8 +722,9 @@ export function applyMenuPagePart1() {
     clearCheckedResources()
   }
 
-  function openBatchMigrate() {
-    if (checkedResourceIds.value.length === 0) {
+  function openBatchMigrate(row = null) {
+    singleMoveResource.value = row?.id ? row : null
+    if (migrationRows.value.length === 0) {
       window.$message?.warning('请先选择要迁移的资源')
       return
     }
@@ -762,31 +733,32 @@ export function applyMenuPagePart1() {
   }
 
   function resolveDefaultBatchMigrateParentId() {
-    const contextParentId = currentNode.value?.id || 0
+    const contextParentId = singleMoveResource.value?.parentId ?? currentNode.value?.id ?? 0
     return isValidBatchMigrateParent(contextParentId) ? contextParentId : 0
   }
 
   function isValidBatchMigrateParent(parentId) {
-    const normalizedParentId = Number(parentId || 0)
-    if (normalizedParentId === 0)
+    const normalizedParentId = String(parentId || 0)
+    if (normalizedParentId === '0')
       return true
     return !batchMigrateDisabledParentIds.value.has(normalizedParentId)
-      && flatResources.value.some(row => row.id === normalizedParentId)
+      && flatResources.value.some(row => String(row.id) === normalizedParentId)
   }
 
   async function handleBatchMigrateSubmit() {
-    if (checkedResourceIds.value.length === 0) {
+    if (migrationRows.value.length === 0) {
       window.$message?.warning('请先选择要迁移的资源')
       return
     }
 
-    const targetParentId = Number(batchMigrateParentId.value || 0)
+    // 雪花 ID 按接口返回类型透传，避免切换上级时丢失精度。
+    const targetParentId = batchMigrateParentId.value || 0
     if (!isValidBatchMigrateParent(targetParentId)) {
       window.$message?.warning('目标上级不能是选中资源或其下级资源')
       return
     }
 
-    const migratingIds = [...checkedResourceIds.value]
+    const migratingIds = migrationRows.value.map(row => row.id)
     try {
       batchActionLoading.value = true
       const res = await request.post('/system/resource/migrateBatch', {
@@ -794,9 +766,10 @@ export function applyMenuPagePart1() {
         parentId: targetParentId,
       })
       if (res.code === 200) {
-        window.$message.success('批量迁移成功')
+        window.$message.success('迁移成功')
         batchMigrateVisible.value = false
-        clearCheckedResources()
+        if (!singleMoveResource.value)
+          clearCheckedResources()
         await refreshSystemMenu()
         await loadResourceTree({ expandAll: false })
         focusMigratedParent(targetParentId)
@@ -821,7 +794,7 @@ export function applyMenuPagePart1() {
       return
     }
 
-    const parent = flatResources.value.find(row => row.id === parentId)
+    const parent = flatResources.value.find(row => String(row.id) === String(parentId))
     if (!parent)
       return
     expandResourcePath(parent)
@@ -861,7 +834,7 @@ export function applyMenuPagePart1() {
         drawerVisible.value = false
         await refreshSystemMenu()
         await loadResourceTree()
-        selectSavedResource(normalized)
+        selectSavedResource(normalized, keepEditorContext)
       }
       else {
         window.$message.error(res.msg || '保存失败')
@@ -876,7 +849,7 @@ export function applyMenuPagePart1() {
     }
   }
 
-  function selectSavedResource(resource) {
+  function selectSavedResource(resource, keepContext = false) {
     if (!resource?.id)
       return
     const saved = flatResources.value.find(item => item.id === resource.id)
@@ -888,9 +861,8 @@ export function applyMenuPagePart1() {
     // 在父级列表里编辑子项：仍回到父级，方便继续看同级。
     const editingCurrentContext = selectedResourceId.value === resource.id
       || selectedResourceId.value === saved.id
-    selectedResourceId.value = editingCurrentContext
-      ? saved.id
-      : (saved.parentId || 0)
+    if (!keepContext)
+      selectedResourceId.value = editingCurrentContext ? saved.id : (saved.parentId || 0)
     selectedRow.value = saved
   }
 
@@ -1277,6 +1249,8 @@ export function applyMenuPagePart1() {
     formData,
     batchMigrateVisible,
     batchMigrateParentId,
+    singleMoveResource,
+    migrationRows,
     formIconTab,
     tableIconSelectorRef,
     tableIconEditRow,

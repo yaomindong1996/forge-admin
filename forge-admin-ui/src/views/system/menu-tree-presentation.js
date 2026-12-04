@@ -21,6 +21,35 @@ export function renderNavigationLabel({ option }) {
   ])
 }
 
+export function collectExpandableMenuKeys(nodes) {
+  return nodes.flatMap(node => node.children?.length
+    ? [node.key, ...collectExpandableMenuKeys(node.children)]
+    : [])
+}
+
+export function getMoreActionOptions(row, current = false) {
+  const options = [
+    { key: 'detail', label: current ? '本级详情' : '查看详情' },
+    { key: 'visibility', label: Number(row.visible) === 1 ? '隐藏' : '显示' },
+    { key: 'move', label: '移动到…' },
+  ]
+  if (current)
+    options.unshift({ key: 'edit', label: '编辑本级' })
+  else
+    options.push({ key: 'add', label: '新增子项' })
+  if ([1, 2].includes(Number(row.resourceType)))
+    options.push({ key: 'icon', label: '更换图标' })
+  if (row.path)
+    options.push({ key: 'copyPath', label: '复制路由' })
+  if (row.perms)
+    options.push({ key: 'copyPerms', label: '复制权限标识' })
+  options.push(
+    { key: 'delete-divider', type: 'divider' },
+    { key: 'delete', label: '删除', props: { style: { color: 'var(--error-color, #d03050)' } } },
+  )
+  return options
+}
+
 export function buildNavigationTree(list = [], keyword = '') {
   return (Array.isArray(list) ? list : []).map((item) => {
     const type = Number(item.resourceType)
