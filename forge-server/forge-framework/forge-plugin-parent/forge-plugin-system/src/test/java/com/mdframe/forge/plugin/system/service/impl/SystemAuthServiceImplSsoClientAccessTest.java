@@ -16,6 +16,7 @@ import com.mdframe.forge.starter.cache.service.ICacheService;
 import com.mdframe.forge.starter.core.context.AuthProperties;
 import com.mdframe.forge.starter.core.session.LoginUser;
 import com.mdframe.forge.starter.core.session.SessionHelper;
+import com.mdframe.forge.starter.tenant.context.TenantContextHolder;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
@@ -52,6 +53,53 @@ class SystemAuthServiceImplSsoClientAccessTest {
             assertThatThrownBy(() -> service.createSsoTicket(request))
                     .isInstanceOf(RuntimeException.class)
                     .hasMessage("该账号未授权此客户端登录权限");
+        }
+
+        verify(cacheService, never()).set(anyString(), any(), anyLong(), any(TimeUnit.class));
+    }
+
+    @Test
+    void createSsoTicketStillEnforcesAllowedClientsWhenWorkspaceTenantDiffers() {
+        SysUserMapper userMapper = mock(SysUserMapper.class);
+        ICacheService cacheService = mock(ICacheService.class);
+        when(userMapper.selectById(7L)).thenAnswer(invocation -> {
+            assertThat(TenantContextHolder.isIgnore()).isTrue();
+            return user(7L, "pc");
+        });
+        SystemAuthServiceImpl service = service(userMapper, cacheService, client("forge_report"), null);
+
+        LoginUser current = loginUser(7L);
+        current.setTenantId(2L);
+        SsoTicketRequest request = new SsoTicketRequest();
+        request.setTargetClient("forge_report");
+
+        try (MockedStatic<SessionHelper> session = mockStatic(SessionHelper.class)) {
+            session.when(SessionHelper::getLoginUser).thenReturn(current);
+            assertThatThrownBy(() -> service.createSsoTicket(request))
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessage("该账号未授权此客户端登录权限");
+        }
+
+        verify(cacheService, never()).set(anyString(), any(), anyLong(), any(TimeUnit.class));
+    }
+
+    @Test
+    void createSsoTicketDeniesWhenUserRowMissing() {
+        SysUserMapper userMapper = mock(SysUserMapper.class);
+        ICacheService cacheService = mock(ICacheService.class);
+        when(userMapper.selectById(7L)).thenReturn(null);
+        SystemAuthServiceImpl service = service(userMapper, cacheService, client("forge_report"), null);
+
+        LoginUser current = loginUser(7L);
+        current.setTenantId(2L);
+        SsoTicketRequest request = new SsoTicketRequest();
+        request.setTargetClient("forge_report");
+
+        try (MockedStatic<SessionHelper> session = mockStatic(SessionHelper.class)) {
+            session.when(SessionHelper::getLoginUser).thenReturn(current);
+            assertThatThrownBy(() -> service.createSsoTicket(request))
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessage("用户不存在");
         }
 
         verify(cacheService, never()).set(anyString(), any(), anyLong(), any(TimeUnit.class));
