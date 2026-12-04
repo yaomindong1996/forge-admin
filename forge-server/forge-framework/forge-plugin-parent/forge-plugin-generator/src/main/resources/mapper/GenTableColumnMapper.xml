@@ -78,29 +78,33 @@
         </foreach>
     </delete>
 
+    <!-- 不用 UPDATE JOIN：PostgreSQL / SQL Server 会语法错误，数据模型保存整单回滚。 -->
     <update id="updateRequiredByTableRef">
-        UPDATE gen_table_column c
-        INNER JOIN gen_table t ON t.table_id = c.table_id
-        SET c.is_required = CASE c.column_name
+        UPDATE gen_table_column
+        SET is_required = CASE column_name
         <foreach collection="columns" item="column">
             WHEN #{column.columnName} THEN #{column.required}
         </foreach>
-            ELSE c.is_required
+            ELSE is_required
         END,
-        c.update_time = CURRENT_TIMESTAMP
-        WHERE
-        <choose>
-            <when test="tableId != null">
-                t.table_id = #{tableId}
-            </when>
-            <otherwise>
-                t.table_name = #{tableName}
-            </otherwise>
-        </choose>
-          AND c.column_name IN
+        update_time = CURRENT_TIMESTAMP
+        WHERE column_name IN
         <foreach collection="columns" item="column" open="(" separator="," close=")">
             #{column.columnName}
         </foreach>
+          AND table_id IN (
+              SELECT t.table_id
+              FROM gen_table t
+              WHERE
+              <choose>
+                  <when test="tableId != null">
+                      t.table_id = #{tableId}
+                  </when>
+                  <otherwise>
+                      t.table_name = #{tableName}
+                  </otherwise>
+              </choose>
+          )
     </update>
 
 </mapper>
