@@ -23,7 +23,8 @@ class DataScopeFlowRelatedVisibilityTest {
         assertTrue(where.contains("sys_flow_record_participant"));
         assertTrue(where.contains("sample_purchase_order"));
         assertTrue(where.contains("t.id"));
-        assertTrue(where.toUpperCase().contains("CAST"));
+        assertTrue(where.toUpperCase().contains("CONCAT"));
+        assertFalse(where.toLowerCase().contains("varchar"));
     }
 
     @Test

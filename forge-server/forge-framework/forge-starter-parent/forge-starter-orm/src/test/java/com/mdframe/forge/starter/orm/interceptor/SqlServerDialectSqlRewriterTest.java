@@ -18,8 +18,29 @@ class SqlServerDialectSqlRewriterTest {
     void rewritesForUpdateWithoutAlias() {
         String sql = "SELECT id FROM biz_order WHERE tenant_id = ? AND id = ? FOR UPDATE";
         String out = SqlServerDialectSqlRewriter.rewrite(sql);
-        assertThat(out).contains("FROM biz_order WITH (UPDLOCK, ROWLOCK)");
+        assertThat(out).isEqualTo(
+                "SELECT id FROM biz_order WITH (UPDLOCK, ROWLOCK) WHERE tenant_id = ? AND id = ?");
+    }
+
+    @Test
+    void keepsWhereWhenLockingUnaliasedFlowBusinessRow() {
+        String sql = """
+                SELECT id
+                FROM sys_flow_business
+                WHERE process_instance_id = ? AND tenant_id = ?
+                FOR UPDATE""";
+        String out = SqlServerDialectSqlRewriter.rewrite(sql);
+        assertThat(out).contains("FROM sys_flow_business WITH (UPDLOCK, ROWLOCK)");
+        assertThat(out).contains("WHERE process_instance_id = ? AND tenant_id = ?");
         assertThat(out).doesNotContain("FOR UPDATE");
+    }
+
+    @Test
+    void keepsWhereWhenQualifiedTableHasNoAlias() {
+        String sql = "SELECT id FROM dbo.sys_flow_error_log WHERE id = ? AND tenant_id = ? FOR UPDATE";
+        String out = SqlServerDialectSqlRewriter.rewrite(sql);
+        assertThat(out).isEqualTo(
+                "SELECT id FROM dbo.sys_flow_error_log WITH (UPDLOCK, ROWLOCK) WHERE id = ? AND tenant_id = ?");
     }
 
     @Test

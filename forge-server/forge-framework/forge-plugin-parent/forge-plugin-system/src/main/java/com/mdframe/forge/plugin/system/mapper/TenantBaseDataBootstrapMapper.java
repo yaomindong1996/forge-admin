@@ -3,6 +3,7 @@ package com.mdframe.forge.plugin.system.mapper;
 import com.mdframe.forge.plugin.system.entity.SysConfig;
 import com.mdframe.forge.plugin.system.entity.SysDictData;
 import com.mdframe.forge.plugin.system.entity.SysDictType;
+import com.mdframe.forge.plugin.system.entity.SysResource;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -30,6 +31,11 @@ public interface TenantBaseDataBootstrapMapper {
     List<SysDictData> selectActiveDictData(@Param("tenantId") Long tenantId);
 
     List<SysConfig> selectActiveConfigs(@Param("tenantId") Long tenantId);
+
+    /**
+     * 未删除资源的 id / parentId / resourceType，供套餐白名单展开祖先目录与按钮、API。
+     */
+    List<SysResource> selectActiveResourceLinks();
 
     int copyRoleResourcesExcludingTenantMgmt(@Param("sourceTenantId") Long sourceTenantId,
                                              @Param("sourceRoleId") Long sourceRoleId,

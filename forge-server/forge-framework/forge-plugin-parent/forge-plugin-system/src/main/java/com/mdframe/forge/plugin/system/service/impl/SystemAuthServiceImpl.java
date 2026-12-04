@@ -266,22 +266,13 @@ public class SystemAuthServiceImpl implements IAuthService {
             return;
         }
         String resolvedClient = StrUtil.blankToDefault(userClient, DEFAULT_USER_CLIENT);
-        String[] allowedHolder = new String[1];
-        Boolean previousIgnore = TenantContextHolder.getIgnoreValue();
-        try {
-            TenantContextHolder.setIgnore(false);
-            TenantContextHolder.executeWithTenant(loginUser.getTenantId(), () -> {
-                SysUser user = userMapper.selectById(loginUser.getUserId());
-                allowedHolder[0] = user != null ? user.getAllowedClients() : null;
-            });
-        } finally {
-            if (previousIgnore == null) {
-                TenantContextHolder.clearIgnore();
-            } else {
-                TenantContextHolder.setIgnore(previousIgnore);
-            }
+        // sys_user.tenant_id 是用户归属租户，会话 tenantId 是当前工作区。按工作区查主键会落空，
+        // 落空又被当成「未配置限制」放行，多工作区账号因此能登录或 SSO 到未授权客户端。
+        SysUser user = TenantContextHolder.executeIgnore(() -> userMapper.selectById(loginUser.getUserId()));
+        if (user == null) {
+            throw new RuntimeException("用户不存在");
         }
-        String allowedClients = allowedHolder[0];
+        String allowedClients = user.getAllowedClients();
         if (StrUtil.isBlank(allowedClients)) {
             return;
         }
