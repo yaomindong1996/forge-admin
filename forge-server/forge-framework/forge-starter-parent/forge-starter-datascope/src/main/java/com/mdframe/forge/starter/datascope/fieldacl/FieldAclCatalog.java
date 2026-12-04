@@ -61,7 +61,7 @@ public class FieldAclCatalog {
         String label = annotation.label().isBlank() ? code : annotation.label();
         List<Field> fields = Arrays.stream(annotation.fields())
                 .map(field -> new Field(field.code(), field.label(), field.type(), field.required())).toList();
-        targets.merge(code, new Target(code, label, Source.CODE, fields),
+        targets.merge(code, new Target(code, label, Source.CODE, fields, annotation.pageComponent()),
                 (registered, candidate) -> registered.fields().isEmpty() ? candidate : registered);
     }
 
@@ -73,7 +73,11 @@ public class FieldAclCatalog {
 
     public enum Source { CODE, LOWCODE }
 
-    public record Target(String objectCode, String label, Source source, List<Field> fields) { }
+    public record Target(String objectCode, String label, Source source, List<Field> fields, String pageComponent) {
+        public Target(String objectCode, String label, Source source, List<Field> fields) {
+            this(objectCode, label, source, fields, "");
+        }
+    }
 
     public record Field(String code, String label, String type, Boolean required) {
         public Field(String code, String label) {

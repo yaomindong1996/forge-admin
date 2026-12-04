@@ -117,6 +117,9 @@
             </div>
           </div>
           <n-space size="small">
+            <n-button v-if="currentRole.id" size="small" @click="handleAuth(currentRole)">
+              {{ scopeFocus ? '配置数据范围' : '权限配置' }}
+            </n-button>
             <n-button
               size="small"
               type="primary"
@@ -142,6 +145,13 @@
             </n-button>
           </n-space>
         </header>
+
+        <n-alert v-if="scopeFocus" class="role-scope-focus" type="info" :show-icon="false">
+          选择要授权的角色，点击「配置数据范围」打开{{ scopeFocusLabel }}。
+          <n-button text type="primary" size="small" @click="clearScopeFocus">
+            清除定位
+          </n-button>
+        </n-alert>
 
         <div class="role-user-search">
           <n-input
@@ -190,7 +200,7 @@
         <div class="member-body">
           <AiCrudPage
             v-if="currentRole.id"
-            ref="roleUserCrudRef"
+            :ref="instance => roleUserCrudRef = instance"
             api="/system/role"
             :api-config="roleUserApiConfig"
             :search-schema="[]"
@@ -219,7 +229,7 @@
 
     <div class="crud-driver" aria-hidden="true">
       <AiCrudPage
-        ref="crudRef"
+        :ref="instance => crudRef = instance"
         api="/system/role"
         :api-config="{
           list: 'get@/system/role/page',
@@ -251,91 +261,12 @@
       />
     </div>
 
-    <!-- 角色权限配置弹窗 -->
-    <n-modal
+    <RolePermissionModal
       v-model:show="authModalVisible"
-      preset="card"
-      class="role-permission-modal"
-      style="width: 100vw; max-width: 100vw"
-      :mask-closable="false"
-    >
-      <div class="auth-modal-content">
-        <header class="auth-workspace-header">
-          <div class="auth-header-main">
-            <div class="auth-breadcrumb">
-              <span>角色综合授权</span>
-              <span class="auth-breadcrumb-divider">/</span>
-              <span class="auth-role-badge">
-                <i class="i-material-symbols:business-center" />
-                {{ currentRole.roleName || '-' }}
-              </span>
-            </div>
-            <div class="auth-role-key">
-              {{ currentRole.roleKey || '-' }}
-            </div>
-          </div>
-
-          <div class="auth-header-actions">
-            <span class="auth-client-badge">{{ currentAuthClientName }}</span>
-            <n-button @click="authModalVisible = false">
-              取消
-            </n-button>
-            <n-button
-              type="primary"
-              :loading="authSubmitLoading"
-              :disabled="authLoading || dataScopeLoading || authLoadFailed || dataScopeLoadFailed"
-              @click="handleSubmitAuth"
-            >
-              保存配置
-            </n-button>
-          </div>
-        </header>
-
-        <div v-if="authClientTabs.length > 1" class="auth-client-tabs">
-          <n-tabs
-            type="segment"
-            size="small"
-            :value="currentAuthClientCode"
-            @update:value="handleAuthClientChange"
-          >
-            <n-tab-pane
-              v-for="client in authClientTabs"
-              :key="client.clientCode"
-              :name="client.clientCode"
-              :tab="client.clientName"
-            />
-          </n-tabs>
-        </div>
-
-        <n-alert v-if="authLoadFailed || dataScopeLoadFailed" type="error" :show-icon="false" class="auth-load-alert">
-          权限配置加载不完整，请关闭弹窗后重试
-        </n-alert>
-
-        <RolePermissionSettings
-          v-model:checked-keys="checkedResourceKeys"
-          v-model:data-scope-settings="dataScopeSettings"
-          :resource-tree="resourceTreeData"
-          :loading="authLoading"
-          :data-scope-loading="dataScopeLoading"
-          :data-scope-options="manageableDataScopeOptions"
-          :link-page-and-actions="false"
-        />
-
-        <div class="auth-floating-actions">
-          <n-button @click="authModalVisible = false">
-            取消
-          </n-button>
-          <n-button
-            type="primary"
-            :loading="authSubmitLoading"
-            :disabled="authLoading || dataScopeLoading || authLoadFailed || dataScopeLoadFailed"
-            @click="handleSubmitAuth"
-          >
-            保存配置
-          </n-button>
-        </div>
-      </div>
-    </n-modal>
+      :role="authorizationRole"
+      :initial-focus="authorizationFocus"
+      @saved="handleRoleMutationSuccess"
+    />
 
     <!-- 添加用户弹窗 -->
     <UserSelectPanel
@@ -424,8 +355,8 @@
 </template>
 
 <script>
-import { rolePageLocalComponents } from './rolePageLocalComponents'
 import { useRolePage } from './composables/useRolePage'
+import { rolePageLocalComponents } from './rolePageLocalComponents'
 
 export default {
   name: 'RolePage',

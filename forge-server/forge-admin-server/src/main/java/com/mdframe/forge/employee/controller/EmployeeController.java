@@ -32,7 +32,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 @ApiDecrypt
 @ApiEncrypt
-@FieldAcl(objectCode = "employee", label = "员工管理", fields = {
+@FieldAcl(objectCode = "employee", label = "员工管理", pageComponent = "employee/index", fields = {
         @FieldAcl.Field(code = "empName", label = "姓名", type = "input", required = true),
         @FieldAcl.Field(code = "empNo", label = "工号", type = "input", required = true),
         @FieldAcl.Field(code = "deptId", label = "部门", type = "reference", required = true, aliases = {"deptName", "deptIdName"}),
