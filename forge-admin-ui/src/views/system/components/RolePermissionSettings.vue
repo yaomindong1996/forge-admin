@@ -35,7 +35,7 @@
 
           <div v-if="showFunctionActions" class="toolbar-divider" />
 
-          <div v-if="!focusedPage" class="collapse-pill-control" role="group" aria-label="展开折叠控制">
+          <div v-if="!focusedPage && activePages.length" class="collapse-pill-control" role="group" aria-label="展开折叠控制">
             <button type="button" :disabled="activeDetailPages.length === 0" @click="toggleCollapseAll(false)">
               <i class="i-material-symbols:unfold-more" aria-hidden="true" />
               展开
@@ -46,13 +46,13 @@
             </button>
           </div>
 
-          <div v-if="!focusedPage" class="toolbar-divider" />
+          <div v-if="!focusedPage && activePages.length" class="toolbar-divider" />
 
           <div v-if="showFunctionActions" class="batch-pill-control" role="group" aria-label="当前目录批量授权">
             <button
               type="button"
               :disabled="moduleSelectAllDisabled"
-              title="勾选当前菜单目录的全部入口和功能权限；跨目录批量请用左侧「全局授权」"
+              title="勾选当前目录的全部入口和功能权限。跨目录操作请使用左侧的批量授权。"
               @click="selectAllInActiveModule()"
             >
               <i class="i-material-symbols:done-all" aria-hidden="true" />
@@ -187,7 +187,7 @@
         </div>
 
         <div v-else class="page-card-list" :class="{ 'is-page-focused': focusedPage }" role="region" aria-label="页面权限配置">
-          <NAlert v-if="focusPending && !fieldsCatalogLoading" type="info" :show-icon="false" class="permission-focus-hint">
+          <NAlert v-if="activePages.length && focusPending && !fieldsCatalogLoading" type="info" :show-icon="false" class="permission-focus-hint">
             当前客户端未找到该业务页面。可切换客户端或在左侧选择页面。
           </NAlert>
           <section
@@ -404,20 +404,25 @@
                 :target="activeFieldTarget"
               />
               <n-skeleton v-else-if="fieldsCatalogLoading" text :repeat="4" />
-              <n-empty v-else :description="fieldsUnavailable || fieldsCatalogError || '当前页面待接入字段权限'" size="small">
+              <RoleAuthorizationEmpty
+                v-else
+                scene="fields"
+                :title="fieldsUnavailable || fieldsCatalogError || '当前页面待接入字段权限'"
+                :description="fieldsUnavailable || fieldsCatalogError ? '' : '接入后可按角色设置字段查看、编辑和脱敏权限。'"
+              >
                 <template v-if="fieldsCatalogError" #extra>
                   <n-button size="small" @click="loadFieldTargets">
                     重试
                   </n-button>
                 </template>
-              </n-empty>
+              </RoleAuthorizationEmpty>
             </div>
           </section>
 
-          <n-empty
+          <RoleAuthorizationEmpty
             v-if="!loading && activePages.length === 0"
-            description="当前模块暂无可配置页面或功能"
-            size="small"
+            scene="navigation"
+            :title="activeNavigationNode ? '当前目录暂无可配置页面' : '当前客户端暂无可配置页面'"
             class="workspace-empty"
           />
         </div>
@@ -440,6 +445,7 @@ import {
   permissionSections,
   uniqueIds,
 } from './role-permission-model'
+import RoleAuthorizationEmpty from './RoleAuthorizationEmpty.vue'
 import RolePageDataScope from './RolePageDataScope.vue'
 import RolePermissionNavigation from './RolePermissionNavigation.vue'
 import { useRolePermissionFields } from './useRolePermissionFields'
@@ -523,7 +529,7 @@ const activePages = computed(() => {
 })
 const activeDetailPages = computed(() => activePages.value.filter(page => page.hasDetails))
 const focusedPage = computed(() => props.role?.id && activeNavigationNode.value?.nodeType === 'page' ? activePages.value[0] : null)
-const showFunctionActions = computed(() => !focusedPage.value || activePageTab.value === 'functions')
+const showFunctionActions = computed(() => activePages.value.length > 0 && (!focusedPage.value || activePageTab.value === 'functions'))
 const {
   editor: fieldEditor,
   targets: fieldTargets,
@@ -565,7 +571,6 @@ const defaultScopeDropdownOptions = computed(() => props.dataScopeOptions.map(op
 })))
 const globalBatchOptions = computed(() => batchOptions('global', props.loading || workspaceModules.value.length === 0))
 const moduleBatchOptions = computed(() => batchOptions('module', props.loading || activePages.value.length === 0))
-// 工具栏全选/清空作用于当前菜单目录；跨目录批量保留在侧栏「全局授权」下拉
 const activeModuleResourceIds = computed(() => {
   return uniqueIds(activePages.value.flatMap(page => page.resourceIds))
 })
@@ -927,7 +932,7 @@ function updateModuleScope(moduleCode, value) {
 <style scoped>
 .role-permission-workbench {
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
+  grid-template-columns: 260px minmax(0, 1fr);
   flex: 1 1 auto;
   height: auto;
   min-height: 0;
@@ -1577,9 +1582,13 @@ function updateModuleScope(moduleCode, value) {
   gap: 14px 24px;
 }
 
-.function-empty,
-.workspace-empty {
+.function-empty {
   padding: 26px 0;
+}
+
+.workspace-empty {
+  min-height: 100%;
+  justify-content: center;
 }
 
 :global(.dark) .role-permission-workbench,
@@ -1588,7 +1597,6 @@ function updateModuleScope(moduleCode, value) {
   color: #e5e7eb;
 }
 
-:global(.dark) .permission-sidebar,
 :global(.dark) .permission-page-card,
 :global(.dark) .page-entry-tag,
 :global(.dark) .page-action-count {
@@ -1596,7 +1604,6 @@ function updateModuleScope(moduleCode, value) {
   border-color: var(--border-light);
 }
 
-:global(.dark) .permission-sidebar,
 :global(.dark) .permission-main-toolbar,
 :global(.dark) .page-card-header,
 :global(.dark) .data-scope-panel {
@@ -1618,8 +1625,7 @@ function updateModuleScope(moduleCode, value) {
 :global(.dark) .page-card-header,
 :global(.dark) .data-scope-panel,
 :global(.dark) .collapse-pill-control,
-:global(.dark) .batch-pill-control,
-:global(.dark) .sidebar-legend {
+:global(.dark) .batch-pill-control {
   background: #1e293b;
 }
 
@@ -1680,23 +1686,6 @@ function updateModuleScope(moduleCode, value) {
   color: #bfdbfe;
 }
 
-:global(.dark) .module-nav-item {
-  color: #cbd5e1;
-}
-
-:global(.dark) .module-nav-item:hover {
-  background: #1e293b;
-  color: #f8fafc;
-}
-
-:global(.dark) .module-skeleton-item {
-  background: #1e293b;
-}
-
-:global(.dark) .module-nav-item.is-active {
-  background: rgba(79, 70, 229, 0.18);
-}
-
 :global(.permission-dropdown-danger) {
   color: #dc2626;
 }
@@ -1715,12 +1704,15 @@ function updateModuleScope(moduleCode, value) {
 @media (max-width: 900px) {
   .role-permission-workbench {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
-  .permission-sidebar {
-    max-height: 210px;
-    border-right: 0;
-    border-bottom: 1px solid var(--border-light);
+  .permission-page-card.is-page-focused {
+    flex: 1 0 auto;
+  }
+
+  .permission-field-workspace {
+    min-height: clamp(260px, 45vh, 360px);
   }
 
   .page-card-body {
@@ -1772,7 +1764,6 @@ function updateModuleScope(moduleCode, value) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .module-nav-item,
   .permission-page-card,
   .collapse-button {
     transition: none;

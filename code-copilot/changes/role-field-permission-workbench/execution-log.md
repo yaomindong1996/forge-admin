@@ -49,3 +49,19 @@
 - 使用 Node 20 的本地依赖执行 `npm run lint:fix`，角色授权相关文件通过。`npm run test` 的角色导航、应用授权、用户管理和数据范围状态共 38 项通过。`npm run build` 的 Admin UI 全量构建通过。
 - 使用 ego-browser 打开本机 `127.0.0.1:4326` 的实际工作台组件，验证三个权限页签共用业务上下文、字段脱敏保存回读、功能授权失败后重试、切换业务的草稿提醒和未接入状态。还验证了 H5 运行页对象、28 行字段列表独立滚动、流程监控数据范围定位和保存栏可见。可点击预览使用示例接口及浏览器存储。
 - `git diff --check` 和 `python3 scripts/quality-gate.py check --changed-only --allow-stale` 通过。全仓质量门禁仍报告其它模块的既有问题和过期基线条目。本轮构建和联调在本机进行。
+
+## 2026-12-04 角色授权界面可读性
+
+- 本地 `main` 快进到 `origin/main` 的 `821c0bd11` 后修改 Admin UI。客户端页签按名称宽度排布，窄屏可以横向滚动和使用键盘切换。业务目录支持在原层级展开和搜索，顶层隐藏页面归入「隐藏入口」，原有资源 ID 保留。点击页面查看权限，打开「勾选授权」后修改授权。
+- 使用内置 ImageGen 生成浅蓝灰透明插画，主题分别为角色身份牌与盾牌、目录树与放大镜、字段表与盾牌。三个 360×240 PNG 存在 `forge-admin-ui/src/assets/illustrations/authorization/`，用于角色为空、菜单搜索或列表为空、字段权限待接入的状态。
+- 本地预览使用实际角色授权组件和示例接口。通过 ego-browser 在 1360×870 测试 PC端、报表系统、APP端和移动端的布局与切换，核对多级目录、隐藏入口、输入搜索时保持右侧上下文、回车定位、勾选半授权页面并保存回读。报表和字段权限空状态图片加载成功。
+- 在 360×780 验证页签可滑到末尾，左侧目录和右侧配置区可独立滚动。修复窄屏隐藏编码列时挤掉权限列的问题，实际滚动到手机号并打开权限下拉，底部保存栏可见。
+- 按变更范围执行 `npm run lint:fix`。角色菜单树、应用授权、用户管理、应用数据范围和字段权限的 Vitest 共 40 项通过，`npm run build` 的 Admin UI 全量构建通过。变更范围质量门禁通过，全仓质量门禁报告其他模块的复杂度、重复代码和过期基线项。浏览器保存测试使用本地示例数据。
+
+## 2026-12-05 角色授权提交前复验
+
+- Gitee 的 `main` 和本地分支均在菜单管理提交 `2fa52876a`。在该版本的临时副本叠加角色授权文件及三个插画。Node v20.19.0 下对变更文件运行 `npm run lint:fix`，校验后的源码与工作区一致。
+- `npm run test -- src/views/system/__tests__/role-permission-navigation.spec.js src/views/system/__tests__/system-management-ui-contract.spec.js src/views/app-center/__tests__/role-permission-settings.spec.js src/views/system/__tests__/user-management-store.spec.js src/views/app-center/__tests__/application-data-scope-adapter-modal.spec.js src/utils/__tests__/field-permissions.spec.js` 共 45 项通过。
+- `npm run build -- --outDir /private/tmp/forge-role-commit.ftuA48/dist` 通过，耗时 57.31 秒。角色操作的编辑、组织、授权和删除图标选择器均已编入 CSS。
+- 在本机 `127.0.0.1:4327` 的示例预览核对四个客户端页签和隐藏入口。点击「勾选授权」后显示对应选框，搜索无结果时插画正常加载。预览保留供复查，验证未写入实际租户数据。
+- `git diff --check` 在提交范围内通过。`python3 scripts/quality-gate.py check --changed-only --allow-stale` 通过。全仓质量检查仍报告角色文件之外的历史问题及过期基线条目。

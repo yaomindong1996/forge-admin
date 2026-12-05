@@ -6,6 +6,7 @@ import PremiumTree from '@/components/common/PremiumTree.vue'
 import SystemTableCell from '@/components/common/SystemTableCell.vue'
 import DictTag from '@/components/DictTag.vue'
 import UserSelectPanel from '@/components/UserSelectPanel.vue'
+import RoleAuthorizationEmpty from './components/RoleAuthorizationEmpty.vue'
 import RolePermissionModal from './components/RolePermissionModal.vue'
 
 export const rolePageLocalComponents = {
@@ -15,6 +16,7 @@ export const rolePageLocalComponents = {
   SystemTableCell,
   DictTag,
   UserSelectPanel,
+  RoleAuthorizationEmpty,
   RolePermissionModal,
   AiCrudPage,
 }

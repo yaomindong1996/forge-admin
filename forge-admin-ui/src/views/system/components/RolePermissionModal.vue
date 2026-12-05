@@ -148,19 +148,30 @@ async function submit() {
           </div>
         </div>
 
-        <n-tabs
-          v-if="clients.length > 1"
-          type="segment"
-          size="small"
-          class="auth-client-switch"
-          :value="clientCode"
-          :inert="saving || loading"
-          @update:value="changeClient"
-        >
-          <n-tab v-for="client in clients" :key="client.clientCode" :name="client.clientCode">
-            {{ client.clientName }}
-          </n-tab>
-        </n-tabs>
+        <div v-if="clients.length > 1" class="auth-client-picker" :inert="saving || loading">
+          <n-tabs
+            type="segment"
+            size="small"
+            class="auth-client-switch"
+            role="group"
+            aria-label="选择客户端"
+            :value="clientCode"
+            @update:value="changeClient"
+          >
+            <n-tab
+              v-for="client in clients"
+              :key="client.clientCode"
+              :name="client.clientCode"
+              role="button"
+              tabindex="0"
+              :aria-pressed="client.clientCode === clientCode"
+              @keydown.enter.prevent="changeClient(client.clientCode)"
+              @keydown.space.prevent="changeClient(client.clientCode)"
+            >
+              {{ client.clientName }}
+            </n-tab>
+          </n-tabs>
+        </div>
         <span v-else-if="clients.length" class="auth-client-badge">{{ clients[0].clientName }}</span>
       </header>
 

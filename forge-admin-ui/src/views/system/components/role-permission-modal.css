@@ -48,9 +48,23 @@
   white-space: nowrap;
 }
 
+.auth-client-picker {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+
 .auth-client-switch.n-tabs {
-  flex: none;
-  width: 180px;
+  width: max-content;
+}
+
+.auth-client-switch :deep(.n-tabs-tab) {
+  min-width: 64px;
+  padding-inline: 12px;
+  white-space: nowrap;
 }
 
 .auth-role-badge,

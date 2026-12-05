@@ -28,7 +28,8 @@ export function buildWorkspaceModules(tree, dataScopeModules = []) {
         : breadcrumbs
       let nextModule = currentModule
 
-      if (type === 1) {
+      const structuralChildren = (node.children || []).filter(child => [1, 2].includes(Number(child.resourceType)))
+      if (type === 1 || (type === 2 && structuralChildren.length > 0)) {
         nextModule = ensureModule({
           key: `module:${node.id}`,
           name: node.resourceName || '未命名目录',
@@ -76,7 +77,6 @@ export function buildWorkspaceModules(tree, dataScopeModules = []) {
         }
       }
 
-      const structuralChildren = (node.children || []).filter(child => [1, 2].includes(Number(child.resourceType)))
       walk(structuralChildren, nextBreadcrumbs, nextModule)
     }
   }
@@ -213,7 +213,7 @@ export function buildPermissionNavigationTree(modules) {
   }
 
   roots.forEach(collectNodeResourceIds)
-  return roots
+  const navigation = roots
     .filter(node => moduleMap.has(node.moduleKey))
     .map((node) => {
       const module = moduleMap.get(node.moduleKey)
@@ -223,6 +223,27 @@ export function buildPermissionNavigationTree(modules) {
         && node.children[0].nodeType === 'page'
       return isStandalonePage ? node.children[0] : node
     })
+  return groupHiddenNavigationRoots(navigation)
+}
+
+function groupHiddenNavigationRoots(tree) {
+  const visible = []
+  const hidden = []
+  for (const node of tree) {
+    const group = node.nodeType === 'page' && node.navigationHidden ? hidden : visible
+    group.push(node)
+  }
+  if (hidden.length > 0) {
+    visible.push({
+      key: 'group:hidden-navigation',
+      label: '隐藏入口',
+      nodeType: 'directory',
+      hiddenGroup: true,
+      children: hidden,
+      resourceIds: uniqueIds(hidden.flatMap(node => node.resourceIds)),
+    })
+  }
+  return visible
 }
 
 export function filterPermissionNavigationTree(tree, keyword) {

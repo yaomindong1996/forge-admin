@@ -139,11 +139,7 @@
     width: 39%;
   }
 
-  .field-permission-table__code-col {
-    width: 0;
-    visibility: collapse;
-  }
-
+  .field-permission-table__code-col,
   .field-permission-table__code {
     display: none;
   }

@@ -1,10 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
-import { h } from 'vue'
 import { resolveRoleFieldTarget } from '@/views/system/components/role-permission-field-target'
 import {
   buildPermissionNavigationTree,
   buildWorkspaceModules,
+  collectPermissionNavigationPages,
   filterPermissionNavigationTree,
   findPermissionNavigationMatch,
   findPermissionNavigationNode,
@@ -33,42 +33,17 @@ describe('role field targets', () => {
   })
 })
 
-const CheckboxStub = {
-  name: 'NCheckbox',
-  props: {
-    checked: Boolean,
-    indeterminate: Boolean,
-    ariaLabel: String,
-  },
-  emits: ['update:checked'],
+const DropdownStub = {
+  props: { options: Array },
+  emits: ['select'],
   template: `
-    <button
-      type="button"
-      class="checkbox-stub"
-      :data-checked="checked"
-      :data-indeterminate="indeterminate"
-      :aria-label="ariaLabel"
-      @click="$emit('update:checked', !checked)"
-    />
+    <div>
+      <slot />
+      <button v-for="option in options" :key="option.key" :data-action="option.key" @click="$emit('select', option.key)">
+        {{ option.label }}
+      </button>
+    </div>
   `,
-}
-
-const TreeStub = {
-  name: 'NTree',
-  props: {
-    data: { type: Array, default: () => [] },
-    expandedKeys: { type: Array, default: () => [] },
-    renderLabel: { type: Function, required: true },
-  },
-  emits: ['update:selected-keys', 'update:expanded-keys'],
-  setup(props) {
-    return () => h('div', {
-      'class': 'tree-stub',
-      'data-expanded-keys': JSON.stringify(props.expandedKeys),
-    }, props.data.map(option => h('div', { class: 'tree-node-stub' }, [
-      props.renderLabel({ option }),
-    ])))
-  },
 }
 
 function mountNavigation(overrides = {}) {
@@ -98,19 +73,14 @@ function mountNavigation(overrides = {}) {
         }],
       }],
       checkedKeys: [],
-      globalBatchOptions: [],
+      globalBatchOptions: [
+        { key: 'global:all', label: '开放全部菜单和功能权限' },
+        { key: 'global:clear', label: '清空全部授权' },
+      ],
       ...overrides,
     },
     global: {
-      stubs: {
-        NCheckbox: CheckboxStub,
-        NDropdown: { template: '<div><slot /></div>' },
-        NEmpty: { template: '<div class="empty-stub" />' },
-        NInput: { inheritAttrs: false, template: '<input />' },
-        NButton: { template: '<button type="button"><slot name="icon" /><slot /></button>' },
-        NSkeleton: { template: '<span />' },
-        NTree: TreeStub,
-      },
+      stubs: { Dropdown: DropdownStub },
     },
   })
 }
@@ -174,6 +144,29 @@ describe('role permission navigation tree', () => {
     expect(hidden?.resourceIds).toEqual([4])
   })
 
+  it('groups standalone hidden pages and keeps child pages under their business menu', () => {
+    const nodes = [
+      { id: 1, resourceType: 2, resourceName: '归档详情', visible: 0 },
+      { id: 2, resourceType: 2, resourceName: '申请详情', visible: 0 },
+      {
+        id: 3,
+        resourceType: 2,
+        resourceName: '采购管理',
+        children: [{ id: 4, resourceType: 2, resourceName: '采购订单', children: [{ id: 5, resourceType: 3, perms: 'purchase:order:edit' }] }],
+      },
+    ]
+    const modules = buildWorkspaceModules(nodes)
+    const [business, hiddenGroup] = buildPermissionNavigationTree(modules)
+
+    expect(business.label).toBe('采购管理')
+    expect(business.children.map(node => node.label)).toEqual(['采购订单'])
+    expect(business.resourceIds).toEqual([4, 5])
+    expect(hiddenGroup.label).toBe('隐藏入口')
+    expect(hiddenGroup.resourceIds).toEqual([1, 2])
+    expect(collectPermissionNavigationPages(hiddenGroup, new Map(modules.map(module => [module.key, module]))).map(page => page.key))
+      .toEqual(['page:1', 'page:2'])
+  })
+
   it('keeps the directory context when searching for a nested page', () => {
     const modules = buildWorkspaceModules(resourceTree())
     const tree = buildPermissionNavigationTree(modules)
@@ -194,17 +187,32 @@ describe('role permission navigation tree', () => {
 })
 
 describe('role permission navigation interactions', () => {
-  it('checks every resource under a directory and supports partial state', async () => {
+  it('shows status while browsing and grants every resource when a directory is checked', async () => {
     const wrapper = mountNavigation({ checkedKeys: ['1'] })
     await flushPromises()
 
-    const rootCheckbox = wrapper.find('.tree-node-stub .n-checkbox')
-    expect(rootCheckbox.exists()).toBe(true)
+    expect(wrapper.find('.permission-tree-item__check').exists()).toBe(false)
+    expect(wrapper.get('.permission-tree-item__status').attributes('aria-label')).toBe('部分授权')
+    await wrapper.get('[aria-label="勾选授权"]').trigger('click')
+
+    const rootCheckbox = wrapper.get('.permission-tree-item__check')
     expect(rootCheckbox.attributes('aria-checked')).toBe('mixed')
 
     await rootCheckbox.trigger('click')
     const updates = wrapper.emitted('update:checked-keys') || []
     expect(updates.at(-1)?.[0]).toEqual(['1', '2', '3'])
+    expect(wrapper.emitted('update:selected-key')).toBeUndefined()
+  })
+
+  it('filters without changing the selected page and navigates when Enter is pressed', async () => {
+    const wrapper = mountNavigation()
+    const search = wrapper.get('input[placeholder="搜索目录或页面"]')
+
+    await search.setValue('用户管理')
+    expect(wrapper.emitted('update:selected-key')).toBeUndefined()
+
+    await search.trigger('keyup.enter')
+    expect(wrapper.emitted('update:selected-key')).toEqual([['page-navigation:page:user']])
   })
 
   it('expands and collapses all visible directories', async () => {
@@ -212,12 +220,10 @@ describe('role permission navigation interactions', () => {
     await flushPromises()
 
     await wrapper.get('[aria-label="展开全部目录"]').trigger('click')
-    expect(wrapper.find('.tree-stub').attributes('data-expanded-keys')).toBe(
-      JSON.stringify(['directory:system', 'directory:user']),
-    )
+    expect(wrapper.findAll('.n-tree-node-switcher--expanded')).toHaveLength(2)
 
     await wrapper.get('[aria-label="收起全部目录"]').trigger('click')
-    expect(wrapper.find('.tree-stub').attributes('data-expanded-keys')).toBe('[]')
+    expect(wrapper.findAll('.n-tree-node-switcher--expanded')).toHaveLength(0)
   })
 
   it('does not expand unrelated directories when selecting a first-level directory', async () => {
@@ -253,15 +259,15 @@ describe('role permission navigation interactions', () => {
     await flushPromises()
 
     await wrapper.setProps({ selectedKey: 'directory:organization' })
-    expect(wrapper.find('.tree-stub').attributes('data-expanded-keys')).toBe('[]')
+    expect(wrapper.findAll('.n-tree-node-switcher--expanded')).toHaveLength(0)
   })
 
   it('emits global select and clear actions from the sidebar', async () => {
     const wrapper = mountNavigation()
     await flushPromises()
 
-    await wrapper.get('[aria-label="全选权限"]').trigger('click')
-    await wrapper.get('[aria-label="清空权限"]').trigger('click')
+    await wrapper.get('[data-action="global:all"]').trigger('click')
+    await wrapper.get('[data-action="global:clear"]').trigger('click')
 
     expect(wrapper.emitted('globalAction')).toEqual([['global:all'], ['global:clear']])
   })

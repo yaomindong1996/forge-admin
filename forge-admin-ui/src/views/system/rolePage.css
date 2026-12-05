@@ -416,6 +416,10 @@
   background: var(--bg-primary);
 }
 
+.role-members-empty {
+  margin: auto;
+}
+
 .member-body :deep(.ai-crud-page) {
   height: 100%;
   min-height: 0;

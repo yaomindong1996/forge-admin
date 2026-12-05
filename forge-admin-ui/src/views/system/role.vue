@@ -223,6 +223,13 @@
             }"
             @load-list-success="handleRoleUserLoadSuccess"
           />
+          <RoleAuthorizationEmpty
+            v-else-if="!roleListLoading"
+            scene="roles"
+            :title="roleKeyword.trim() ? '没有匹配的角色' : '暂无角色'"
+            :description="roleKeyword.trim() ? '试试其他关键词。' : '新建角色后，可在这里管理成员和配置权限。'"
+            class="role-members-empty"
+          />
         </div>
       </section>
     </MasterDetailWorkspace>

@@ -191,17 +191,17 @@ export function applyRolePagePart1(scopeFocus) {
       {
         label: '编辑角色',
         key: 'edit',
-        icon: () => h('i', { class: 'i-material-symbols:edit-outline-rounded' }),
+        icon: () => h('i', { 'class': 'i-lucide:pencil', 'aria-hidden': 'true' }),
       },
       {
         label: '适用组织',
         key: 'org-scope',
-        icon: () => h('i', { class: 'i-material-symbols:account-tree-rounded' }),
+        icon: () => h('i', { 'class': 'i-lucide:network', 'aria-hidden': 'true' }),
       },
       {
         label: '权限授权',
         key: 'auth',
-        icon: () => h('i', { class: 'i-material-symbols:admin-panel-settings-outline-rounded' }),
+        icon: () => h('i', { 'class': 'i-lucide:shield-check', 'aria-hidden': 'true' }),
       },
     ]
     if (role?.id && Number(role.id) !== 1) {
@@ -210,7 +210,7 @@ export function applyRolePagePart1(scopeFocus) {
         {
           label: () => h('span', { class: 'role-action-danger' }, '删除角色'),
           key: 'delete',
-          icon: () => h('i', { class: 'i-material-symbols:delete-outline-rounded role-action-danger' }),
+          icon: () => h('i', { 'class': 'i-lucide:trash-2 role-action-danger', 'aria-hidden': 'true' }),
         },
       )
     }
