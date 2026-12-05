@@ -23,6 +23,9 @@ public class FlowRelatedRecordQuery {
 
     private final NamedParameterJdbcTemplate namedJdbcTemplate;
 
+    /** 探测失败时不缓存，避免短暂拿不到连接就把 SQL Server 永久当成 MySQL。 */
+    private volatile Boolean sqlServerPlatform;
+
     public List<String> listBusinessIds(Long tenantId, Long userId, String objectCode) {
         if (tenantId == null || userId == null || StringUtils.isBlank(objectCode)) {
             return List.of();
@@ -30,19 +33,46 @@ public class FlowRelatedRecordQuery {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("tenantId", tenantId)
                 .addValue("userId", String.valueOf(userId))
-                .addValue("businessType", objectCode);
+                .addValue("businessType", objectCode)
+                .addValue("limit", MAX_RELATED_IDS);
+        boolean sqlServer = sqlServerPlatform();
         List<String> ids = TenantContextHolder.executeIgnore(() -> namedJdbcTemplate.queryForList(
-                """
-                        SELECT business_id
-                        FROM sys_flow_record_participant
-                        WHERE tenant_id = :tenantId
-                          AND user_id = :userId
-                          AND business_type = :businessType
-                        LIMIT :limit
-                        """,
-                params.addValue("limit", MAX_RELATED_IDS),
+                businessIdsSql(sqlServer),
+                params,
                 String.class));
         return ids == null ? List.of() : ids;
+    }
+
+    /**
+     * 经手索引有上限，避免数据权限 IN 列表无限变长。
+     * SQL Server 不接受 LIMIT；OFFSET/FETCH 必须带 ORDER BY，否则语句直接失败，
+     * 调用方会吞掉异常并丢掉「流程经手可见」的记录。
+     */
+    static String businessIdsSql(boolean sqlServer) {
+        String sql = """
+                SELECT business_id
+                FROM sys_flow_record_participant
+                WHERE tenant_id = :tenantId
+                  AND user_id = :userId
+                  AND business_type = :businessType
+                """;
+        if (sqlServer) {
+            sql = sql + "ORDER BY business_id";
+        }
+        return JdbcLimit.appendRowLimit(sql, sqlServer, ":limit");
+    }
+
+    private boolean sqlServerPlatform() {
+        Boolean cached = sqlServerPlatform;
+        if (cached != null) {
+            return cached;
+        }
+        Boolean detected = JdbcLimit.detectSqlServer(namedJdbcTemplate);
+        if (detected == null) {
+            return false;
+        }
+        sqlServerPlatform = detected;
+        return detected;
     }
 
     public Map<String, List<String>> listRelationTypes(Long tenantId, Long userId, String objectCode,
