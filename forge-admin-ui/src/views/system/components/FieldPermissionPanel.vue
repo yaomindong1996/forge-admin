@@ -169,18 +169,6 @@ defineExpose({
       </template>
 
       <section class="field-editor" aria-label="角色字段设置">
-        <header v-if="!context" class="field-editor__header">
-          <span class="field-editor__role-icon" aria-hidden="true"><span class="i-lucide:users-round" /></span>
-          <div class="field-editor__identity">
-            <div class="field-editor__title">
-              <h3>{{ selectedRole?.roleName || selectedRole?.roleKey || '角色字段权限' }}</h3>
-              <span v-if="selectedRole" class="field-editor__role-code" :title="selectedRole.id">{{ selectedRole.roleKey || selectedRole.id }}</span>
-            </div>
-            <span class="field-editor__caption">按页面设置角色可查看或修改的字段</span>
-          </div>
-          <span v-if="selectedPage && fields.length && !canEdit" class="field-editor__readonly">只读模式</span>
-        </header>
-
         <div v-if="selectedRole" class="field-editor__toolbar">
           <label v-if="!context" class="field-editor__page">
             <span>适用页面</span>
@@ -212,6 +200,7 @@ defineExpose({
             <NCheckbox v-model:checked="configuredOnly">
               只看已设置（{{ configuredCount }}）
             </NCheckbox>
+            <span v-if="!canEdit" class="field-editor__readonly">只读模式</span>
             <NDropdown v-if="canEdit" trigger="click" :options="batchOptions" @select="level => setLevel(selectedFields, level)">
               <NButton size="small" :disabled="!canBatch">
                 <template #icon>

@@ -1,42 +1,5 @@
 <template>
   <div class="data-permission-workbench">
-    <div class="data-permission-workbench__header">
-      <div class="data-permission-workbench__identity">
-        <span class="data-permission-workbench__icon" aria-hidden="true"><span class="i-lucide:shield" /></span>
-        <div>
-          <div class="data-permission-workbench__title">
-            数据权限配置
-            <NTooltip placement="bottom-start" :style="{ maxWidth: '300px' }">
-              <template #trigger>
-                <button type="button" class="data-permission-help" aria-label="说明">
-                  <span class="i-lucide:circle-help" aria-hidden="true" />
-                </button>
-              </template>
-              在这里维护业务页面的数据范围接入和查看字段规则。角色授权在角色管理中配置。
-            </NTooltip>
-          </div>
-          <div class="data-permission-workbench__desc">
-            维护数据范围接入，按业务查看角色字段权限
-          </div>
-        </div>
-      </div>
-      <NPopover v-if="activeTab === 'field'" trigger="click" placement="bottom-end">
-        <template #trigger>
-          <NButton size="small">
-            <template #icon>
-              <span class="i-lucide:book-open" aria-hidden="true" />
-            </template>
-            操作指南
-          </NButton>
-        </template>
-        <ol class="data-permission-guide">
-          <li>选择角色和适用页面。</li>
-          <li>逐个设置字段权限，或勾选后批量设置。脱敏字段可以选择规则。</li>
-          <li>检查改动后点「保存配置」。</li>
-        </ol>
-      </NPopover>
-    </div>
-
     <NTabs v-model:value="activeTab" type="line" class="data-permission-tabs">
       <NTabPane name="scope" class="data-permission-pane" display-directive="show:lazy">
         <template #tab>
@@ -100,12 +63,15 @@
           </template>
 
           <template #form-resourceCode="{ value, updateValue, formData }">
-            <NSelect
-              :value="value"
+            <NTreeSelect
+              :value="value || null"
               filterable
-              tag
               clearable
-              :options="pageOptions"
+              check-strategy="child"
+              :options="pageTreeOptions"
+              key-field="value"
+              label-field="label"
+              children-field="children"
               placeholder="选择要设置数据范围的页面"
               @update:value="(next) => handlePageChange(next, updateValue, formData)"
             />
@@ -199,7 +165,7 @@
 
 <script setup>
 import { useMediaQuery } from '@vueuse/core'
-import { NButton, NCollapse, NCollapseItem, NDropdown, NInput, NPopover, NSelect, NTabPane, NTabs, NTooltip } from 'naive-ui'
+import { NButton, NCollapse, NCollapseItem, NDropdown, NInput, NSelect, NTabPane, NTabs, NTooltip, NTreeSelect } from 'naive-ui'
 import { computed, h, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AiCrudPage } from '@/components/ai-form'
@@ -235,7 +201,8 @@ watch(() => route.query.tab, (tab) => {
   activeTab.value = tab === 'field' ? 'field' : 'scope'
 })
 const isNarrow = useMediaQuery('(max-width: 640px)')
-const pageOptions = ref([])
+const pageTreeOptions = ref([])
+const pageOptionMap = ref(new Map())
 const refreshing = ref(false)
 const expandedTechnical = ref([])
 const refreshHint = ref('保存后自动更新权限')
@@ -442,7 +409,7 @@ function patchForm(formData, field, value) {
 
 function handlePageChange(next, updateValue, formData) {
   updateValue(next)
-  const matched = pageOptions.value.find(item => item.value === next)
+  const matched = pageOptionMap.value.get(next)
   if (matched?.resourceName)
     formData.resourceName = matched.resourceName
 }
@@ -543,43 +510,60 @@ function handleDelete(row) {
   })
 }
 
-function flattenPages(nodes = [], parentName = '', result = []) {
-  nodes.forEach((node) => {
-    const type = Number(node.resourceType)
-    const name = node.resourceName || node.perms || node.path || ''
-    const label = parentName && type !== 2 ? `${parentName} / ${name}` : name
-    if ((type === 2 || type === 3 || type === 4) && node.perms) {
-      result.push({
-        label,
-        value: node.perms,
-        resourceName: node.resourceName || name,
-      })
+function isSelectablePage(node) {
+  const type = Number(node?.resourceType)
+  return (type === 2 || type === 3 || type === 4) && !!node?.perms
+}
+
+function buildPageTree(nodes = [], seen = new Set()) {
+  return (Array.isArray(nodes) ? nodes : []).map((node) => {
+    const children = buildPageTree(node.children || [], seen)
+    const selectable = isSelectablePage(node)
+    const perms = selectable ? String(node.perms) : ''
+    if (selectable && seen.has(perms))
+      return children.length
+        ? {
+            label: node.resourceName || node.perms || node.path || perms,
+            value: `dir:${node.id}`,
+            key: `dir:${node.id}`,
+            disabled: true,
+            children,
+          }
+        : null
+    if (!selectable && !children.length)
+      return null
+    const value = selectable ? perms : `dir:${node.id}`
+    const label = node.resourceName || node.perms || node.path || value
+    const option = {
+      label,
+      value,
+      key: value,
+      disabled: !selectable,
+      resourceName: node.resourceName || label,
+      children: children.length ? children : undefined,
     }
-    if (Array.isArray(node.children) && node.children.length)
-      flattenPages(node.children, type === 1 || type === 2 ? name : parentName, result)
-  })
-  return result
+    if (selectable) {
+      seen.add(perms)
+      pageOptionMap.value.set(perms, option)
+    }
+    return option
+  }).filter(Boolean)
 }
 
 async function loadPageOptions() {
   try {
     const res = await request.get('/system/resource/tree')
     const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : [])
-    const seen = new Set()
-    pageOptions.value = flattenPages(list).filter((item) => {
-      if (!item.value || seen.has(item.value))
-        return false
-      seen.add(item.value)
-      return true
-    })
+    pageOptionMap.value = new Map()
+    pageTreeOptions.value = buildPageTree(list)
   }
   catch (error) {
-    console.error('加载列表选项失败', error)
+    console.error('加载页面树失败', error)
   }
 }
 
 watch(activeTab, (tab) => {
-  if (tab === 'scope' && !pageOptions.value.length)
+  if (tab === 'scope' && !pageTreeOptions.value.length)
     loadPageOptions()
 }, { immediate: true })
 </script>
@@ -593,71 +577,6 @@ watch(activeTab, (tab) => {
   gap: 0;
 }
 
-.data-permission-workbench__header {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 56px;
-  padding: 7px 12px;
-  border: 1px solid var(--border-light);
-  border-bottom: 0;
-  border-radius: 6px 6px 0 0;
-  background: color-mix(in srgb, var(--primary-color, #165dff) 4%, var(--bg-primary));
-}
-
-.data-permission-workbench__identity {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-}
-
-.data-permission-workbench__icon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 34px;
-  height: 34px;
-  border-radius: 7px;
-  color: #fff;
-  background: var(--primary-color, #165dff);
-  font-size: 19px;
-}
-
-.data-permission-workbench__title {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--text-primary);
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 20px;
-}
-
-.data-permission-help {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  color: var(--text-tertiary);
-  font-size: 14px;
-  line-height: 1;
-  background: transparent;
-  cursor: help;
-}
-
-.data-permission-help:hover {
-  color: var(--primary-color);
-}
-
-.data-permission-workbench__desc {
-  color: var(--text-tertiary);
-  font-size: 12px;
-}
-
 .data-permission-tabs {
   display: flex;
   flex: 1 1 0;
@@ -667,12 +586,17 @@ watch(activeTab, (tab) => {
   overflow: hidden;
   padding: 0 12px 12px;
   border: 1px solid var(--border-light);
-  border-radius: 0 0 6px 6px;
+  border-radius: 6px;
   background: var(--bg-primary);
 }
 
 .data-permission-tabs :deep(.n-tabs-nav) {
   flex: none;
+  min-height: 48px;
+}
+
+.data-permission-tabs :deep(.n-tabs-nav-scroll-content) {
+  min-height: 48px;
 }
 
 .data-permission-tabs :deep(.data-permission-pane) {
@@ -685,13 +609,6 @@ watch(activeTab, (tab) => {
   overflow: hidden;
 }
 
-.data-permission-guide {
-  max-width: 265px;
-  margin: 0;
-  padding-left: 18px;
-  font-size: 13px;
-}
-
 .data-scope-page {
   flex: 1 1 0;
   min-height: 0;
@@ -702,9 +619,9 @@ watch(activeTab, (tab) => {
 }
 
 .data-permission-tabs :deep(.n-tabs-tab) {
-  padding: 0 6px;
+  padding: 12px 8px;
   font-size: 15px;
-  line-height: 22px;
+  line-height: 24px;
 }
 
 .data-permission-tabs :deep(.n-tabs-tab__label) {

@@ -157,9 +157,7 @@
   white-space: nowrap;
 }
 
-.field-role-list__name small,
-.field-editor__caption,
-.field-editor__readonly {
+.field-role-list__name small {
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 400;
@@ -178,70 +176,10 @@
   visibility: visible;
 }
 
-.field-editor__header {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 13px;
-  min-height: 70px;
-  padding: 11px 16px;
-  overflow: hidden;
-  border-bottom: 1px solid var(--field-panel-border);
-  background: var(--field-heading-bg);
-}
-
-.field-editor__header::before,
-.field-editor__header::after {
-  position: absolute;
-  z-index: -1;
-  inset: 17px -32px auto auto;
-  width: min(28%, 220px);
-  aspect-ratio: 1;
-  border: 1px solid color-mix(in srgb, var(--field-accent) 13%, transparent);
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--field-accent) 5%, transparent);
-  content: '';
-  pointer-events: none;
-}
-
-.field-editor__header::after {
-  inset: 41px 26px auto auto;
-}
-
-.field-editor__role-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 8px;
-  background: var(--field-accent);
-  color: #fff;
-  font-size: 21px;
-}
-
-.field-editor__identity {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.field-editor__title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 9px;
-}
-
-.field-editor__title h3 {
-  font-size: 17px;
-  overflow-wrap: anywhere;
-}
-
 .field-editor__readonly {
   margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -357,30 +295,12 @@
     padding: 7px 9px;
   }
 
-  .field-editor__header {
-    min-height: 55px;
-    padding: 8px 11px;
-  }
 }
 
 @media (max-width: 700px) {
   .field-role-list__header {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
-  }
-
-  .field-editor__header {
-    min-height: 46px;
-  }
-
-  .field-editor__role-icon {
-    width: 32px;
-    height: 32px;
-    font-size: 17px;
-  }
-
-  .field-editor__caption {
-    display: none;
   }
 
   .field-editor__toolbar {
