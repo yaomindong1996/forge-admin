@@ -50,6 +50,39 @@ final class LowcodeOnlineDdlPolicy {
         if (normalized.startsWith("CREATE INDEX ") || normalized.startsWith("CREATE UNIQUE INDEX ")) {
             return true;
         }
-        return normalized.startsWith("COMMENT ON TABLE ") || normalized.startsWith("COMMENT ON COLUMN ");
+        if (normalized.startsWith("COMMENT ON TABLE ") || normalized.startsWith("COMMENT ON COLUMN ")) {
+            return true;
+        }
+        // SQL Server 加列没有 COLUMN 关键字：ALTER TABLE t ADD [col] type
+        if (isSqlServerAddColumn(normalized)) {
+            return true;
+        }
+        // 列/表注释。重复同步必须走 update，不能再次 add（属性已存在会报错）。
+        return isSqlServerDescription(normalized);
+    }
+
+    private static boolean isSqlServerAddColumn(String normalized) {
+        if (normalized.indexOf(';') >= 0 || normalized.contains(" EXEC ") || normalized.contains(" DROP ")) {
+            return false;
+        }
+        return normalized.matches(
+                "(?s)^ALTER TABLE\\s+(?:\\[[^\\]]+\\]|[A-Z0-9_]+)\\s+ADD\\s+"
+                        + "(?!CONSTRAINT\\b)(?:\\[[^\\]]+\\]|[A-Z0-9_]+)\\s+\\S.*");
+    }
+
+    private static boolean isSqlServerDescription(String normalized) {
+        if (normalized.indexOf(';') >= 0
+                || normalized.contains(" DROP ")
+                || normalized.contains(" DELETE ")
+                || normalized.contains(" INSERT ")
+                || normalized.contains(" TRUNCATE ")
+                || normalized.contains("XP_")) {
+            return false;
+        }
+        if (!normalized.contains("MS_DESCRIPTION")) {
+            return false;
+        }
+        return normalized.contains("SP_ADDEXTENDEDPROPERTY")
+                || normalized.contains("SP_UPDATEEXTENDEDPROPERTY");
     }
 }
