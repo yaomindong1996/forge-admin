@@ -12,6 +12,7 @@ import com.mdframe.forge.employee.mapper.EmployeeMapper;
 import com.mdframe.forge.employee.service.impl.EmployeeServiceImpl;
 import com.mdframe.forge.plugin.system.controller.SysFieldPermissionController;
 import com.mdframe.forge.plugin.system.mapper.SysRoleMapper;
+import com.mdframe.forge.plugin.system.service.IUserLoadService;
 import com.mdframe.forge.starter.auth.exception.SaTokenExceptionHandler;
 import com.mdframe.forge.starter.core.domain.RespInfo;
 import com.mdframe.forge.starter.core.exception.BusinessException;
@@ -23,8 +24,12 @@ import com.mdframe.forge.starter.datascope.fieldacl.FieldAclResponseAdvice;
 import com.mdframe.forge.starter.datascope.mapper.SysFieldAccessPolicyMapper;
 import com.mdframe.forge.starter.datascope.mapper.SysRoleFieldPermissionMapper;
 import com.mdframe.forge.starter.datascope.service.impl.FieldPermissionServiceImpl;
+import com.mdframe.forge.starter.datascope.service.IDataScopeService;
+import com.mdframe.forge.starter.datascope.handler.DataScopeInterceptor;
+import com.mdframe.forge.starter.datascope.config.DataScopeProperties;
 import com.mdframe.forge.starter.orm.interceptor.CountOnePaginationInnerInterceptor;
 import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.boot.webmvc.autoconfigure.DispatcherServletAutoConfiguration;
@@ -33,6 +38,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
@@ -52,12 +59,14 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import javax.sql.DataSource;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 @Configuration(proxyBeanMethods = false)
 @EnableWebMvc
-@EnableTransactionManagement
+@EnableTransactionManagement(proxyTargetClass = true)
 @ImportAutoConfiguration(DispatcherServletAutoConfiguration.class)
 @Import({EmployeeController.class, EmployeeServiceImpl.class, SysFieldPermissionController.class,
         FieldAclCatalog.class, FieldAclResponseAdvice.class, FieldAclRequestBodyAdvice.class,
@@ -86,9 +95,16 @@ class RoleFieldPermissionFixture implements WebMvcConfigurer {
     }
 
     @Bean(destroyMethod = "shutdown")
-    EmbeddedDatabase dataSource() {
-        EmbeddedDatabase database = new EmbeddedDatabaseBuilder().generateUniqueName(true)
-                .setType(EmbeddedDatabaseType.H2).addScript("classpath:field-permission/schema.sql").build();
+    EmbeddedDatabase dataSource(Environment environment) {
+        boolean lowcodePreview = environment.getProperty("forge.test.lowcode-preview", Boolean.class, false);
+        EmbeddedDatabaseBuilder builder = new EmbeddedDatabaseBuilder()
+                .setType(EmbeddedDatabaseType.H2).addScript("classpath:field-permission/schema.sql");
+        if (lowcodePreview) {
+            builder.setName("lowcode_preview_" + UUID.randomUUID() + ";DATABASE_TO_LOWER=TRUE");
+        } else {
+            builder.generateUniqueName(true);
+        }
+        EmbeddedDatabase database = builder.build();
         JdbcTemplate jdbc = new JdbcTemplate(database);
         jdbc.execute("SET MODE PostgreSQL");
         new ResourceDatabasePopulator(new ClassPathResource(
@@ -99,6 +115,14 @@ class RoleFieldPermissionFixture implements WebMvcConfigurer {
                 """);
         new ResourceDatabasePopulator(new ClassPathResource(
                 "db/postgresql/migration/V1.0.250__add_role_field_mask_rule.sql")).execute(database);
+        if (environment.getProperty("forge.test.role-preview", Boolean.class, false)) {
+            new ResourceDatabasePopulator(new ClassPathResource("field-permission/preview-fixture.sql"),
+                    new ClassPathResource("db/postgresql/migration/V1.0.251__role_permission_preview.sql"),
+                    new ClassPathResource("field-permission/preview-grants.sql")).execute(database);
+        }
+        if (lowcodePreview) {
+            new ResourceDatabasePopulator(new ClassPathResource("field-permission/lowcode-preview.sql")).execute(database);
+        }
         return database;
     }
 
@@ -113,19 +137,28 @@ class RoleFieldPermissionFixture implements WebMvcConfigurer {
     }
 
     @Bean
-    SqlSessionTemplate sqlSession(DataSource source) throws Exception {
+    SqlSessionTemplate sqlSession(DataSource source, Environment environment,
+                                 ObjectProvider<IDataScopeService> dataScopes) throws Exception {
         MybatisConfiguration configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
         configuration.addMapper(EmployeeMapper.class);
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
+        List<String> mapperFiles = new ArrayList<>(List.of("SysRoleMapper", "employee/EmployeeMapper",
+                "datascope/SysFieldAccessPolicyMapper", "datascope/SysRoleFieldPermissionMapper"));
+        if (environment.getProperty("forge.test.role-preview", Boolean.class, false)) {
+            interceptor.addInnerInterceptor(new DataScopeInterceptor(dataScopes::getObject, new DataScopeProperties()));
+            mapperFiles.addAll(RolePermissionPreviewFixture.MAPPER_FILES);
+        }
+        if (environment.getProperty("forge.test.lowcode-preview", Boolean.class, false)) {
+            mapperFiles.add("business/SamplePurchaseOrderMapper");
+        }
         interceptor.addInnerInterceptor(new CountOnePaginationInnerInterceptor());
         MybatisSqlSessionFactoryBean factory = new MybatisSqlSessionFactoryBean();
         factory.setDataSource(source);
         factory.setConfiguration(configuration);
         factory.setPlugins(interceptor);
-        factory.setMapperLocations(new ClassPathResource("mapper/SysRoleMapper.xml"),
-                new ClassPathResource("mapper/datascope/SysFieldAccessPolicyMapper.xml"),
-                new ClassPathResource("mapper/datascope/SysRoleFieldPermissionMapper.xml"));
+        factory.setMapperLocations(mapperFiles.stream()
+                .map(name -> new ClassPathResource("mapper/" + name + ".xml")).toArray(Resource[]::new));
         return new SqlSessionTemplate(factory.getObject());
     }
 
@@ -174,9 +207,18 @@ class RoleFieldPermissionFixture implements WebMvcConfigurer {
 
     @RestController
     static class FixtureSession {
+        private final ObjectProvider<IUserLoadService> userLoader;
+
+        FixtureSession(ObjectProvider<IUserLoadService> userLoader) {
+            this.userLoader = userLoader;
+        }
+
         @PostMapping(FIXTURE_SESSION)
-        String login(@RequestParam Actor actor) {
-            LoginUser user = actor.loginUser();
+        String login(@RequestParam Actor actor, @RequestParam(defaultValue = "pc") String client) {
+            IUserLoadService loader = userLoader.getIfAvailable();
+            LoginUser user = loader == null ? actor.loginUser()
+                    : loader.loadUserByUserId(actor.id, actor.tenantId, 73L);
+            user.setUserClient(client);
             StpUtil.login(user.getUserId());
             SessionHelper.setLoginUser(user);
             return StpUtil.getTokenValue();

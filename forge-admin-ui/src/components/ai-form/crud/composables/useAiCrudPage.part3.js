@@ -44,6 +44,7 @@ import { useCrudImportExport } from './useCrudImportExport'
 import { useCrudPageHeight } from './useCrudPageHeight'
 import { useFlowActionFeedback } from './useFlowActionFeedback'
 import { useRecordFormLoader } from './useRecordFormLoader'
+import { canCreateRuntimeRecord, canDeleteRuntimeRecord, canEditRuntimeRecord } from '../runtime-operation-access'
 import { resolveFormInitRecordId } from '../../data-source-binding-runtime'
 import { normalizeExpandConfig, shouldExpandRow } from '../../expand-utils'
 import { isNumberFieldType } from '../../field-type-utils'
@@ -959,6 +960,9 @@ export function applyAiCrudPagePart3(props, emit, deps = {}) {
    * 新增
    */
   async function handleAdd(defaultValues = null, options = {}) {
+    if (!canCreateRuntimeRecord(props))
+      return
+
     flushOfflineDraftSave()
     persistActiveInlineFormTab()
     resetOfflineDraftSession()
@@ -1068,6 +1072,9 @@ export function applyAiCrudPagePart3(props, emit, deps = {}) {
    * 先用列表行数据打开表单，再拉详情回填，避免等接口时全屏 loading 闪一下。
    */
   async function handleEdit(row) {
+    if (!canEditRuntimeRecord(props))
+      return
+
     if (row?._dataScopeAccess === 'RELATED') {
       window.$message?.warning('流程经手可见仅支持查看，不能修改或删除')
       return
@@ -1231,6 +1238,9 @@ export function applyAiCrudPagePart3(props, emit, deps = {}) {
    * 删除
    */
   async function handleDelete(row) {
+    if (!canDeleteRuntimeRecord(props, row))
+      return
+
     if (row?._dataScopeAccess === 'RELATED') {
       window.$message?.warning('流程经手可见仅支持查看，不能修改或删除')
       return
@@ -1252,6 +1262,8 @@ export function applyAiCrudPagePart3(props, emit, deps = {}) {
    */
   async function handleBatchDelete() {
     const checked = uniqueMainRecords(tableRef.value?.getCheckedRows() || [])
+    if (checked.rows.some(row => !canDeleteRuntimeRecord(props, row, checked.rows.length > 1)))
+      return
 
     if (checked.rows.length === 0) {
       window.$message.warning('请先选择要删除的数据')
@@ -1444,6 +1456,9 @@ export function applyAiCrudPagePart3(props, emit, deps = {}) {
    * 提交表单
    */
   async function handleModalConfirm() {
+    if (modalStatus.value === 'edit' ? !canEditRuntimeRecord(props) : !canCreateRuntimeRecord(props))
+      return
+
     if (isDetailMode.value) {
       if (usesInlineFormWorkspace.value)
         handleCloseActiveInlineFormTab()

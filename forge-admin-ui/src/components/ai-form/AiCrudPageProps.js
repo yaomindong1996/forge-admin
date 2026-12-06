@@ -623,6 +623,12 @@ export const aiCrudPageProps = {
     default: false,
   },
 
+  /** 发布运行配置附带的标准操作权限。 */
+  operationAccess: {
+    type: Object,
+    default: null,
+  },
+
   /**
    * 是否启用自定义查询
    * @type {boolean}

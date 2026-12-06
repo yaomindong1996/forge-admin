@@ -114,6 +114,7 @@ export function buildRuntimeCrudProps(config = {}, { designPreview = false } = {
     expandConfig: options.expandConfig || config.expandConfig || {},
     detailPanels: options.detailPanels || config.detailPanels || [],
     apiConfig,
+    operationAccess: config.operationAccess,
     // 兜底根路径，避免 apiConfig.create 缺失时 POST 打到 axios baseURL（/dev-api）
     api: configKey ? `/ai/crud/${configKey}` : '',
     configKey,

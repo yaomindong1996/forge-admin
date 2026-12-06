@@ -102,6 +102,11 @@ public class DataScopeServiceImpl implements IDataScopeService {
                 return null;
             }
         }
+        return loginUser == null ? null : resolveUserDataScope(loginUser, moduleCode);
+    }
+
+    @Override
+    public DataScopeContext resolveUserDataScope(LoginUser loginUser, String moduleCode) {
         if (loginUser == null) {
             return null;
         }

@@ -190,7 +190,10 @@ public class BusinessApplicationService extends ServiceImpl<BusinessApplicationM
 
     /** 当前用户是否满足已发布门户配置中的应用级可见范围。 */
     public boolean canCurrentUserAccessPortal(String portalConfig) {
-        LoginUser loginUser = currentLoginUser();
+        return canUserAccessPortal(portalConfig, currentLoginUser());
+    }
+
+    boolean canUserAccessPortal(String portalConfig, LoginUser loginUser) {
         if (loginUser != null && loginUser.isAdmin()) {
             return true;
         }
@@ -218,7 +221,10 @@ public class BusinessApplicationService extends ServiceImpl<BusinessApplicationM
 
     /** 当前用户是否为应用管理员；应用管理员绕过页面级角色权限。 */
     public boolean currentUserIsApplicationAdministrator(String portalConfig) {
-        LoginUser loginUser = currentLoginUser();
+        return isApplicationAdministrator(portalConfig, currentLoginUser());
+    }
+
+    boolean isApplicationAdministrator(String portalConfig, LoginUser loginUser) {
         if (loginUser == null) {
             return false;
         }

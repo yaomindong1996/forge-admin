@@ -6,6 +6,7 @@ import com.mdframe.forge.plugin.generator.dto.lowcode.LowcodeModelSchema;
 import com.mdframe.forge.plugin.generator.dto.lowcode.LowcodePolicySchema;
 import com.mdframe.forge.plugin.generator.service.lowcode.LowcodePolicyService;
 import com.mdframe.forge.starter.core.exception.BusinessException;
+import com.mdframe.forge.starter.core.session.LoginUser;
 import com.mdframe.forge.starter.datascope.context.DataScopeContext;
 import com.mdframe.forge.starter.datascope.enums.DataScopeType;
 import com.mdframe.forge.starter.datascope.service.IDataScopeService;
@@ -62,33 +63,18 @@ public class DynamicDataScopeService {
                                                              String tableAlias,
                                                              DataScopeContext explicitContext,
                                                              boolean includeRelatedRecords) {
-        LowcodeModelSchema modelSchema = readModelSchema(config);
-        if (modelSchema == null) {
-            logSkip(config, tableName, "非低代码配置或缺少模型协议");
-            return null;
-        }
-        LowcodePolicySchema policies = policyService.normalizeModelSchema(modelSchema);
-        if (!policyService.isFollowSystem(policies)) {
-            logSkip(config, tableName, "未启用 FOLLOW_SYSTEM 策略: dataScope=" + policies.getDataScope());
+        LowcodePolicySchema policies = followSystemPolicies(config);
+        if (policies == null) {
+            logSkip(config, tableName, "未启用 FOLLOW_SYSTEM 数据范围策略");
             return null;
         }
 
         DataScopeContext context = explicitContext != null ? explicitContext : resolveContext(config);
-        DataScopeType scopeType = DataScopeType.getByRoleDataScope(
-                context.getMinDataScope(),
-                context.getCustomOrgIds() != null && !context.getCustomOrgIds().isEmpty());
-        if (scopeType == null) {
-            throw new BusinessException("未知的数据权限范围: " + context.getMinDataScope());
-        }
+        DataScopeType scopeType = resolveScopeType(context);
         if (scopeType == DataScopeType.ALL) {
             logSkip(config, tableName, "当前用户为全部数据权限");
             return null;
         }
-        if (scopeType == DataScopeType.REGION && Integer.valueOf(1).equals(context.getRegionLevel())) {
-            logSkip(config, tableName, "省级行政区划权限视为全部数据");
-            return null;
-        }
-
         DynamicCrudRepository.SqlCondition condition = switch (scopeType) {
             case SELF -> buildSelfCondition(tableName, tableAlias, policies, context);
             case ORG -> buildOrgCondition(tableName, tableAlias, policies, context.getOrgIds());
@@ -103,6 +89,41 @@ public class DynamicDataScopeService {
         }
         logApplied(config, tableName, tableAlias, scopeType, policies, context, condition);
         return condition;
+    }
+
+    public ReadScope previewReadScope(AiCrudConfig config, LoginUser subject) {
+        LowcodePolicySchema policies = followSystemPolicies(config);
+        if (policies == null) {
+            return new ReadScope(null, false);
+        }
+        DataScopeContext context = dataScopeService.resolveUserDataScope(subject, roleScopeModule(config));
+        DataScopeType type = resolveScopeType(context);
+        boolean includeRelated = type != DataScopeType.ALL && type != DataScopeType.TENANT_ALL
+                && relatedRecordQuery != null && policyService.isFlowRelatedVisible(policies)
+                && StringUtils.isNotBlank(config.getObjectCode());
+        return new ReadScope(type, includeRelated);
+    }
+
+    public record ReadScope(DataScopeType type, boolean includesRelatedRecords) {
+    }
+
+    private LowcodePolicySchema followSystemPolicies(AiCrudConfig config) {
+        LowcodeModelSchema model = readModelSchema(config);
+        LowcodePolicySchema policies = model == null ? null : policyService.normalizeModelSchema(model);
+        return policyService.isFollowSystem(policies) ? policies : null;
+    }
+
+    private DataScopeType resolveScopeType(DataScopeContext context) {
+        if (context == null || context.getUserId() == null) {
+            throw new BusinessException("未获取到当前用户数据权限上下文");
+        }
+        DataScopeType type = DataScopeType.getByRoleDataScope(context.getMinDataScope(),
+                context.getCustomOrgIds() != null && !context.getCustomOrgIds().isEmpty());
+        if (type == null) {
+            throw new BusinessException("未知的数据权限范围: " + context.getMinDataScope());
+        }
+        return type == DataScopeType.REGION && Integer.valueOf(1).equals(context.getRegionLevel())
+                ? DataScopeType.ALL : type;
     }
 
     public void enrichRows(AiCrudConfig config, List<Map<String, Object>> rows) {
@@ -354,10 +375,9 @@ public class DynamicDataScopeService {
     private DataScopeContext resolveContext(AiCrudConfig config) {
         DataScopeContext context;
         try {
-            String objectCode = config == null ? null : StringUtils.trimToNull(config.getObjectCode());
-            context = objectCode == null
-                    ? dataScopeService.getCurrentUserDataScope()
-                    : dataScopeService.getCurrentUserDataScope("ai:business:" + objectCode);
+            String module = roleScopeModule(config);
+            context = module == null ? dataScopeService.getCurrentUserDataScope()
+                    : dataScopeService.getCurrentUserDataScope(module);
         } catch (Exception e) {
             log.warn("[DynamicDataScopeService] 获取当前用户数据权限失败, configKey={}",
                     config == null ? null : config.getConfigKey(), e);
@@ -367,6 +387,11 @@ public class DynamicDataScopeService {
             throw new BusinessException("未获取到当前用户数据权限上下文");
         }
         return context;
+    }
+
+    static String roleScopeModule(AiCrudConfig config) {
+        String objectCode = config == null ? null : StringUtils.trimToNull(config.getObjectCode());
+        return objectCode == null ? null : "ai:business:" + objectCode;
     }
 
     private LowcodeModelSchema readModelSchema(AiCrudConfig config) {

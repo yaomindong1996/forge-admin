@@ -2,6 +2,8 @@ package com.mdframe.forge.starter.auth.util;
 
 import cn.hutool.core.util.StrUtil;
 
+import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -92,5 +94,14 @@ public class PathMatcher {
             }
         }
         return false;
+    }
+
+    public static boolean matchesApiPermission(List<String> grants, String path, String method) {
+        if (StrUtil.isBlank(path) || grants == null || grants.isEmpty()) {
+            return false;
+        }
+        return grants.contains("/**") || grants.contains("*")
+                || matchAny(grants, path)
+                || (StrUtil.isNotBlank(method) && matchAny(grants, method.toUpperCase(Locale.ROOT) + " " + path));
     }
 }

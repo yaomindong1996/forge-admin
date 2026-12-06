@@ -4,6 +4,7 @@ import { computed, ref, toRef, watch } from 'vue'
 import { useDict } from '@/composables/useDict'
 import { useUserStore } from '@/store'
 import { toNumberDictOptions } from '@/utils/dict-options'
+import RolePermissionPreviewDialog from './RolePermissionPreviewDialog.vue'
 import RolePermissionSettings from './RolePermissionSettings.vue'
 import { useRoleAuthorization } from './useRoleAuthorization'
 
@@ -21,6 +22,7 @@ const user = useUserStore()
 const { dict } = useDict('sys_role_data_scope')
 const workspace = ref(null)
 const saving = ref(false)
+const previewVisible = ref(false)
 const {
   clients,
   clientCode,
@@ -45,6 +47,8 @@ const dataScopeOptions = computed(() => {
   return options.filter(option => !denied.includes(option.value))
 })
 const fieldChangeCount = computed(() => workspace.value?.fieldChangeCount ?? 0)
+const previewPage = computed(() => workspace.value?.focusedPage)
+const previewResourceId = computed(() => previewPage.value?.accessItem?.resourceIds?.[0])
 const dirty = computed(() => fieldChangeCount.value > 0 || hasResourceChanges.value || hasScopeChanges.value)
 const saveDisabled = computed(() => loading.value || !!loadError.value || !dirty.value)
 const savedSections = ref([])
@@ -60,6 +64,9 @@ watch([() => props.show, () => props.role.id], ([show, roleId]) => {
     loadAuthorization()
   }
 }, { immediate: true })
+watch([() => props.show, () => props.role.id, clientCode, previewResourceId], () => {
+  previewVisible.value = false
+})
 
 function confirmDiscard(hasDraft, content, proceed) {
   if (!hasDraft) {
@@ -203,6 +210,15 @@ async function submit() {
           {{ dirty ? `${pendingSections.join('、')}有改动待保存` : '设置适用于当前角色' }}
         </span>
         <div class="auth-header-actions">
+          <n-button
+            v-if="user.isAdmin || user.isTenantAdmin"
+            secondary
+            :disabled="!previewResourceId || loading || saving"
+            :title="previewResourceId ? '查看该页面的已保存权限' : '先在左侧选择业务页面'"
+            @click="previewVisible = true"
+          >
+            生效预览
+          </n-button>
           <n-button :disabled="saving" @click="requestClose">
             取消
           </n-button>
@@ -213,6 +229,14 @@ async function submit() {
       </footer>
     </div>
   </n-modal>
+  <RolePermissionPreviewDialog
+    v-if="previewVisible"
+    :role-id="role.id"
+    :client-code="clientCode"
+    :resource-id="previewResourceId"
+    :page-name="previewPage?.name"
+    @close="previewVisible = false"
+  />
 </template>
 
 <style scoped src="./role-permission-modal.css"></style>

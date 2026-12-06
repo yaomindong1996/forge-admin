@@ -39,4 +39,11 @@ public class AiCrudConfigRenderVO {
     private Integer publishedVersion;
     /** 当前用户字段权限（对接 AiForm fieldPermissions） */
     private Object fieldPermissions;
+    /** 当前会话对对象标准操作的权限，运行页结合自己的操作配置展示。 */
+    private OperationAccess operationAccess;
+
+    public record OperationAccess(String configKey, boolean detail, boolean export, boolean create, boolean update,
+                                  boolean delete, boolean batchDelete, boolean auditRemove,
+                                  java.util.Map<String, Boolean> flowActions) {
+    }
 }

@@ -8,6 +8,7 @@ import com.mdframe.forge.plugin.generator.mapper.BusinessAppMapper;
 import com.mdframe.forge.plugin.generator.service.businessprocess.BusinessProcessRuntimeActionProjectionService;
 import com.mdframe.forge.plugin.generator.vo.businessapp.BusinessApplicationRuntimeVO;
 import com.mdframe.forge.starter.core.exception.BusinessException;
+import com.mdframe.forge.starter.core.session.LoginUser;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * 将应用级运行交互叠加到对象级 CRUD 配置。
@@ -58,9 +60,17 @@ public class BusinessApplicationRuntimeConfigOverlayService {
             return renderConfig;
         }
         Long applicationId = resolveApplicationId(configKey, appId, requestedApplicationId);
-        overlayFlowInteraction(configKey, appId, applicationId, renderConfig);
+        overlayFlowInteraction(appId, applicationId, renderConfig, runtimeService::runtimeById);
         overlayProcessActions(configKey, renderConfig, applicationId, designPreview);
         return renderConfig;
+    }
+
+    public void overlayForPermissionPreview(String configKey, Long appId, Long requestedApplicationId,
+                                            AiCrudConfigRenderVO renderConfig, LoginUser subject) {
+        Long applicationId = resolveApplicationId(configKey, appId, requestedApplicationId);
+        overlayFlowInteraction(appId, applicationId, renderConfig,
+                id -> runtimeService.runtimeForPermissionPreview(id, subject));
+        overlayProcessActions(configKey, renderConfig, applicationId, false);
     }
 
     private Long resolveApplicationId(String configKey, Long appId, Long requestedApplicationId) {
@@ -82,16 +92,16 @@ public class BusinessApplicationRuntimeConfigOverlayService {
     }
 
     private void overlayFlowInteraction(
-            String configKey,
             Long appId,
             Long applicationId,
-            AiCrudConfigRenderVO renderConfig) {
+            AiCrudConfigRenderVO renderConfig,
+            Function<Long, BusinessApplicationRuntimeVO> runtimeLoader) {
         if (applicationId == null) {
             return;
         }
         BusinessApplicationRuntimeVO runtime;
         try {
-            runtime = runtimeService.runtimeById(applicationId);
+            runtime = runtimeLoader.apply(applicationId);
         } catch (BusinessException ignored) {
             return;
         }

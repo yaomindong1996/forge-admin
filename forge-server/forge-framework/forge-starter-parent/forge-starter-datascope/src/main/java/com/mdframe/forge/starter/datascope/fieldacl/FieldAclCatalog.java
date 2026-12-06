@@ -40,6 +40,21 @@ public class FieldAclCatalog {
                 .filter(Objects::nonNull).findFirst().orElse(null);
     }
 
+    public Target findCodePageTarget(String pageComponent) {
+        String component = normalizeComponent(pageComponent);
+        if (component.isEmpty()) {
+            return null;
+        }
+        return codeTargets().values().stream()
+                .filter(target -> component.equals(normalizeComponent(target.pageComponent())))
+                .findFirst().orElse(null);
+    }
+
+    public static String normalizeComponent(String component) {
+        return component == null ? "" : component.replaceFirst("^/?(?:src/)?views/", "")
+                .replaceFirst("^/", "").replaceFirst("\\.vue$", "");
+    }
+
     private Map<String, Target> codeTargets() {
         RequestMappingHandlerMapping mapping =
                 context.getBean("requestMappingHandlerMapping", RequestMappingHandlerMapping.class);

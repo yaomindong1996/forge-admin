@@ -1,6 +1,7 @@
 package com.mdframe.forge.employee.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.mdframe.forge.employee.EmployeeAccess;
 import com.mdframe.forge.employee.dto.EmployeeDTO;
 import com.mdframe.forge.employee.dto.EmployeeQuery;
 import com.mdframe.forge.employee.entity.Employee;
@@ -28,11 +29,11 @@ import java.util.Map;
  * @date 2026-04-26 19:08:42
  */
 @RestController
-@RequestMapping("/employee")
+@RequestMapping(EmployeeAccess.ROOT)
 @RequiredArgsConstructor
 @ApiDecrypt
 @ApiEncrypt
-@FieldAcl(objectCode = "employee", label = "员工管理", pageComponent = "employee/index", fields = {
+@FieldAcl(objectCode = EmployeeAccess.OBJECT_CODE, label = "员工管理", pageComponent = EmployeeAccess.PAGE_COMPONENT, fields = {
         @FieldAcl.Field(code = "empName", label = "姓名", type = "input", required = true),
         @FieldAcl.Field(code = "empNo", label = "工号", type = "input", required = true),
         @FieldAcl.Field(code = "deptId", label = "部门", type = "reference", required = true, aliases = {"deptName", "deptIdName"}),
@@ -53,7 +54,8 @@ public class EmployeeController {
     @GetMapping("/page")
     @OperationLog(module = "员工信息表管理", type = OperationType.QUERY, desc = "分页查询员工信息表列表")
     public RespInfo<Page<Employee>> page(PageQuery pageQuery, EmployeeQuery query, @RequestParam Map<String, String> params) {
-        FieldAclSupport.assertReadableQueryFields(params.keySet(), fieldPermissions.resolve("employee").blockedQueryFields());
+        FieldAclSupport.assertReadableQueryFields(params.keySet(),
+                fieldPermissions.resolve(EmployeeAccess.OBJECT_CODE).blockedQueryFields());
         Page<Employee> page = employeeService.selectEmployeePage(pageQuery, query);
         return RespInfo.success(page);
     }
@@ -64,7 +66,8 @@ public class EmployeeController {
     @GetMapping("/list")
     @OperationLog(module = "员工信息表管理", type = OperationType.QUERY, desc = "查询员工信息表列表")
     public RespInfo<List<Employee>> list(EmployeeQuery query, @RequestParam Map<String, String> params) {
-        FieldAclSupport.assertReadableQueryFields(params.keySet(), fieldPermissions.resolve("employee").blockedQueryFields());
+        FieldAclSupport.assertReadableQueryFields(params.keySet(),
+                fieldPermissions.resolve(EmployeeAccess.OBJECT_CODE).blockedQueryFields());
         List<Employee> list = employeeService.selectEmployeeList(query);
         return RespInfo.success(list);
     }

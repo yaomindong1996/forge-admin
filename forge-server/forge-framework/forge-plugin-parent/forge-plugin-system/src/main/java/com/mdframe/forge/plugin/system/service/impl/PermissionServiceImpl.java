@@ -105,36 +105,7 @@ public class PermissionServiceImpl implements IPermissionService {
 
     @Override
     public boolean hasApiPermission(String apiUrl, String method) {
-        if (StrUtil.isBlank(apiUrl)) {
-            return false;
-        }
-
-        // 1. 获取当前用户的API权限列表
-        List<String> apiPermissions = getCurrentUserApiPermissions();
-        if (CollUtil.isEmpty(apiPermissions)) {
-            log.debug("权限校验失败: 用户没有API权限, apiUrl={}", apiUrl);
-            return false;
-        }
-
-        // 2. 超级管理员直接通过
-        if (apiPermissions.contains("/**") || apiPermissions.contains("*")) {
-            log.debug("权限校验通过: 超级管理员, apiUrl={}", apiUrl);
-            return true;
-        }
-
-        // 3. 使用通配符匹配。方法级权限格式为 "GET /system/user/page"。
-        boolean hasPermission = PathMatcher.matchAny(apiPermissions, apiUrl);
-        if (!hasPermission && StrUtil.isNotBlank(method)) {
-            hasPermission = PathMatcher.matchAny(apiPermissions, method.toUpperCase() + " " + apiUrl);
-        }
-        
-        if (hasPermission) {
-            log.debug("权限校验通过: apiUrl={}", apiUrl);
-        } else {
-            log.warn("权限校验失败: apiUrl={}, userPermissions={}", apiUrl, apiPermissions);
-        }
-
-        return hasPermission;
+        return PathMatcher.matchesApiPermission(getCurrentUserApiPermissions(), apiUrl, method);
     }
 
     private record CacheEntry<T>(T value, long expiresAt) {

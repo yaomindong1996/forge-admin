@@ -98,7 +98,7 @@ public class DynamicCrudExcelService {
         }
 
         int threshold = readPositiveIntConfig(CONFIG_ASYNC_THRESHOLD, DEFAULT_ASYNC_THRESHOLD, 1, 1_000_000);
-        DataScopeContext dataScopeContext = captureDataScopeContext();
+        DataScopeContext dataScopeContext = captureDataScopeContext(config);
         long totalCount = dynamicCrudService.countExportRows(configKey, query, dataScopeContext);
         if (totalCount > threshold) {
             LoginUser actor = SessionHelper.getLoginUser();
@@ -331,6 +331,17 @@ public class DynamicCrudExcelService {
     }
 
     private List<DynamicCrudExcelColumn> resolveExportColumns(AiCrudConfig config) {
+        IFieldPermissionService service = fieldPermissionService.getIfAvailable();
+        FieldAclDecision decision = service != null && StringUtils.isNotBlank(config.getConfigKey())
+                ? service.resolve(config.getConfigKey()) : FieldAclDecision.empty();
+        return resolveExportColumns(config, decision);
+    }
+
+    public boolean hasExportableColumns(AiCrudConfig config, FieldAclDecision decision) {
+        return !resolveExportColumns(config, decision).isEmpty();
+    }
+
+    private List<DynamicCrudExcelColumn> resolveExportColumns(AiCrudConfig config, FieldAclDecision decision) {
         JsonNode schema = readArray(config.getColumnsSchema(), "columnsSchema");
         Map<String, TransMeta> transConfig = readTransConfig(config.getTransConfig());
         Map<String, String> modelDataTypes = readModelDataTypes(config.getModelSchema());
@@ -349,16 +360,11 @@ public class DynamicCrudExcelService {
             meta.setTargetField(resolveTargetField(field, node, transConfig));
             columns.add(meta);
         }
-        return applyFieldAclExportColumns(config, applyExportColumnConfig(config, columns));
+        return applyFieldAclExportColumns(applyExportColumnConfig(config, columns), decision);
     }
 
-    private List<DynamicCrudExcelColumn> applyFieldAclExportColumns(AiCrudConfig config,
-                                                                    List<DynamicCrudExcelColumn> columns) {
-        IFieldPermissionService service = fieldPermissionService.getIfAvailable();
-        if (service == null || config == null || StringUtils.isBlank(config.getConfigKey()) || columns == null) {
-            return columns;
-        }
-        FieldAclDecision decision = service.resolve(config.getConfigKey());
+    private List<DynamicCrudExcelColumn> applyFieldAclExportColumns(List<DynamicCrudExcelColumn> columns,
+                                                                    FieldAclDecision decision) {
         List<DynamicCrudExcelColumn> filtered = new ArrayList<>();
         for (DynamicCrudExcelColumn column : columns) {
             if (column == null || StringUtils.isBlank(column.getField())) {
@@ -651,9 +657,11 @@ public class DynamicCrudExcelService {
         }
     }
 
-    private DataScopeContext captureDataScopeContext() {
+    private DataScopeContext captureDataScopeContext(AiCrudConfig config) {
         try {
-            return dataScopeService.getCurrentUserDataScope();
+            String module = DynamicDataScopeService.roleScopeModule(config);
+            return module == null ? dataScopeService.getCurrentUserDataScope()
+                    : dataScopeService.getCurrentUserDataScope(module);
         } catch (Exception e) {
             log.warn("[DynamicCrudExcelService] 捕获数据权限上下文失败，将由查询链路按当前上下文处理", e);
             return null;

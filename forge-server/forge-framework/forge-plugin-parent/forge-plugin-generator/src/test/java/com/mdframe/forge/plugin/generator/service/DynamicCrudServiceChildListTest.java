@@ -19,10 +19,13 @@ import com.mdframe.forge.plugin.generator.service.lowcode.runtime.RuntimeDatabas
 import com.mdframe.forge.plugin.generator.service.lowcode.runtime.RuntimeJdbcTemplateProvider;
 import com.mdframe.forge.starter.core.domain.PageQuery;
 import com.mdframe.forge.starter.core.exception.BusinessException;
+import com.mdframe.forge.starter.datascope.service.IFieldPermissionService;
 import com.mdframe.forge.starter.tenant.context.TenantContextHolder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.jdbc.core.PreparedStatementCallback;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -56,7 +59,8 @@ class DynamicCrudServiceChildListTest {
         draft = draftConfig();
         configs = spy(new AiCrudConfigService(objectMapper, null,
                 new LowcodeRuntimeConfigBuilder(objectMapper, new LowcodeSchemaValidator(), new LowcodePolicyService()),
-                mock(BusinessDocumentConfigService.class), versions, mock(AiPageTemplateService.class), null));
+                mock(BusinessDocumentConfigService.class), versions, mock(AiPageTemplateService.class),
+                new StaticListableBeanFactory().getBeanProvider(IFieldPermissionService.class)));
         doReturn(draft).when(configs).getByConfigKey("test_order");
         doReturn(true).when(configs).hasDesignPreviewPermission();
 
@@ -69,6 +73,8 @@ class DynamicCrudServiceChildListTest {
                 .when(repository).getTableColumns("test_order");
         doReturn(Set.of("id", "order_id", "item_name", "tenant_id", "del_flag"))
                 .when(repository).getTableColumns("test_detail");
+        doAnswer(call -> call.getArgument(2)).when(repository)
+                .coerceLogicFlagLiteral(anyString(), anyString(), any());
 
         LowcodeRuntimeDataSourceResolver resolver = mock(LowcodeRuntimeDataSourceResolver.class);
         when(resolver.resolve(any(AiCrudConfig.class))).thenReturn(LowcodeRuntimeDataSourceContext.master("test_order"));
@@ -178,9 +184,13 @@ class DynamicCrudServiceChildListTest {
     }
 
     private void stubRows(long total, List<Map<String, Object>> rows) {
-        when(jdbc.queryForObject(anyString(), any(MapSqlParameterSource.class), eq(Long.class))).thenReturn(total);
-        when(jdbc.queryForList(anyString(), any(MapSqlParameterSource.class))).thenAnswer(invocation -> {
-            dataSql.add(invocation.getArgument(0));
+        when(jdbc.<Object>execute(anyString(), any(MapSqlParameterSource.class),
+                org.mockito.ArgumentMatchers.<PreparedStatementCallback<Object>>any())).thenAnswer(invocation -> {
+            String sql = invocation.getArgument(0);
+            if (sql.stripLeading().startsWith("SELECT COUNT(")) {
+                return total;
+            }
+            dataSql.add(sql);
             MapSqlParameterSource params = invocation.getArgument(1);
             assertEquals(1L, params.getValue("tenantId"));
             return rows;

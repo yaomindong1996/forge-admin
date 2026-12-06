@@ -12,6 +12,9 @@
       :search-schema="computedSearchSchema"
       :columns="computedColumns"
       :edit-schema="computedEditSchema"
+      :load-detail-on-edit="true"
+      :show-export="canExport"
+      export-file-name="员工管理.xlsx"
       row-key="id"
     />
     <NAlert v-else-if="fieldAccessError" type="error">
@@ -27,6 +30,7 @@
 <script setup>
 import { NAlert, NButton, NSkeleton } from 'naive-ui'
 import { computed, h, onMounted, ref } from 'vue'
+import { getEmployeeExportAvailability } from '@/api/employee'
 import { getEffectiveFieldPermission } from '@/api/system/fieldPermission'
 import { AiCrudPage } from '@/components/ai-form'
 import DictTag from '@/components/DictTag.vue'
@@ -35,6 +39,7 @@ import { getDictData } from '@/composables/useDict'
 defineOptions({ name: 'Employee' })
 
 const crudRef = ref(null)
+const canExport = ref(false)
 const fieldAccess = ref(null)
 const fieldAccessError = ref(false)
 const hiddenFields = computed(() => new Set(fieldAccess.value?.hiddenFields || []))
@@ -51,7 +56,14 @@ async function loadFieldAccess() {
     fieldAccessError.value = true
   }
 }
-onMounted(loadFieldAccess)
+onMounted(() => {
+  loadFieldAccess()
+  getEmployeeExportAvailability().then((result) => {
+    canExport.value = result?.code === 200 && result.data === true
+  }).catch(() => {
+    canExport.value = false
+  })
+})
 
 // ── 接口配置（基于生成的 Controller 接口）──────────────────────────────────
 const apiConfig = {
@@ -60,6 +72,7 @@ const apiConfig = {
   add: 'post@/employee/add',
   update: 'post@/employee/edit',
   delete: 'post@/employee/remove/:id',
+  export: 'post@/employee/export',
 }
 
 // ── 字典缓存 ──────────────────────────────────────────────────────────────

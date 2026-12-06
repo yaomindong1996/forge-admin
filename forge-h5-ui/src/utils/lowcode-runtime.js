@@ -527,6 +527,17 @@ export function resolveChildSubtitle(child = {}) {
   return label || ''
 }
 
+export function canWriteRuntimeRecord(config = {}, mode) {
+  return mode === 'create' ? config.operationAccess?.create !== false
+    : mode === 'edit' && config.operationAccess?.update !== false
+}
+
+export function filterRuntimeSaveActions(bottomBar, config, mode) {
+  if (!Array.isArray(bottomBar?.actions) || canWriteRuntimeRecord(config, mode))
+    return bottomBar
+  return { ...bottomBar, actions: bottomBar.actions.filter(action => String(action.type).toLowerCase() !== 'save') }
+}
+
 export function normalizeActions(config = {}) {
   const source = Array.isArray(config.options?.actions) ? config.options.actions : []
   const byCode = new Map(source.map(action => [String(action?.actionCode || action?.key || ''), action]))
@@ -536,6 +547,8 @@ export function normalizeActions(config = {}) {
   return [...rowActions, ...children.flatMap(child => child.rowActions)]
     .map(action => ({ ...byCode.get(String(action?.actionCode || action?.key || '')), ...action }))
     .filter(action => (action.actionCode || action.key) && !isProcessStartAction(action))
+    .filter(action => config.operationAccess?.detail !== false || action.relationKey
+      || String(action.key || action.actionCode).toLowerCase() !== 'detail')
 }
 
 export function normalizeDesignerField(component = {}) {

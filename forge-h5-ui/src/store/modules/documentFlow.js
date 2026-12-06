@@ -20,7 +20,7 @@ export const useDocumentFlowStore = defineStore('documentFlow', {
     // 从「发起审批」目录的业务流程条目进入新建页时，只展示该流程的发起按钮。
     createProcessCode: '',
     // 键与 FLOW_PERMISSIONS 一致，由 useLowcodeDocumentFlow 按当前用户权限写入。
-    permissions: { start: false, withdraw: false, processStart: false },
+    permissions: { start: false, resubmit: false, withdraw: false, processStart: false },
     // 渲染配置投影的业务流程启动动作，已按当前记录过滤显示条件
     processActions: [],
     // 非单据对象也要保留，用于隐藏已运行或已发起的业务流程按钮
@@ -28,7 +28,8 @@ export const useDocumentFlowStore = defineStore('documentFlow', {
   }),
   getters: {
     visible: state => Boolean(state.runtime),
-    actionState: state => buildDocumentFlowButtons(state.runtime, key => state.permissions[key] === true),
+    actionState: state => buildDocumentFlowButtons(state.runtime, key =>
+      (state.permissions[key] ?? (key === 'resubmit' ? state.permissions.start : false)) === true),
     processButtonState: state => buildProcessStartButtons(state.processActions, state.processState, {
       canStart: state.permissions.processStart === true,
     }),

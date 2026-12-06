@@ -406,7 +406,11 @@ public class SysResourceServiceImpl extends ServiceImpl<SysResourceMapper, SysRe
         if (loginUser == null) {
             throw new RuntimeException("用户未登录");
         }
+        return selectUserMenuTree(loginUser);
+    }
 
+    @Override
+    public List<UserResourceTreeVO> selectUserMenuTree(LoginUser loginUser) {
         List<SysResource> userResources = getUserResources(loginUser);
         List<SysResource> menuResources = userResources.stream()
                 .filter(resource -> resource.getResourceType() != null
@@ -468,7 +472,11 @@ public class SysResourceServiceImpl extends ServiceImpl<SysResourceMapper, SysRe
         if (loginUser == null) {
             throw new RuntimeException("用户未登录");
         }
+        return selectUserPermissions(loginUser);
+    }
 
+    @Override
+    public List<String> selectUserPermissions(LoginUser loginUser) {
         if (loginUser.isAdmin()) {
             List<String> allPermissions = new ArrayList<>();
             allPermissions.add("*");

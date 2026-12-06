@@ -112,7 +112,7 @@
         <n-button secondary @click="resetFormOnly">
           重置
         </n-button>
-        <n-button type="primary" :loading="confirmLoading" data-assistant-guide="save" @click="handleModalConfirm">
+        <n-button v-if="canSubmitRuntimeForm" type="primary" :loading="confirmLoading" data-assistant-guide="save" @click="handleModalConfirm">
           {{ formOnlySubmitText }}
         </n-button>
       </footer>
@@ -237,7 +237,7 @@
                   <slot name="toolbar-start" />
                   <!-- 新增按钮 -->
                   <n-button
-                    v-if="!hideAdd"
+                    v-if="!hideAdd && canCreateRuntimeRecord"
                     type="primary"
                     size="small"
                     data-assistant-guide="add"
@@ -1014,9 +1014,11 @@
 </template>
 
 <script>
+import { computed } from 'vue'
 import { aiCrudPageLocalComponents } from './aiCrudPageLocalComponents'
 import { aiCrudPageProps } from './AiCrudPageProps'
 import { useAiCrudPage } from './crud/composables/useAiCrudPage'
+import { canCreateRuntimeRecord, canEditRuntimeRecord } from './crud/runtime-operation-access'
 
 export default {
   name: 'AiCrudPage',
@@ -1041,7 +1043,11 @@ export default {
     const api = useAiCrudPage(props, emit)
     if (api.aiCrudPageExposeApi)
       expose(api.aiCrudPageExposeApi)
-    return api
+    return {
+      ...api,
+      canCreateRuntimeRecord: computed(() => canCreateRuntimeRecord(props)),
+      canSubmitRuntimeForm: computed(() => api.modalStatus.value === 'edit' ? canEditRuntimeRecord(props) : canCreateRuntimeRecord(props)),
+    }
   },
 }
 </script>

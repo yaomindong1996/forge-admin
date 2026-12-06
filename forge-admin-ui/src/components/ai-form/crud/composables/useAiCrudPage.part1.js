@@ -44,6 +44,7 @@ import { useCrudImportExport } from './useCrudImportExport'
 import { useCrudPageHeight } from './useCrudPageHeight'
 import { useFlowActionFeedback } from './useFlowActionFeedback'
 import { useRecordFormLoader } from './useRecordFormLoader'
+import { allowsRuntimeFlowAction, canDeleteRuntimeRecord, isRuntimeCrudRowActionAllowed } from '../runtime-operation-access'
 import { resolveFormInitRecordId } from '../../data-source-binding-runtime'
 import { normalizeExpandConfig, shouldExpandRow } from '../../expand-utils'
 import { filterChildrenConfigNotCoveredByLayout } from '../../strip-children-covered-subtables'
@@ -469,6 +470,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
     importModalVisible,
     hasImportTemplate,
     exportLoading,
+    exportAllowed,
     exportTaskDrawerVisible,
     exportTaskLoading,
     exportTasks,
@@ -491,6 +493,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
 
   const visibleToolbarActions = computed(() => (Array.isArray(props.toolbarActions) ? props.toolbarActions : [])
     .filter(action => action?.visible !== false
+      && allowsRuntimeFlowAction(props.operationAccess, action)
       && hasRuntimePermission(action?.permissionCode)
       && matchDisplayCondition(action?.displayCondition || action?.visibleCondition, {})))
 
@@ -516,7 +519,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
     return actions.filter((action) => {
       if (!isRuntimeActionForPosition(action, 'detail'))
         return false
-      if (action.visible === false || !hasRuntimePermission(action.permissionCode))
+      if (action.visible === false || !hasRuntimePermission(action.permissionCode) || !allowsRuntimeFlowAction(props.operationAccess, action))
         return false
       if (!matchDisplayCondition(action.displayCondition || action.visibleCondition, row))
         return false
@@ -546,7 +549,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
     return actions.filter((action) => {
       if (String(action.position || '').toLowerCase() !== 'form')
         return false
-      if (action.visible === false || !hasRuntimePermission(action.permissionCode))
+      if (action.visible === false || !hasRuntimePermission(action.permissionCode) || !allowsRuntimeFlowAction(props.operationAccess, action))
         return false
       if (!matchDisplayCondition(action.displayCondition || action.visibleCondition, row))
         return false
@@ -595,7 +598,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
 
   const toolbarOverflowOptions = computed(() => {
     const options = []
-    if (!props.hideBatchDelete) {
+    if (!props.hideBatchDelete && canDeleteRuntimeRecord(props, null, true)) {
       options.push({
         label: '批量删除',
         key: 'batch-delete',
@@ -614,7 +617,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
         iconComponent: CloudUploadOutline,
       })
     }
-    if (props.showExport) {
+    if (props.showExport && exportAllowed.value) {
       options.push({
         label: exportLoading.value ? '导出中...' : props.exportButtonText,
         key: 'export',
@@ -1283,6 +1286,8 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
     const mergedActions = mergeRuntimeActions(actions, row)
     // 过滤不可见的按钮
     const visibleActions = mergedActions.filter((action) => {
+      if (!isRuntimeCrudRowActionAllowed(props, action, row))
+        return false
       if (typeof action.visible === 'function')
         return action.visible(row)
       if (action.visible === false)
@@ -1632,6 +1637,9 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
   }
 
   async function handleConfiguredAction(action, row, options = {}) {
+    if (!allowsRuntimeFlowAction(props.operationAccess, action))
+      return
+
     if (!options.skipExtensionHook && !(await runBeforeRowAction(action, row)))
       return
     const actionType = action.actionType || 'route'

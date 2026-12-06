@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.mdframe.forge.employee.mapper.EmployeeMapper">
+    <select id="selectScoped" resultType="com.mdframe.forge.employee.entity.Employee">
+        SELECT e.id, e.emp_name, e.emp_no, e.dept_id, e.position, e.hire_date, e.phone, e.email,
+               e.status, e.tenant_id, e.create_dept, e.create_by, e.create_time, e.update_by, e.update_time, e.del_flag
+        FROM sys_employee e
+        WHERE e.tenant_id = #{tenantId} AND e.del_flag = 0
+        <if test="query.id != null">AND e.id = #{query.id}</if>
+        <if test="query.empName != null and query.empName.trim() != ''">
+            AND e.emp_name LIKE CONCAT('%', #{query.empName}, '%')
+        </if>
+        <if test="query.empNo != null and query.empNo.trim() != ''">
+            AND e.emp_no LIKE CONCAT('%', #{query.empNo}, '%')
+        </if>
+        <if test="query.deptId != null">AND e.dept_id = #{query.deptId}</if>
+        <if test="query.position != null and query.position.trim() != ''">
+            AND e.position LIKE CONCAT('%', #{query.position}, '%')
+        </if>
+        <if test="query.hireDate != null">AND e.hire_date = #{query.hireDate}</if>
+        <if test="query.phone != null and query.phone.trim() != ''">
+            AND e.phone LIKE CONCAT('%', #{query.phone}, '%')
+        </if>
+        <if test="query.email != null and query.email.trim() != ''">
+            AND e.email LIKE CONCAT('%', #{query.email}, '%')
+        </if>
+        <if test="query.status != null">AND e.status = #{query.status}</if>
+        <if test="query.createDept != null">AND e.create_dept = #{query.createDept}</if>
+        ORDER BY e.id DESC
+    </select>
+</mapper>

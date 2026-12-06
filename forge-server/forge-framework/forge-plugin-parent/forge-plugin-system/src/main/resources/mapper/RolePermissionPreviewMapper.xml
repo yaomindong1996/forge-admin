@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.mdframe.forge.plugin.system.mapper.RolePermissionPreviewMapper">
+    <select id="selectPageOperations" resultType="com.mdframe.forge.plugin.system.entity.SysResource">
+        SELECT r.id, r.parent_id, r.resource_name, r.resource_type, r.perms, r.api_method, r.api_url
+        FROM sys_resource r
+        WHERE r.tenant_id = #{tenantId} AND r.client_code = #{clientCode} AND r.del_flag = 0
+          AND r.visible = 1 AND r.menu_status = 1 AND r.resource_type IN (3, 4)
+          AND (r.parent_id = #{pageId} OR (r.resource_type = 4 AND r.parent_id IN (
+            SELECT b.id FROM sys_resource b
+            WHERE b.tenant_id = #{tenantId} AND b.client_code = #{clientCode} AND b.del_flag = 0
+              AND b.parent_id = #{pageId} AND b.resource_type = 3 AND b.visible = 1 AND b.menu_status = 1
+          )))
+        ORDER BY r.sort, r.id
+    </select>
+
+    <resultMap id="Subject" type="com.mdframe.forge.plugin.system.permissionpreview.RolePermissionPreviewResult$Subject">
+        <constructor>
+            <arg column="user_id" javaType="java.lang.Long"/>
+            <arg column="user_name" javaType="java.lang.String"/>
+            <arg column="account" javaType="java.lang.String"/>
+            <arg column="org_id" javaType="java.lang.Long"/>
+            <arg column="org_name" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="activeRoleMembers">
+        SELECT DISTINCT u.id AS user_id, COALESCE(NULLIF(u.real_name, ''), u.username) AS user_name,
+               u.username AS account,
+               o.id AS org_id, o.org_name
+        FROM sys_user_org_role assignment
+        JOIN sys_role r ON r.id = assignment.role_id AND r.tenant_id = assignment.tenant_id
+            AND r.role_status = 1 AND r.del_flag = 0
+        JOIN sys_user u ON u.id = assignment.user_id AND u.user_status = 1 AND u.del_flag = 0
+            AND u.user_type &lt;&gt; 0
+        JOIN sys_user_tenant membership ON membership.user_id = u.id
+            AND membership.tenant_id = assignment.tenant_id AND membership.status = 1 AND membership.member_type &lt;&gt; 1
+        JOIN sys_user_org user_org ON user_org.user_id = u.id AND user_org.org_id = assignment.org_id
+            AND user_org.tenant_id = assignment.tenant_id
+        JOIN sys_org o ON o.id = assignment.org_id AND o.tenant_id = assignment.tenant_id
+            AND o.org_status = 1 AND o.del_flag = 0
+        LEFT JOIN sys_role_org role_org ON role_org.role_id = r.id AND role_org.tenant_id = r.tenant_id
+            AND role_org.org_id = o.id
+        WHERE assignment.tenant_id = #{tenantId} AND assignment.role_id = #{roleId}
+          AND (r.org_scope_type = 1 OR role_org.id IS NOT NULL)
+    </sql>
+
+    <select id="selectSubjects" resultMap="Subject">
+        <include refid="activeRoleMembers"/>
+        <if test="keyword != null and keyword != ''">
+            AND (u.username LIKE CONCAT('%', #{keyword}, '%') OR u.real_name LIKE CONCAT('%', #{keyword}, '%')
+                 OR o.org_name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY user_name, org_name, user_id, org_id
+    </select>
+
+    <select id="selectSubject" resultMap="Subject">
+        <include refid="activeRoleMembers"/>
+        AND u.id = #{userId} AND o.id = #{orgId}
+    </select>
+</mapper>

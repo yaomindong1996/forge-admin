@@ -613,6 +613,7 @@ function setFieldEditor(instance) {
 }
 
 defineExpose({
+  focusedPage,
   fieldChangeCount,
   saveFields: () => fieldEditor.value?.save(),
   leaveFields,

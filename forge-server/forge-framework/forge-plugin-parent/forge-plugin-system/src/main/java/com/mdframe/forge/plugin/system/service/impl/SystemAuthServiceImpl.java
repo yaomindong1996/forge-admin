@@ -272,19 +272,19 @@ public class SystemAuthServiceImpl implements IAuthService {
         if (user == null) {
             throw new RuntimeException("用户不存在");
         }
-        String allowedClients = user.getAllowedClients();
-        if (StrUtil.isBlank(allowedClients)) {
-            return;
-        }
-        Set<String> allowed = Arrays.stream(allowedClients.split(","))
-                .map(String::trim)
-                .filter(StrUtil::isNotBlank)
-                .collect(java.util.stream.Collectors.toSet());
-        if (!allowed.isEmpty() && !allowed.contains(resolvedClient)) {
-            log.warn("用户不允许从当前客户端登录: userId={}, client={}, allowed={}",
-                    loginUser.getUserId(), resolvedClient, allowedClients);
+        if (!isClientAllowed(user.getAllowedClients(), resolvedClient)) {
+            log.warn("用户不允许从当前客户端登录: userId={}, client={}", loginUser.getUserId(), resolvedClient);
             throw new RuntimeException("该账号未授权此客户端登录权限");
         }
+    }
+
+    public static boolean isClientAllowed(String allowedClients, String clientCode) {
+        if (StrUtil.isBlank(allowedClients)) {
+            return true;
+        }
+        List<String> allowed = Arrays.stream(allowedClients.split(","))
+                .map(String::trim).filter(StrUtil::isNotBlank).toList();
+        return allowed.isEmpty() || allowed.contains(clientCode);
     }
 
     private SysClient loadEnabledClient(String userClient) {

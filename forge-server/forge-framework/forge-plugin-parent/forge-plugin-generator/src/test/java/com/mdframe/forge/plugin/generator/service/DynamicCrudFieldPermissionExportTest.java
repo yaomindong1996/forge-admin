@@ -12,6 +12,7 @@ import com.mdframe.forge.starter.core.context.LoginUserContextHolder;
 import com.mdframe.forge.starter.core.exception.BusinessException;
 import com.mdframe.forge.starter.core.session.LoginUser;
 import com.mdframe.forge.starter.core.session.SessionHelper;
+import com.mdframe.forge.starter.datascope.context.DataScopeContext;
 import com.mdframe.forge.starter.datascope.model.FieldAccessLevel;
 import com.mdframe.forge.starter.datascope.model.FieldAclDecision;
 import com.mdframe.forge.starter.datascope.service.IDataScopeService;
@@ -54,6 +55,8 @@ class DynamicCrudFieldPermissionExportTest {
     private final DynamicCrudAsyncExportWorker worker = mock(DynamicCrudAsyncExportWorker.class);
     private final IFieldPermissionService permissions = mock(IFieldPermissionService.class);
     private final AiCrudExportTaskMapper tasks = mock(AiCrudExportTaskMapper.class);
+    private final IDataScopeService dataScopes = mock(IDataScopeService.class);
+    private final DataScopeContext objectScope = new DataScopeContext();
     private final FileManager files = mock(FileManager.class);
     private final ObjectMapper json = new ObjectMapper();
     private final DynamicCrudFieldValuePipeline pipeline = new DynamicCrudFieldValuePipeline(
@@ -110,7 +113,7 @@ class DynamicCrudFieldPermissionExportTest {
         return new DynamicCrudExcelService(crud, json, new DynamicCrudExcelValueAdapter(json, null),
                 beans.getBeanProvider(ExcelConfigProvider.class),
                 beans.getBeanProvider(DynamicCrudAsyncExportWorker.class), tasks, files,
-                mock(IDataScopeService.class), beans.getBeanProvider(IFieldPermissionService.class));
+                dataScopes, beans.getBeanProvider(IFieldPermissionService.class));
     }
 
     private void configureWorkbookInput(AiCrudConfig config) {
@@ -124,7 +127,8 @@ class DynamicCrudFieldPermissionExportTest {
             return decision;
         });
         when(crud.getRuntimeConfig(CONFIG_KEY)).thenReturn(config);
-        when(crud.countExportRows(eq(CONFIG_KEY), any(), isNull())).thenReturn(2L);
+        when(dataScopes.getCurrentUserDataScope("ai:business:" + CONFIG_KEY)).thenReturn(objectScope);
+        when(crud.countExportRows(eq(CONFIG_KEY), any(), eq(objectScope))).thenReturn(2L);
         when(tasks.selectConfigValue(3L, "sys.export.async.threshold")).thenReturn("1");
         when(tasks.insert(any(AiCrudExportTask.class))).thenAnswer(invocation -> {
             AiCrudExportTask task = invocation.getArgument(0);
@@ -132,7 +136,7 @@ class DynamicCrudFieldPermissionExportTest {
             when(tasks.selectById(TASK_ID)).thenReturn(task);
             return 1;
         });
-        when(crud.selectExportPageRows(eq(CONFIG_KEY), any(), eq(1), eq(1000), isNull()))
+        when(crud.selectExportPageRows(eq(CONFIG_KEY), any(), eq(1), eq(1000), eq(objectScope)))
                 .thenAnswer(invocation -> runtimeRows(config));
     }
 

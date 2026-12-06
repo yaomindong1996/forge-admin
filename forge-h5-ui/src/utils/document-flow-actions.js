@@ -15,7 +15,7 @@ const PROCESS_ACTION_LISTS = ['rowActions', 'detailActions', 'formActions', 'run
 // permission 对应 FLOW_PERMISSIONS 的键；HANDLE_TASK 只跳转待办详情，由待办接口自行校验。
 const BUTTONS = {
   [DOCUMENT_FLOW_ACTION.START]: { label: '提交审批', variant: 'primary', permission: 'start' },
-  [DOCUMENT_FLOW_ACTION.RESUBMIT]: { label: '重新提交', variant: 'primary', permission: 'start' },
+  [DOCUMENT_FLOW_ACTION.RESUBMIT]: { label: '重新提交', variant: 'primary', permission: 'resubmit' },
   [DOCUMENT_FLOW_ACTION.WITHDRAW]: { label: '撤回', variant: 'secondary', permission: 'withdraw' },
   [DOCUMENT_FLOW_ACTION.HANDLE]: { label: '去审批', variant: 'primary', permission: '' },
 }
@@ -39,7 +39,7 @@ export function buildDocumentFlowButtons(runtime, can = () => true) {
     const preset = BUTTONS[actionType]
     if (!preset) continue
     if (preset.permission && !can(preset.permission)) {
-      if (preset.permission === 'start') hint = NO_START_PERMISSION_HINT
+      if (preset.permission === 'start' || preset.permission === 'resubmit') hint = NO_START_PERMISSION_HINT
       continue
     }
     if (buttons.some(button => button.actionType === actionType)) continue

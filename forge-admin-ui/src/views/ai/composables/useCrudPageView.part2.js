@@ -103,6 +103,7 @@ export function applyCrudPageViewPart2(props, emit, deps = {}) {
       childrenConfig: transformChildrenConfig(masterDetailConfig.children || []),
       detailPanels: options.detailPanels || cfg.detailPanels || [],
       apiConfig,
+      operationAccess: cfg.operationAccess,
       options,
       rowKey: cfg.rowKey || 'id',
       formOpenMode,
