@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -54,6 +55,21 @@ class DynamicCrudExcelValueAdapterTest {
 
         assertTrue(result.getErrors().isEmpty());
         assertEquals(7, imported.get(0).get("status"));
+    }
+
+    @Test
+    void dictionaryLookupUsesOffsetFetchOnSqlServer() {
+        String mysql = DynamicCrudExcelValueAdapter.dictValueLookupSql(false, true);
+        assertTrue(mysql.contains("AND tenant_id = :tenantId"), mysql);
+        assertTrue(mysql.contains("LIMIT 1"), mysql);
+        assertFalse(mysql.contains("FETCH"), mysql);
+
+        String sqlServer = DynamicCrudExcelValueAdapter.dictValueLookupSql(true, false);
+        assertFalse(sqlServer.contains("tenant_id"), sqlServer);
+        assertTrue(sqlServer.contains("ORDER BY CASE WHEN dict_label = :value THEN 0 ELSE 1 END, dict_sort ASC"),
+                sqlServer);
+        assertTrue(sqlServer.contains("OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"), sqlServer);
+        assertFalse(sqlServer.contains("LIMIT"), sqlServer);
     }
 
     @Test

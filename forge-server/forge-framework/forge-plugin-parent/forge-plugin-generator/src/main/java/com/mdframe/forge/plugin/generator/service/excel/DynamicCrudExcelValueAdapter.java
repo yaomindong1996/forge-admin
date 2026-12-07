@@ -2,6 +2,7 @@ package com.mdframe.forge.plugin.generator.service.excel;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mdframe.forge.plugin.generator.dto.DynamicCrudImportResult;
+import com.mdframe.forge.plugin.generator.service.JdbcLimit;
 import com.mdframe.forge.starter.core.exception.BusinessException;
 import com.mdframe.forge.starter.excel.model.ImportTemplateColumn;
 import com.mdframe.forge.starter.tenant.context.TenantContextHolder;
@@ -43,6 +44,9 @@ public class DynamicCrudExcelValueAdapter {
 
     private final ObjectMapper objectMapper;
     private final NamedParameterJdbcTemplate namedJdbcTemplate;
+
+    /** 探测失败时不缓存，避免短暂拿不到连接就把 SQL Server 永久当成 MySQL。 */
+    private volatile Boolean sqlServerPlatform;
 
     public List<Map<String, Object>> buildImportRows(List<DynamicCrudExcelRow> rows,
                                                       Map<Integer, DynamicCrudExcelColumn> headerMapping,
@@ -149,23 +153,47 @@ public class DynamicCrudExcelValueAdapter {
         if (StringUtils.isBlank(dictType) || StringUtils.isBlank(labelOrValue)) {
             return null;
         }
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("dictType", dictType)
+                .addValue("value", labelOrValue);
+        Long tenantId = TenantContextHolder.getTenantId();
+        if (tenantId != null) {
+            params.addValue("tenantId", tenantId);
+        }
+        List<String> values = namedJdbcTemplate.queryForList(
+                dictValueLookupSql(sqlServerPlatform(), tenantId != null), params, String.class);
+        return values.isEmpty() ? null : values.get(0);
+    }
+
+    /**
+     * 字典标签转值只取最匹配的一行。平台库走 JDBC，SQL Server 不接受 LIMIT，
+     * 导入含字典列的表格时整单会被校验失败拦下。
+     */
+    static String dictValueLookupSql(boolean sqlServer, boolean filterTenant) {
         StringBuilder sql = new StringBuilder("""
                 SELECT dict_value
                 FROM sys_dict_data
                 WHERE dict_type = :dictType
                   AND (dict_label = :value OR dict_value = :value)
                 """);
-        MapSqlParameterSource params = new MapSqlParameterSource()
-                .addValue("dictType", dictType)
-                .addValue("value", labelOrValue);
-        Long tenantId = TenantContextHolder.getTenantId();
-        if (tenantId != null) {
+        if (filterTenant) {
             sql.append(" AND tenant_id = :tenantId");
-            params.addValue("tenantId", tenantId);
         }
-        sql.append(" ORDER BY CASE WHEN dict_label = :value THEN 0 ELSE 1 END, dict_sort ASC LIMIT 1");
-        List<String> values = namedJdbcTemplate.queryForList(sql.toString(), params, String.class);
-        return values.isEmpty() ? null : values.get(0);
+        sql.append(" ORDER BY CASE WHEN dict_label = :value THEN 0 ELSE 1 END, dict_sort ASC");
+        return JdbcLimit.appendRowLimit(sql.toString(), sqlServer, "1");
+    }
+
+    private boolean sqlServerPlatform() {
+        Boolean cached = sqlServerPlatform;
+        if (cached != null) {
+            return cached;
+        }
+        Boolean detected = JdbcLimit.detectSqlServer(namedJdbcTemplate);
+        if (detected == null) {
+            return false;
+        }
+        sqlServerPlatform = detected;
+        return detected;
     }
 
     private Object normalizeExportCellValue(DynamicCrudExcelColumn column, Object value) {
