@@ -1,49 +1,56 @@
 <template>
-  <div class="dataset-studio">
-    <!-- 分类与列表共用主从工作区，保持单一高度链 -->
-    <MasterDetailWorkspace :aside-width="228" class="dataset-workspace">
+  <div class="dataset-page">
+    <!-- 分类树 + 列表：统一 MasterDetail 工作台，对齐系统页连体布局 -->
+    <MasterDetailWorkspace
+      persist-key="data-dataset"
+      :aside-width="260"
+      :min-aside-width="220"
+      class="dataset-workspace"
+    >
       <template #aside>
-        <aside class="workspace-sidebar">
-          <div class="sidebar-head">
-            <h3>数据集分类</h3>
-            <n-button text size="small" @click="goToCategoryManage">
+        <aside class="dataset-aside" aria-label="数据集分类">
+          <header class="dataset-aside__header">
+            <h2>数据集分类</h2>
+            <NButton quaternary size="small" @click="goToCategoryManage">
               分类管理
-            </n-button>
-          </div>
+            </NButton>
+          </header>
 
-          <div class="sidebar-shortcuts">
-            <button
-              class="scope-chip"
-              :class="{ active: activeCategoryScope === 'all' }"
-              type="button"
+          <div class="dataset-aside__scopes" role="group" aria-label="分类范围">
+            <NButton
+              size="tiny"
+              :type="activeCategoryScope === 'all' ? 'primary' : 'default'"
+              :secondary="activeCategoryScope === 'all'"
               @click="selectAllCategories"
             >
               全部数据集
-            </button>
-            <button
-              class="scope-chip"
-              :class="{ active: activeCategoryScope === 'uncategorized' }"
-              type="button"
+            </NButton>
+            <NButton
+              size="tiny"
+              :type="activeCategoryScope === 'uncategorized' ? 'primary' : 'default'"
+              :secondary="activeCategoryScope === 'uncategorized'"
               @click="selectUncategorized"
             >
               未分类
-            </button>
+            </NButton>
           </div>
 
           <NInput
             v-model:value="categoryKeyword"
-            placeholder="搜索分类名称或编码"
+            size="small"
             clearable
-            class="category-search"
+            placeholder="搜索分类名称或编码"
+            :input-props="{ 'aria-label': '搜索分类名称或编码' }"
+            class="dataset-aside__search"
           >
             <template #prefix>
-              <i class="i-material-symbols:search-rounded" />
+              <i class="i-lucide:search" aria-hidden="true" />
             </template>
           </NInput>
 
-          <div class="category-tree-shell">
-            <n-empty v-if="categoryTreeNodes.length === 0" description="暂无分类，请前往分类管理页配置" size="small" />
-            <n-tree
+          <div class="dataset-aside__tree" role="region" aria-label="可滚动的分类树">
+            <NEmpty v-if="categoryTreeNodes.length === 0" description="暂无分类，请前往分类管理页配置" size="small" />
+            <NTree
               v-else
               block-line
               :data="categoryTreeNodes"
@@ -52,89 +59,102 @@
               @update:selected-keys="handleCategoryTreeSelect"
             />
           </div>
-
-          <div v-if="selectedCategoryNode" class="category-detail-card">
-            <div class="category-detail-top">
-              <div>
-                <div class="category-detail-name">
-                  {{ selectedCategoryNode.categoryName }}
-                </div>
-                <div class="category-detail-code">
-                  {{ selectedCategoryNode.categoryCode }}
-                </div>
-              </div>
-              <DictTag
-                :options="statusOptions"
-                :value="selectedCategoryNode.status"
-                size="small"
-                :bordered="false"
-                force-tag
-              />
-            </div>
-            <p class="category-detail-desc">
-              {{ selectedCategoryNode.description || '当前分类暂无补充说明。' }}
-            </p>
-          </div>
         </aside>
       </template>
 
-      <section class="workspace-main">
-        <div class="main-toolbar">
-          <div class="toolbar-title-row">
-            <h3>数据集列表</h3>
-            <div class="toolbar-title-meta">
-              <span class="toolbar-scope">{{ activeCategoryScopeLabel }}</span>
-              <n-button text @click="applySearch">
-                刷新
-              </n-button>
-              <n-button type="primary" @click="handleAddDataset">
-                新增数据集
-              </n-button>
-            </div>
-          </div>
-
-          <div class="toolbar-filters">
+      <section class="dataset-main" aria-label="数据集列表">
+        <!-- 工具栏：查询主色 / 重置次要，与流程模型等页一致 -->
+        <div class="dataset-toolbar">
+          <div class="dataset-toolbar__filters" role="search" aria-label="数据集查询">
             <NInput
               v-model:value="queryForm.datasetName"
-              class="toolbar-filter toolbar-filter--keyword"
+              size="small"
               clearable
+              class="dataset-toolbar__search"
               placeholder="搜索数据集名称"
+              :input-props="{ 'aria-label': '搜索数据集名称' }"
               @keydown.enter="applySearch"
             >
               <template #prefix>
-                <i class="i-material-symbols:search-rounded" />
+                <i class="i-lucide:search" aria-hidden="true" />
               </template>
             </NInput>
-            <n-button @click="applySearch">
-              搜索
-            </n-button>
-            <n-popover v-model:show="filtersVisible" trigger="click" placement="bottom-start">
+            <NButton size="small" type="primary" @click="applySearch">
+              查询
+            </NButton>
+            <NButton size="small" secondary @click="handleResetFilters">
+              重置
+            </NButton>
+            <NPopover v-model:show="filtersVisible" trigger="click" placement="bottom-start" :show-arrow="false">
               <template #trigger>
-                <n-button :type="filterCount ? 'primary' : 'default'" secondary>
+                <NButton size="small" :type="filterCount ? 'primary' : 'default'" :secondary="!!filterCount">
                   <template #icon>
-                    <i class="i-material-symbols:filter-alt-outline" />
+                    <i class="i-lucide:list-filter" aria-hidden="true" />
                   </template>
-                  筛选{{ filterCount ? `（${filterCount}）` : '' }}
-                </n-button>
+                  筛选{{ filterCount ? ` (${filterCount})` : '' }}
+                </NButton>
               </template>
               <div class="dataset-filters-panel">
-                <label>数据连接<NSelect v-model:value="queryForm.connectionId" clearable filterable placeholder="全部数据连接" :options="connectionOptions" /></label>
-                <label>数据集类型<NSelect v-model:value="queryForm.datasetType" clearable placeholder="全部类型" :options="datasetTypeOptions" /></label>
-                <label>发布状态<NSelect v-model:value="queryForm.publishStatus" clearable placeholder="全部发布状态" :options="publishStatusOptions" /></label>
-                <div class="dataset-filters-actions">
-                  <n-button @click="handleResetFilters(); filtersVisible = false">
+                <label>
+                  数据连接
+                  <NSelect
+                    v-model:value="queryForm.connectionId"
+                    clearable
+                    filterable
+                    size="small"
+                    placeholder="全部数据连接"
+                    :options="connectionOptions"
+                  />
+                </label>
+                <label>
+                  数据集类型
+                  <NSelect
+                    v-model:value="queryForm.datasetType"
+                    clearable
+                    size="small"
+                    placeholder="全部类型"
+                    :options="datasetTypeOptions"
+                  />
+                </label>
+                <label>
+                  发布状态
+                  <NSelect
+                    v-model:value="queryForm.publishStatus"
+                    clearable
+                    size="small"
+                    placeholder="全部发布状态"
+                    :options="publishStatusOptions"
+                  />
+                </label>
+                <div class="dataset-filters-panel__actions">
+                  <NButton size="small" secondary @click="handleResetFilters(); filtersVisible = false">
                     重置
-                  </n-button>
-                  <n-button type="primary" @click="applySearch(); filtersVisible = false">
-                    应用筛选
-                  </n-button>
+                  </NButton>
+                  <NButton size="small" type="primary" @click="applySearch(); filtersVisible = false">
+                    应用
+                  </NButton>
                 </div>
               </div>
-            </n-popover>
+            </NPopover>
+          </div>
+
+          <div class="dataset-toolbar__actions">
+            <span class="dataset-toolbar__scope">{{ activeCategoryScopeLabel }}</span>
+            <NButton quaternary size="small" title="刷新" aria-label="刷新" @click="applySearch">
+              <template #icon>
+                <i class="i-lucide:refresh-cw" aria-hidden="true" />
+              </template>
+            </NButton>
+            <NButton size="small" type="primary" @click="handleAddDataset">
+              <template #icon>
+                <i class="i-lucide:plus" aria-hidden="true" />
+              </template>
+              新增数据集
+            </NButton>
           </div>
         </div>
 
-        <!-- crudRef 由原查询 composable 和 Pinia 配置面板使用 -->
+        <!-- crudRef 仍由查询 composable / Pinia 配置面板使用 -->
         <AiCrudPage
           :ref="value => crudRef = value"
           class="dataset-crud"
@@ -173,8 +193,8 @@
       </section>
     </MasterDetailWorkspace>
 
-    <!-- 字段与 SQL 预览弹窗 -->
-    <n-modal
+    <!-- 字段配置弹窗 -->
+    <NModal
       v-model:show="fieldModalVisible"
       preset="card"
       :title="fieldModalTitle"
@@ -200,11 +220,11 @@
           </div>
         </div>
 
-        <n-alert v-if="fieldConfigReadonly" type="warning" :show-icon="false" class="field-config-alert">
+        <NAlert v-if="fieldConfigReadonly" type="warning" :show-icon="false" class="field-config-alert">
           当前数据集已发布，字段配置处于只读状态。如需调整，请先下架数据集。
-        </n-alert>
+        </NAlert>
 
-        <n-data-table
+        <NDataTable
           class="field-config-table"
           :columns="fieldColumns"
           :data="fieldRows"
@@ -219,37 +239,37 @@
 
       <template #footer>
         <div class="field-config-footer">
-          <n-button @click="fieldModalVisible = false">
+          <NButton @click="fieldModalVisible = false">
             关闭
-          </n-button>
-          <n-button
+          </NButton>
+          <NButton
             v-if="currentFieldDataset?.publishStatus !== 1"
             secondary
             :loading="fieldLoading"
             @click="handleSyncCurrentFields"
           >
             同步字段
-          </n-button>
-          <n-button
+          </NButton>
+          <NButton
             v-if="currentFieldDataset?.publishStatus !== 1"
             type="primary"
             :loading="fieldSaving"
             @click="handleSaveFieldConfig"
           >
             保存字段配置
-          </n-button>
+          </NButton>
         </div>
       </template>
-    </n-modal>
+    </NModal>
 
-    <n-modal
+    <NModal
       v-model:show="sqlPreviewVisible"
       preset="card"
       title="SQL预览结果"
       :style="{ width: 'min(1000px, calc(100vw - 32px))' }"
       :segmented="{ content: 'soft' }"
     >
-      <n-data-table
+      <NDataTable
         :columns="sqlPreviewColumns"
         :data="sqlPreviewRows"
         :loading="sqlPreviewLoading"
@@ -257,7 +277,7 @@
         :scroll-x="sqlPreviewScrollX"
         size="small"
       />
-    </n-modal>
+    </NModal>
   </div>
 </template>
 

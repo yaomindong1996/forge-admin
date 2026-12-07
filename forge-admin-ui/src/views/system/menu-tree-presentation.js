@@ -1,5 +1,8 @@
 import { h } from 'vue'
 import IconRenderer from '@/components/IconRenderer.vue'
+import { MENU_DROPDOWN_ICONS } from './menu-dropdown-icons'
+
+export { MENU_DROPDOWN_ICONS }
 
 const typeIcons = {
   1: 'i-lucide:folder',
@@ -27,25 +30,72 @@ export function collectExpandableMenuKeys(nodes) {
     : [])
 }
 
+function actionIcon(name) {
+  return () => h('i', { 'class': name, 'aria-hidden': 'true' })
+}
+
 export function getMoreActionOptions(row, current = false) {
+  const visible = Number(row.visible) === 1
   const options = [
-    { key: 'detail', label: current ? '本级详情' : '查看详情' },
-    { key: 'visibility', label: Number(row.visible) === 1 ? '隐藏' : '显示' },
-    { key: 'move', label: '移动到…' },
+    {
+      key: 'detail',
+      label: current ? '本级详情' : '查看详情',
+      icon: actionIcon('i-lucide:info'),
+    },
+    {
+      key: 'visibility',
+      label: visible ? '隐藏' : '显示',
+      icon: actionIcon(visible ? 'i-lucide:eye-off' : 'i-lucide:eye'),
+    },
+    {
+      key: 'move',
+      label: '移动到…',
+      icon: actionIcon('i-lucide:folder-input'),
+    },
   ]
-  if (current)
-    options.unshift({ key: 'edit', label: '编辑本级' })
-  else
-    options.push({ key: 'add', label: '新增子项' })
-  if ([1, 2].includes(Number(row.resourceType)))
-    options.push({ key: 'icon', label: '更换图标' })
-  if (row.path)
-    options.push({ key: 'copyPath', label: '复制路由' })
-  if (row.perms)
-    options.push({ key: 'copyPerms', label: '复制权限标识' })
+  if (current) {
+    options.unshift({
+      key: 'edit',
+      label: '编辑本级',
+      icon: actionIcon('i-lucide:pencil'),
+    })
+  }
+  else {
+    options.push({
+      key: 'add',
+      label: '新增子项',
+      icon: actionIcon('i-lucide:plus'),
+    })
+  }
+  if ([1, 2].includes(Number(row.resourceType))) {
+    options.push({
+      key: 'icon',
+      label: '更换图标',
+      icon: actionIcon('i-lucide:smile'),
+    })
+  }
+  if (row.path) {
+    options.push({
+      key: 'copyPath',
+      label: '复制路由',
+      icon: actionIcon('i-lucide:copy'),
+    })
+  }
+  if (row.perms) {
+    options.push({
+      key: 'copyPerms',
+      label: '复制权限标识',
+      icon: actionIcon('i-lucide:key-round'),
+    })
+  }
   options.push(
     { key: 'delete-divider', type: 'divider' },
-    { key: 'delete', label: '删除', props: { style: { color: 'var(--error-color, #d03050)' } } },
+    {
+      key: 'delete',
+      label: '删除',
+      icon: actionIcon('i-lucide:trash-2'),
+      props: { style: { color: 'var(--error-color, #d03050)' } },
+    },
   )
   return options
 }

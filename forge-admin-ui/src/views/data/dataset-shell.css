@@ -1,11 +1,11 @@
-.dataset-studio {
+/* 数据集页：对齐系统连体工作台，不自加页面级大留白/装饰卡 */
+
+.dataset-page {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   height: 100%;
   min-height: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  color: var(--text-primary, #1d2129);
 }
 
 .dataset-workspace {
@@ -13,216 +13,174 @@
   min-height: 0;
 }
 
-.workspace-sidebar {
+/* —— 左侧分类 —— */
+.dataset-aside {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  padding: 16px 12px;
+  padding: 10px 12px 12px;
   box-sizing: border-box;
-  overflow: auto;
 }
 
-.workspace-main {
+.dataset-aside__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dataset-aside__header h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dataset-aside__scopes {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.dataset-aside__search {
+  flex: none;
+  margin-top: 10px;
+}
+
+.dataset-aside__tree {
+  flex: 1;
+  min-height: 0;
+  margin-top: 10px;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+/* —— 右侧列表 —— */
+.dataset-main {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 16px;
-  box-sizing: border-box;
 }
 
-.workspace-main :deep(.ai-crud-page) {
+.dataset-toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-light);
+  background: var(--bg-primary);
+}
+
+.dataset-toolbar__filters,
+.dataset-toolbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dataset-toolbar__filters {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+}
+
+.dataset-toolbar__actions {
+  flex: none;
+}
+
+.dataset-toolbar__search {
+  width: min(100%, 240px);
+}
+
+.dataset-toolbar__scope {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.dataset-main :deep(.ai-crud-page) {
   flex: 1 1 auto;
   min-height: 0;
 }
 
-.sidebar-head,
-.toolbar-title-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.sidebar-head h3,
-.toolbar-title-row h3 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.sidebar-shortcuts {
-  display: flex;
-  gap: 6px;
-  margin: 16px 0 12px;
-}
-
-.scope-chip {
-  min-height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--border-light, #e5e7eb);
-  border-radius: 6px;
-  color: var(--text-secondary, #4e5969);
-  background: var(--bg-primary, #fff);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.scope-chip.active {
-  color: var(--primary-color, #2563eb);
-  border-color: var(--primary-color, #2563eb);
-  background: var(--bg-tertiary, #f5f7fa);
-}
-
-.category-search {
-  margin-bottom: 12px;
-}
-
-.category-tree-shell {
-  flex: 1;
-  min-height: 100px;
-  overflow: auto;
-}
-
-.category-detail-card {
-  padding-top: 12px;
-  margin-top: 12px;
-  border-top: 1px solid var(--border-light, #e5e7eb);
-}
-
-.category-detail-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  align-items: center;
-}
-
-.category-detail-name {
-  font-size: 13px;
-}
-
-.category-detail-code {
-  font-size: 11px;
-  color: var(--text-tertiary, #86909c);
-}
-
-.category-detail-desc {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: var(--text-tertiary, #86909c);
-  line-height: 1.6;
-}
-
-.main-toolbar {
-  flex-shrink: 0;
-  margin-bottom: 16px;
-}
-
-.toolbar-title-row {
-  margin-bottom: 12px;
-}
-
-.toolbar-title-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.toolbar-scope {
-  font-size: 12px;
-  color: var(--text-tertiary, #86909c);
-}
-
-.toolbar-filters {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.toolbar-filter--keyword {
-  max-width: 320px;
-}
-
-.dataset-crud :deep(.n-data-table-td) {
-  padding: 14px 12px;
-  vertical-align: middle;
-}
-
-.dataset-crud :deep(.n-data-table-th) {
-  font-weight: 500;
-}
-
-.dataset-crud :deep(.system-table-cell) {
-  width: 100%;
-}
-
 .dataset-filters-panel {
-  width: min(300px, calc(100vw - 64px));
   display: grid;
-  gap: 16px;
+  width: min(280px, calc(100vw - 48px));
+  gap: 10px;
   padding: 4px;
 }
 
 .dataset-filters-panel label {
   display: grid;
   gap: 6px;
-  color: var(--text-secondary, #4e5969);
+  color: var(--text-secondary);
   font-size: 12px;
 }
 
-.dataset-filters-actions {
+.dataset-filters-panel__actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   padding-top: 4px;
 }
 
+/* —— 字段配置弹窗（业务弹层，保持紧凑） —— */
 .field-config-head {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
+  justify-content: space-between;
   gap: 16px;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
 .field-config-title {
-  font-size: 15px;
-  font-weight: 500;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .field-config-desc {
-  color: var(--text-tertiary, #86909c);
+  color: var(--text-tertiary);
   font-size: 12px;
-  line-height: 1.6;
+  line-height: 1.5;
 }
 
 .field-config-stats {
   display: flex;
-  gap: 20px;
-  flex-shrink: 0;
+  flex: none;
+  gap: 16px;
 }
 
 .field-config-stat {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .field-config-stat span {
+  color: var(--text-tertiary);
   font-size: 12px;
-  color: var(--text-tertiary, #86909c);
 }
 
 .field-config-stat strong {
-  font-size: 16px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .field-config-alert {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .field-config-footer {
@@ -231,17 +189,16 @@
   gap: 8px;
 }
 
-@media (max-width: 960px) {
-  .workspace-main {
-    min-height: 480px;
+@media (max-width: 760px) {
+  .dataset-toolbar__scope {
+    display: none;
   }
-  .workspace-sidebar {
-    max-height: 36dvh;
+
+  .dataset-toolbar__search {
+    width: 100%;
   }
+
   .field-config-head {
     flex-wrap: wrap;
-  }
-  .toolbar-scope {
-    display: none;
   }
 }

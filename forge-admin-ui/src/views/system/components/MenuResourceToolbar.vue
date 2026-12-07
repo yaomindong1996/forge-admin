@@ -1,5 +1,6 @@
 <script setup>
 import { NButton, NDropdown, NInput, NPopover, NSelect } from 'naive-ui'
+import { h } from 'vue'
 import { useMenuWorkspaceStore } from '@/stores/system/menuWorkspaceStore'
 
 defineProps({
@@ -17,22 +18,39 @@ const type = defineModel('type', { type: Number, default: null })
 const status = defineModel('status', { type: Number, default: null })
 const workspace = useMenuWorkspaceStore()
 
+function actionIcon(name) {
+  return () => h('i', { 'class': name, 'aria-hidden': 'true' })
+}
+
 const batchOptions = [
-  { key: 'move', label: '迁移所选资源' },
-  { key: 'clear', label: '取消选择' },
+  { key: 'move', label: '迁移所选资源', icon: actionIcon('i-lucide:folder-input') },
+  { key: 'clear', label: '取消选择', icon: actionIcon('i-lucide:x') },
   { key: 'divider', type: 'divider' },
-  { key: 'delete', label: '批量删除', props: { style: { color: 'var(--error-color, #d03050)' } } },
+  {
+    key: 'delete',
+    label: '批量删除',
+    icon: actionIcon('i-lucide:trash-2'),
+    props: { style: { color: 'var(--error-color, #d03050)' } },
+  },
 ]
 </script>
 
 <template>
   <div class="resource-toolbar">
     <div class="resource-toolbar__actions">
-      <NButton size="small" type="primary" :disabled="loading" data-assistant-guide="add" @click="emit('add')">
+      <!-- 根目录新增已在左侧「新增」；此处仅保留进入某节点后的「新增子项」 -->
+      <NButton
+        v-if="hasParent"
+        size="small"
+        type="primary"
+        :disabled="loading"
+        data-assistant-guide="add"
+        @click="emit('add')"
+      >
         <template #icon>
           <i class="i-lucide:plus" aria-hidden="true" />
         </template>
-        {{ hasParent ? '新增子项' : '新增顶级菜单' }}
+        新增子项
       </NButton>
       <NDropdown v-if="count" trigger="click" :options="batchOptions" @select="key => emit('batch', key)">
         <NButton size="small" class="resource-selection-bar" :loading="batchLoading">
@@ -42,6 +60,11 @@ const batchOptions = [
           </template>
         </NButton>
       </NDropdown>
+      <span class="resource-toolbar__icon-scan" aria-hidden="true">
+        <i class="i-lucide:folder-input" />
+        <i class="i-lucide:x" />
+        <i class="i-lucide:trash-2" />
+      </span>
     </div>
 
     <div class="resource-toolbar__search">
@@ -95,12 +118,25 @@ const batchOptions = [
   gap: 8px;
 }
 
+.resource-toolbar__icon-scan {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .resource-toolbar {
+  position: relative;
   flex: none;
   flex-wrap: wrap;
   justify-content: space-between;
   padding: 10px 12px;
   border-bottom: 1px solid var(--border-light);
+}
+
+.resource-toolbar__actions {
+  position: relative;
 }
 
 .resource-toolbar__search {

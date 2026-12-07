@@ -218,7 +218,9 @@ ORDER BY installed_rank DESC;
 
 ### 5.14 前端 Vue 页面规范（规模 / 拆分 / Store / 注释）
 
-> 本节为全局硬性约束，适用于所有 AI 生成的与修改的前端代码，违反即打回。细则见 `code-copilot/rules/coding-style.md` §7.4–7.6。
+> 本节为全局硬性约束，适用于所有 AI 生成的与修改的前端代码，违反即打回。细则见 `code-copilot/rules/coding-style.md` §7.4–7.6；界面与操作区见 `forge-admin-ui/DESIGN.md`。
+>
+> **操作类下拉必须带图标**：`NDropdown`、三点「更多」、右键/上下文菜单等每一项操作须有左侧语义图标，禁止纯文字操作项（见 DESIGN.md §6）。
 
 #### 单文件行数上限
 

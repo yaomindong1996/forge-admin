@@ -187,7 +187,7 @@ describe('菜单工作台真实组件编排', () => {
     vm.enterResource(resources[0].children[1])
     await flushPromises()
 
-    const addRoot = wrapper.findAll('.menu-directory__heading button').find(button => button.text() === '新增顶级')
+    const addRoot = wrapper.findAll('.menu-directory__heading button').find(button => button.attributes('aria-label') === '新增顶级菜单')
     await addRoot.trigger('click')
     expect(vm.formData.parentId).toBe(0)
 

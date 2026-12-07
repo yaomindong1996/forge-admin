@@ -70,6 +70,7 @@ python3 scripts/docs-check.py                  # 文档链接/拓扑
 - Never Service 互相注入；跨服务协调上提到 Controller/Facade
 - Always 逻辑删除优先；Never 在模板仓提交企业版（`pnpm check:edition`）
 - Always 提交说明用中文；Always 触及巨型类/SFC 时先拆再堆
+- Always 操作类下拉（`NDropdown` / 三点「更多」/ 上下文菜单）每项带左侧语义图标；见 `forge-admin-ui/DESIGN.md` §6
 - Never 编辑、扩展或批准 `.quality-baseline.json`；`pnpm quality:check` 报 stale 时只允许 `pnpm quality:prune` 后提交
 - `code-copilot/changes/*/tasks.md` 等变更账本：只更新任务状态与执行证据，Never 改写无关描述凑进度
 

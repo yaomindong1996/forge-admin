@@ -13,7 +13,14 @@ const props = defineProps({
 })
 const emit = defineEmits(['addRoot', 'action', 'select', 'update:expandedKeys', 'expand', 'collapse'])
 const keyword = defineModel('keyword', { type: String, default: '' })
-const directoryActions = [{ key: 'expand', label: '展开全部目录' }, { key: 'collapse', label: '收起全部目录' }]
+function actionIcon(name) {
+  return () => h('i', { 'class': name, 'aria-hidden': 'true' })
+}
+
+const directoryActions = [
+  { key: 'expand', label: '展开全部目录', icon: actionIcon('i-lucide:chevrons-up-down') },
+  { key: 'collapse', label: '收起全部目录', icon: actionIcon('i-lucide:chevrons-down-up') },
+]
 const searching = computed(() => Boolean(keyword.value.trim()))
 const searchExpandedKeys = ref([])
 const displayedKeys = computed(() => searching.value ? searchExpandedKeys.value : props.expandedKeys)
@@ -54,13 +61,24 @@ function renderActions({ option, selected }) {
   <section class="menu-directory" aria-label="菜单目录">
     <header class="menu-directory__header">
       <div class="menu-directory__heading">
-        <h2>菜单目录 <span v-if="!loading">{{ count }} 项</span></h2>
+        <div class="menu-directory__title">
+          <h2>菜单目录</h2>
+          <span v-if="!loading" class="menu-directory__count">{{ count }}项</span>
+        </div>
         <div class="menu-directory__heading-actions">
-          <NButton size="small" secondary type="primary" :disabled="loading" @click="emit('addRoot')">
+          <NButton
+            size="small"
+            secondary
+            type="primary"
+            title="新增顶级菜单"
+            aria-label="新增顶级菜单"
+            :disabled="loading"
+            @click="emit('addRoot')"
+          >
             <template #icon>
               <i class="i-lucide:plus" aria-hidden="true" />
             </template>
-            新增顶级
+            新增
           </NButton>
           <NDropdown :options="directoryActions" trigger="click" placement="bottom-end" @select="changeExpansion">
             <NButton quaternary size="small" title="目录操作" aria-label="目录操作" :disabled="loading || !count">
@@ -70,6 +88,11 @@ function renderActions({ option, selected }) {
             </NButton>
           </NDropdown>
         </div>
+        <!-- 静态引用，确保目录下拉图标被 Uno 扫到 -->
+        <span class="menu-directory__icon-scan" aria-hidden="true">
+          <i class="i-lucide:chevrons-up-down" />
+          <i class="i-lucide:chevrons-down-up" />
+        </span>
       </div>
       <NInput
         v-model:value="keyword"
@@ -131,10 +154,21 @@ function renderActions({ option, selected }) {
 }
 
 .menu-directory__heading {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.menu-directory__title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .menu-directory__heading-actions {
@@ -148,13 +182,23 @@ function renderActions({ option, selected }) {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
-.menu-directory__heading h2 span {
-  margin-inline-start: 5px;
+.menu-directory__count {
+  flex: none;
   color: var(--text-tertiary);
   font-size: 12px;
   font-weight: 400;
+  white-space: nowrap;
+}
+
+.menu-directory__icon-scan {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .menu-directory__scroll {
@@ -163,7 +207,48 @@ function renderActions({ option, selected }) {
   padding: 6px 8px;
   overflow: auto;
   overscroll-behavior-y: contain;
-  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.menu-directory__scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.menu-directory__scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.menu-directory__scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+
+@media (hover: hover) {
+  .menu-directory:hover .menu-directory__scroll,
+  .menu-directory:focus-within .menu-directory__scroll {
+    scrollbar-color: color-mix(in srgb, var(--text-tertiary, #94a3b8) 70%, transparent) transparent;
+  }
+
+  .menu-directory:hover .menu-directory__scroll::-webkit-scrollbar-thumb,
+  .menu-directory:focus-within .menu-directory__scroll::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--text-tertiary, #94a3b8) 70%, transparent);
+  }
+
+  .menu-directory:hover .menu-directory__scroll::-webkit-scrollbar-thumb:hover,
+  .menu-directory:focus-within .menu-directory__scroll::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--text-secondary, #64748b) 85%, transparent);
+  }
+}
+
+@media (hover: none) {
+  .menu-directory__scroll {
+    scrollbar-color: color-mix(in srgb, var(--text-tertiary, #94a3b8) 70%, transparent) transparent;
+  }
+
+  .menu-directory__scroll::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--text-tertiary, #94a3b8) 70%, transparent);
+  }
 }
 
 .menu-directory__skeleton {
@@ -175,7 +260,7 @@ function renderActions({ option, selected }) {
 .menu-directory__scroll :deep(.nav-tree-label) {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   padding: 3px 4px;
   font-size: 13px;
@@ -185,6 +270,9 @@ function renderActions({ option, selected }) {
   display: inline-flex;
   flex: none;
   align-items: center;
+  width: 16px;
+  justify-content: center;
+  margin-inline-end: 2px;
   color: var(--text-secondary);
 }
 
@@ -202,7 +290,11 @@ function renderActions({ option, selected }) {
 
 .menu-directory__scroll :deep(.n-tree-node-content__suffix) {
   flex: none;
-  margin-inline-start: 3px;
+  margin-inline-start: 6px;
+}
+
+.menu-directory__scroll :deep(.n-tree-node-switcher) {
+  margin-inline-end: 2px;
 }
 
 @media (hover: hover) {

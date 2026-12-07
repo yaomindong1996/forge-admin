@@ -1,6 +1,6 @@
 <script setup>
 import { NButton, NDropdown } from 'naive-ui'
-import { computed } from 'vue'
+import { computed, h } from 'vue'
 import { getMoreActionOptions } from '../menu-tree-presentation'
 
 const props = defineProps({
@@ -8,6 +8,10 @@ const props = defineProps({
   active: { type: Boolean, default: false },
 })
 const emit = defineEmits(['action'])
+
+function actionIcon(name) {
+  return () => h('i', { 'class': name, 'aria-hidden': 'true' })
+}
 
 const visible = computed(() => Number(props.resource.visible) === 1)
 const shortcuts = computed(() => [
@@ -17,14 +21,25 @@ const shortcuts = computed(() => [
   { key: 'delete', label: '删除', icon: 'i-lucide:trash-2', wide: true },
 ])
 const options = computed(() => [
-  { key: 'addSibling', label: '新增同级' },
-  { key: 'add', label: '新增下级' },
+  { key: 'addSibling', label: '新增同级', icon: actionIcon('i-lucide:list-plus') },
+  { key: 'add', label: '新增下级', icon: actionIcon('i-lucide:plus') },
   ...getMoreActionOptions(props.resource, true),
 ])
 </script>
 
 <template>
   <div class="menu-directory-actions" :class="{ 'is-active': active }" @click.stop @keydown.enter.stop @keydown.space.stop>
+    <!-- 静态 class，确保 Uno 扫到下拉图标（与 menu-dropdown-icons safelist 双保险） -->
+    <span class="menu-directory-actions__icon-scan" aria-hidden="true">
+      <i class="i-lucide:info" />
+      <i class="i-lucide:eye" />
+      <i class="i-lucide:eye-off" />
+      <i class="i-lucide:folder-input" />
+      <i class="i-lucide:list-plus" />
+      <i class="i-lucide:smile" />
+      <i class="i-lucide:copy" />
+      <i class="i-lucide:key-round" />
+    </span>
     <div class="menu-directory-actions__shortcuts">
       <NButton
         v-for="action in shortcuts"
@@ -59,15 +74,25 @@ const options = computed(() => [
 </template>
 
 <style scoped>
+.menu-directory-actions__icon-scan {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .menu-directory-actions {
   display: flex;
   flex: none;
   align-items: center;
+  gap: 4px;
 }
 
 .menu-directory-actions__shortcuts {
   display: none;
   align-items: center;
+  gap: 4px;
 }
 
 .menu-directory-actions.is-active .menu-directory-actions__shortcuts,
@@ -76,7 +101,8 @@ const options = computed(() => [
 }
 
 .menu-directory-actions__button {
-  width: 22px;
+  width: 24px;
+  height: 24px;
   padding-inline: 0;
   color: var(--text-secondary);
 }
