@@ -1,5 +1,5 @@
 import { longestSegmentMidpoint } from './add-button-layout.js'
-import { crossesBox, pathSegments } from './edge-route.js'
+import { crossesBox, nodeClearanceBox, pathSegments } from './edge-route.js'
 import { layoutFlow } from './layout-engine.js'
 import { recomputeBounds } from './orthogonal-path.js'
 
@@ -44,7 +44,7 @@ function layoutBranchSplit(flow, layout, gatewayId) {
     ]
   })
   const boxes = Array.from(layout.nodePositions.values())
-  if (paths.some(points => points && pathSegments(points).some(([a, b]) => boxes.some(box => crossesBox(a, b, box)))))
+  if (paths.some((points, index) => points && crossesNearbyNode(points, boxes, source, targets[index])))
     return
 
   if (paths.some(Boolean))
@@ -57,6 +57,11 @@ function layoutBranchSplit(flow, layout, gatewayId) {
     if (points)
       layout.edgePaths.set(edge.id, { type: 'rounded', points })
   })
+}
+
+function crossesNearbyNode(points, boxes, source, target) {
+  const clearance = boxes.filter(box => box !== source && box !== target).map(nodeClearanceBox)
+  return pathSegments(points).some(([a, b]) => clearance.some(box => crossesBox(a, b, box)))
 }
 
 function canUseBranchSplit(flow, layout, edges, source, targets) {

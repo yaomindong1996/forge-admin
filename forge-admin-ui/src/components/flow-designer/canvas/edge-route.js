@@ -1,6 +1,6 @@
 const CLEARANCE = 16
-const NODE_CROSSING_COST = 10000
-const EDGE_CROSSING_COST = 42
+const NODE_EDGE_GAP = 12
+const EDGE_CROSSING_COST = 80
 const DIRECTIONS = {
   top: { x: 0, y: -1 },
   right: { x: 1, y: 0 },
@@ -98,6 +98,16 @@ export function pathSegments(points = []) {
   return points.slice(1).map((point, index) => [points[index], point])
 }
 
+/** 未连接到的卡片也需要留白，给线宽、箭头和圆角留出空间。 */
+export function nodeClearanceBox(box) {
+  return {
+    x: box.x - NODE_EDGE_GAP,
+    y: box.y - NODE_EDGE_GAP,
+    width: box.width + NODE_EDGE_GAP * 2,
+    height: box.height + NODE_EDGE_GAP * 2,
+  }
+}
+
 function horizontalCorridor(a, b, y) {
   return [{ x: a.x, y }, { x: b.x, y }]
 }
@@ -126,33 +136,26 @@ function edgeInterference(a, b, c, d) {
   return 0
 }
 
-function routeCost(points, boxes, usedSegments) {
+function scoreRoute(points, boxes, clearance, usedSegments) {
   let cost = (points.length - 2) * CLEARANCE
+  let blocked = 0
+  let crowded = 0
+  let interference = 0
   for (let i = 1; i < points.length; i += 1) {
     const a = points[i - 1]
     const b = points[i]
     cost += Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
-    for (const box of boxes) {
-      if (crossesBox(a, b, box))
-        cost += NODE_CROSSING_COST
-    }
+    for (const box of boxes)
+      blocked += Number(crossesBox(a, b, box))
+    for (const box of clearance)
+      crowded += Number(crossesBox(a, b, box))
     for (const [c, d] of usedSegments)
-      cost += edgeInterference(a, b, c, d)
+      interference += edgeInterference(a, b, c, d)
   }
-  return cost
+  return { points, blocked, crowded, interference, cost: cost + interference }
 }
 
-/** 保留指定出入方向，优先找短路径。回线单独走节点外侧，给顺向线留出点击空间。 */
-export function routeBetweenDocks(start, end, source, target, { lane = 0, reverse = false, obstacles, usedSegments = [], returnLane } = {}) {
-  const boxes = obstacles?.length ? obstacles : [source, target]
-  if (!reverse && leavesDock(start, end) && leavesDock(end, start)
-    && !boxes.some(box => crossesBox(start, end, box))
-    && !usedSegments.some(([a, b]) => edgeInterference(start, end, a, b))) {
-    return [{ x: start.x, y: start.y }, { x: end.x, y: end.y }]
-  }
-
-  const a = extend(start, boxes)
-  const b = extend(end, boxes)
+function standardRoutes(start, end, a, b, source, target, lane, reverse) {
   const offset = lane * 14
   const midY = (start.y + end.y) / 2 + offset
   const midX = (start.x + end.x) / 2 + offset
@@ -176,47 +179,77 @@ export function routeBetweenDocks(start, end, source, target, { lane = 0, revers
     verticalCorridor(a, b, gapX),
     horizontalCorridor(a, b, gapY),
   ]
-  if (returnLane != null) {
-    const outside = simplify([start, a, ...verticalCorridor(a, b, returnLane), b, end])
-    if (!pathSegments(outside).some(([p, q]) => boxes.some(box => crossesBox(p, q, box))))
-      return outside
-  }
-  const candidates = [
+  return [
     ...(reverse ? [] : dockRoutes.map(route => [start, ...route, end])),
     ...corridors.map(route => [start, a, ...route, b, end]),
     [start, a, { x: a.x, y: b.y }, b, end],
     [start, a, { x: b.x, y: a.y }, b, end],
   ]
-  let best
-  let bestCost = Infinity
+}
+
+function compareRoutes(a, b) {
+  return a.blocked - b.blocked || a.crowded - b.crowded || a.cost - b.cost
+}
+
+function bestRoute(candidates, { start, end, reverse, boxes, clearance, usedSegments }, best = null) {
   for (const candidate of candidates) {
     const points = simplify(candidate)
-    if (reverse && points.length === 2)
+    if (points.length < (reverse ? 3 : 2) || !leavesDock(start, points[1]) || !leavesDock(end, points.at(-2)))
       continue
-    if (points.length < 2 || !leavesDock(start, points[1]) || !leavesDock(end, points.at(-2)))
+    const score = scoreRoute(points, boxes, clearance, usedSegments)
+    if (!best || compareRoutes(score, best) < 0)
+      best = score
+  }
+  return best
+}
+
+function detours(start, end, a, b, boxes, clearance) {
+  const minX = Math.min(a.x, b.x) - CLEARANCE
+  const maxX = Math.max(a.x, b.x) + CLEARANCE
+  const minY = Math.min(a.y, b.y) - CLEARANCE
+  const maxY = Math.max(a.y, b.y) + CLEARANCE
+  const xs = new Set([
+    Math.min(...boxes.map(box => box.x)) - CLEARANCE,
+    Math.max(...boxes.map(box => box.x + box.width)) + CLEARANCE,
+  ])
+  const ys = new Set([
+    Math.min(...boxes.map(box => box.y)) - CLEARANCE,
+    Math.max(...boxes.map(box => box.y + box.height)) + CLEARANCE,
+  ])
+  for (const box of clearance) {
+    if (box.x > maxX || box.x + box.width < minX || box.y > maxY || box.y + box.height < minY)
       continue
-    const cost = routeCost(points, boxes, usedSegments)
-    if (cost < bestCost) {
-      best = points
-      bestCost = cost
-    }
+    xs.add(box.x).add(box.x + box.width)
+    ys.add(box.y).add(box.y + box.height)
   }
-  if (bestCost >= NODE_CROSSING_COST) {
-    // 跨过其它层时，局部绕路可能仍穿过中间卡片。再试卡片组外侧的通道。
-    const outer = [
-      verticalCorridor(a, b, Math.max(...boxes.map(box => box.x + box.width)) + CLEARANCE),
-      verticalCorridor(a, b, Math.min(...boxes.map(box => box.x)) - CLEARANCE),
-      horizontalCorridor(a, b, Math.max(...boxes.map(box => box.y + box.height)) + CLEARANCE),
-      horizontalCorridor(a, b, Math.min(...boxes.map(box => box.y)) - CLEARANCE),
-    ]
-    for (const corridor of outer) {
-      const points = simplify([start, a, ...corridor, b, end])
-      const cost = routeCost(points, boxes, usedSegments)
-      if (points.length >= 2 && cost < bestCost && leavesDock(start, points[1]) && leavesDock(end, points.at(-2))) {
-        best = points
-        bestCost = cost
-      }
-    }
-  }
-  return best ?? simplify([start, a, { x: a.x, y: b.y }, b, end])
+  return [
+    ...Array.from(xs, x => [start, a, ...verticalCorridor(a, b, x), b, end]),
+    ...Array.from(ys, y => [start, a, ...horizontalCorridor(a, b, y), b, end]),
+  ]
+}
+
+function clearRoute(route) {
+  return route && !route.blocked && !route.crowded
+}
+
+/** 自动连线先避开卡片及其边缘，再按长度和交叉情况选择走线。 */
+export function routeBetweenDocks(start, end, source, target, { lane = 0, reverse = false, obstacles, usedSegments = [], returnLane } = {}) {
+  const boxes = obstacles?.length ? obstacles : [source, target]
+  const clearance = boxes.filter(box => box !== source && box !== target).map(nodeClearanceBox)
+  const options = { start, end, reverse, boxes, clearance, usedSegments }
+  const direct = bestRoute([[start, end]], options)
+  if (clearRoute(direct) && !direct.interference)
+    return direct.points
+
+  const a = extend(start, boxes)
+  const b = extend(end, boxes)
+  const outside = returnLane == null ? null : bestRoute([[start, a, ...verticalCorridor(a, b, returnLane), b, end]], options)
+  if (clearRoute(outside) && !outside.interference)
+    return outside.points
+
+  const candidates = standardRoutes(start, end, a, b, source, target, lane, reverse)
+  let best = bestRoute(candidates, options, outside ?? direct)
+  if (!clearRoute(best) || best.interference)
+    best = bestRoute(detours(start, end, a, b, boxes, clearance), options, best)
+  return best?.points ?? simplify([start, a, { x: a.x, y: b.y }, b, end])
 }

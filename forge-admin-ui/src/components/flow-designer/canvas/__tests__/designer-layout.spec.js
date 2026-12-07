@@ -179,4 +179,35 @@ describe('审批画布展示布局', () => {
     expect(back.points.at(-1).x).toBe(approval.x + approval.width)
     expect(nodePositions.get('B').y).toBe(nodePositions.get('C').y)
   })
+
+  it.each([220, 220.5])('审批 B 到修改节点的线避开审批 A 上沿 %s 及主线', (approvalY) => {
+    const nodes = [
+      ['B', 'approver', 40, 30],
+      ['S', 'start', 507, 52],
+      ['A', 'approver', 240, approvalY],
+      ['R', 'approver', 896, 192],
+      ['E', 'end', 154, 413],
+    ].map(([id, nodeType, x, y]) => ({ id, nodeType, uiPosition: { x, y, ...(nodeType === 'end' ? { w: 20, h: 20 } : {}) } }))
+    const edges = [['SA', 'S', 'A'], ['AB', 'A', 'B'], ['BR', 'B', 'R'], ['BE', 'B', 'E'], ['RA', 'R', 'A']]
+      .map(([id, source, target]) => ({ id, source, target }))
+    const { nodePositions, edgePaths } = layoutDesignerFlow({ nodes, edges })
+    const approval = nodePositions.get('A')
+    const branch = edgePaths.get('BR').points
+    const reserved = { x: approval.x - 12, y: approval.y - 12, width: approval.width + 24, height: approval.height + 24 }
+    const main = ['SA', 'AB'].flatMap(id => pathSegments(edgePaths.get(id).points))
+    const mainLineBounds = main.map(([a, b]) => ({
+      x: Math.min(a.x, b.x) - 1,
+      y: Math.min(a.y, b.y) - 1,
+      width: Math.abs(a.x - b.x) + 2,
+      height: Math.abs(a.y - b.y) + 2,
+    }))
+
+    expect(approval).toMatchObject({ x: 240, y: approvalY })
+    expect(branch[0]).toEqual({ x: 240, y: 58 })
+    expect(branch.at(-1)).toEqual({ x: 896, y: 220 })
+    expect(pathSegments(branch).some(([a, b]) => crossesBox(a, b, reserved))).toBe(false)
+    expect(pathSegments(branch).some(([a, b]) => mainLineBounds.some(box => crossesBox(a, b, box)))).toBe(false)
+    expect(pathSegments(edgePaths.get('BE').points).some(([a, b]) => mainLineBounds.some(box => crossesBox(a, b, box)))).toBe(false)
+    expect(edgePaths.get('RA').feedback).toBe(true)
+  })
 })

@@ -5,6 +5,7 @@ import { buildPathWithWaypoints } from './orthogonal-path.js'
 
 const GATEWAYS = new Set(['condition', 'parallel', 'inclusive'])
 const RETURN_SPACING = 24
+const COLUMN_ALIGNMENT = 32
 
 function sanitizeWaypoints(raw) {
   if (!Array.isArray(raw))
@@ -64,7 +65,9 @@ export function layoutEdgePaths(flow, positions, feedback, hasManual) {
       continue
     const list = outgoing.get(edge.source) || []
     const back = feedback.has(edge.id)
-    const route = { edge, source, target, back, startIndex: list.length, aligned: centerX(source) === centerX(target) }
+    // 同列的正向边优先占用居中端口，向上接入的斜侧边再朝来向错开。
+    const aligned = source.y + source.height <= target.y && Math.abs(centerX(source) - centerX(target)) <= COLUMN_ALIGNMENT
+    const route = { edge, source, target, back, startIndex: list.length, aligned }
     list.push(route)
     outgoing.set(edge.source, list)
     routes.push(route)
