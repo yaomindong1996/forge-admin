@@ -7,6 +7,8 @@
 
 import { NODE_TYPE } from './node-types.js'
 
+export const FLOW_NODE_DRAG_TYPE = 'application/x-forge-flow-node'
+
 export const NODE_MENU_GROUPS = Object.freeze([
   Object.freeze({
     label: '审批流',

@@ -88,7 +88,7 @@ export function simplifyOrthoPoints(points) {
     const next = deduped[i + 1]
     const colinear
       = (Math.abs(prev.x - cur.x) < EPS && Math.abs(cur.x - next.x) < EPS)
-      || (Math.abs(prev.y - cur.y) < EPS && Math.abs(cur.y - next.y) < EPS)
+        || (Math.abs(prev.y - cur.y) < EPS && Math.abs(cur.y - next.y) < EPS)
     if (!colinear)
       out.push({ x: cur.x, y: cur.y })
   }
@@ -124,10 +124,27 @@ function lastSegmentExpanded(pts, horizontal) {
  * 平移第 segIndex 段；返回完整折点（含两端端口）。
  * 拖靠近端口的段时首次插入拐点，之后幂等更新。
  */
+function shiftStraightSegment(a, b, pointer, horizontal) {
+  const along = horizontal ? 'x' : 'y'
+  const across = horizontal ? 'y' : 'x'
+  const delta = b[along] - a[along]
+  const inset = Math.sign(delta) * Math.min(16, Math.abs(delta) / 3)
+  const departure = { ...a, [along]: a[along] + inset }
+  const approach = { ...b, [along]: b[along] - inset }
+  return simplifyOrthoPoints([
+    a,
+    departure,
+    { ...departure, [across]: pointer[across] },
+    { ...approach, [across]: pointer[across] },
+    approach,
+    b,
+  ])
+}
+
 export function moveOrthoSegment(points, segIndex, pointer) {
   if (!points || points.length < 2 || !pointer)
     return clonePoints(points || [])
-  let pts = clonePoints(points)
+  const pts = clonePoints(points)
   if (segIndex < 0 || segIndex >= pts.length - 1)
     return pts
 
@@ -137,6 +154,8 @@ export function moveOrthoSegment(points, segIndex, pointer) {
   const vertical = Math.abs(a.x - b.x) < EPS
   if (!horizontal && !vertical)
     return pts
+  if (pts.length === 2)
+    return shiftStraightSegment(a, b, pointer, horizontal)
 
   const lastSeg = pts.length - 2
 
@@ -285,7 +304,7 @@ export function listCornerBendIndexes(points) {
 
 /**
  * 选中态线段中点胶囊：可上下/左右平移整段（仅横/竖段）
- * @returns {{ segIndex: number, x: number, y: number, horizontal: boolean }[]}
+ * @returns {{ segIndex: number, x: number, y: number, horizontal: boolean }[]} 可拖动线段的索引、方向和中点。
  */
 export function listSegmentMidHandles(points) {
   if (!Array.isArray(points) || points.length < 2)
@@ -314,7 +333,7 @@ export function listSegmentMidHandles(points) {
 /**
  * 鼠标投影到最近「纯横/竖」段上（蓝块跟手）。
  * 必须用「整线最近段」判断：若最近是斜线则返回 null，避免抢走拐点拖动。
- * @returns {{ segIndex: number, x: number, y: number, horizontal: boolean, t: number } | null}
+ * @returns {{ segIndex: number, x: number, y: number, horizontal: boolean, t: number } | null} 命中的横竖线段及投影点。
  */
 export function projectHoverOnOrthoSegment(points, x, y, maxDist = 16) {
   // 先找最近任意段；只有该段本身是横/竖才出蓝块（斜线留给拐点）

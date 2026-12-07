@@ -12,8 +12,9 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
 import { normalizeFlowFieldCatalog, serializeFlowFormPermissions } from '@/utils/flow-field-permissions'
+import { findEdgeInsertionPosition } from './canvas/add-button-layout.js'
+import CanvasLinkPreview from './canvas/CanvasLinkPreview.vue'
 import { layoutDesignerFlow } from './canvas/designer-layout.js'
-import { pointFromDock } from './canvas/edge-dock.js'
 import FlowCanvasHeader from './canvas/FlowCanvasHeader.vue'
 import {
   BranchAddButton,
@@ -25,8 +26,11 @@ import {
   NodeContextMenu,
   NodeRenderer,
 } from './canvas/index.js'
+import { getCanvasNodeSize } from './canvas/layout-engine.js'
+import { GATEWAY_TYPES, isFreeLayout } from './composables/flow-designer-helpers.js'
 import { useFlowDesigner, useFlowHistory } from './composables/index.js'
 import { useApprovalNodeMerge } from './composables/useApprovalNodeMerge.js'
+import { useCanvasBranchOverlays } from './composables/useCanvasBranchOverlays.js'
 import { useFreeCanvasInteraction } from './composables/useFreeCanvasInteraction.js'
 import { NODE_PRESENTATION } from './constants/node-presentation.js'
 import { convertBpmnToJson, convertJsonToBpmn } from './converter/index.js'
@@ -82,83 +86,21 @@ const freeCanvas = useFreeCanvasInteraction({
   readonly: toRef(props, 'readonly'),
   onNodePlaced: (id) => {
     designer.selectedNodeId.value = id
+    if (!drawerVisible.value)
+      return
     drawerNodeId.value = id
     drawerFocusEdgeId.value = null
-    drawerVisible.value = true
   },
 })
 
 /** 预览线 SVG 必须用像素尺寸；width/height=100% 在无高度父级上会变成 0，虚线直接看不见 */
-const linkPreviewSvgSize = computed(() => {
+const overlaySize = computed(() => {
   const b = layoutResult.value.canvasBounds || { maxX: 1000, maxY: 800, minX: 0, minY: 0 }
   const w = Math.ceil(Math.max(Number(b.maxX) || 0, Number(b.minX) || 0, 800) + 400)
   const h = Math.ceil(Math.max(Number(b.maxY) || 0, Number(b.minY) || 0, 600) + 400)
   return {
     width: Number.isFinite(w) ? Math.min(Math.max(w, 1200), 20000) : 1200,
     height: Number.isFinite(h) ? Math.min(Math.max(h, 1200), 20000) : 1200,
-  }
-})
-
-const linkPreview = computed(() => {
-  const state = freeCanvas.linking.value
-  if (!state)
-    return null
-  if (state.mode === 'reconnect') {
-    const fixed = layoutResult.value.nodePositions.get(state.fixedId)
-    if (!fixed)
-      return null
-    const edge = designer.getEdge?.(state.edgeId)
-      || designer.flowJson.value.edges.find(e => e.id === state.edgeId)
-    // 固定端用真实锚点，移动端跟鼠标（与新建连线一致的蓝虚线）
-    const fixedDock = state.which === 'target'
-      ? (edge?.uiSourceDock || null)
-      : (edge?.uiTargetDock || null)
-    const fp = fixedDock
-      ? pointFromDock(fixed, fixedDock)
-      : null
-    const fx = fp?.x ?? (fixed.x + fixed.width / 2)
-    const fy = fp?.y ?? (state.which === 'target' ? fixed.y + fixed.height : fixed.y)
-    if (state.which === 'target') {
-      return {
-        x1: fx,
-        y1: fy,
-        x2: state.x,
-        y2: state.y,
-        tipX: state.x,
-        tipY: state.y,
-      }
-    }
-    return {
-      x1: state.x,
-      y1: state.y,
-      x2: fx,
-      y2: fy,
-      tipX: state.x,
-      tipY: state.y,
-    }
-  }
-  if (!state.sourceId)
-    return null
-  const source = layoutResult.value.nodePositions.get(state.sourceId)
-  if (!source)
-    return null
-  // 从源锚点（指定边或自动底边）拉出蓝虚线
-  let x1 = source.x + source.width / 2
-  let y1 = source.y + source.height
-  if (state.sourceDock?.side) {
-    const p = pointFromDock(source, state.sourceDock)
-    if (p) {
-      x1 = p.x
-      y1 = p.y
-    }
-  }
-  return {
-    x1,
-    y1,
-    x2: state.x,
-    y2: state.y,
-    tipX: state.x,
-    tipY: state.y,
   }
 })
 
@@ -186,6 +128,20 @@ function onDesignerNodeClick(node) {
     return
   freeCanvas.clearEdgeSelection()
   handleNodeClick(node)
+}
+
+function onCanvasClick(event) {
+  const target = event.target
+  if (target === canvasRef.value?.containerRef || target?.classList?.contains('canvas-transform'))
+    freeCanvas.clearEdgeSelection()
+}
+
+function clearDesignerInteraction() {
+  freeCanvas.setTool('select')
+  drawerVisible.value = false
+  drawerNodeId.value = null
+  drawerFocusEdgeId.value = null
+  contextMenu.value.visible = false
 }
 
 // 侧栏展开后按剩余画布重算适配，不让当前节点藏到配置区背后。
@@ -271,6 +227,7 @@ async function importXml(xml) {
   emit('importStart')
   try {
     const json = convertBpmnToJson(xml)
+    clearDesignerInteraction()
     // 未声明自由布局时清掉残留坐标，避免旧 Diagram Bounds 把树状流程拖成蜘蛛网
     if (!json.config?.freeLayout) {
       for (const node of json.nodes || [])
@@ -601,13 +558,20 @@ function handleNodeAdd(node, type) {
   }
 }
 
+function insertOnSelectedEdge(edgeId, type) {
+  const { edgePaths, nodePositions } = layoutResult.value
+  const position = isFreeLayout(designer.flowJson.value)
+    ? findEdgeInsertionPosition(edgePaths.get(edgeId)?.points, getCanvasNodeSize(type), nodePositions)
+    : null
+  return designer.insertNodeOnEdge(edgeId, type, position)
+}
+
 /** 底部工具栏「＋」：有选中节点/边则串入链路，否则放置游离节点（网关仍需锚点） */
 function handleToolbarAddNode(type) {
   if (props.readonly || !type)
     return
   history.snapshot()
   try {
-    const gatewayTypes = new Set(['condition', 'parallel', 'inclusive'])
     const selectedId = designer.selectedNodeId.value
     const selected = selectedId ? designer.getNode(selectedId) : null
     const edgeId = freeCanvas.selectedEdgeId.value
@@ -617,12 +581,12 @@ function handleToolbarAddNode(type) {
 
     let newId
     if (edge?.source) {
-      newId = designer.addNode(edge.source, type)
+      newId = insertOnSelectedEdge(edge.id, type)
     }
     else if (selected && selected.nodeType !== 'end') {
       newId = designer.addNode(selected.id, type)
     }
-    else if (gatewayTypes.has(type)) {
+    else if (GATEWAY_TYPES.has(type)) {
       const start = designer.flowJson.value.nodes.find(n => n.nodeType === 'start')
       if (!start)
         throw new Error('缺少开始节点，无法添加分支')
@@ -643,19 +607,10 @@ function handleToolbarAddNode(type) {
   }
 }
 
-function handleDrawerSave(patch, nodeId) {
+function handleDrawerSave(patch, nodeId, edgeUpdates) {
   history.snapshot()
   try {
-    designer.updateNode(nodeId, patch)
-  }
-  catch (e) {
-    console.warn(e)
-  }
-}
-
-function handleDrawerEdgeUpdate(edgeId, patch) {
-  try {
-    designer.updateEdge(edgeId, patch)
+    designer.updateNode(nodeId, patch, edgeUpdates)
   }
   catch (e) {
     console.warn(e)
@@ -678,77 +633,6 @@ function handleAddBranch(gatewayId) {
   }
 }
 
-function nodeCenterX(pos) {
-  return pos.x + pos.width / 2
-}
-
-function branchLaneY(gatewayPos, targetPos) {
-  return (gatewayPos.y + gatewayPos.height + targetPos.y) / 2
-}
-
-function segmentLength(a, b) {
-  if (!a || !b)
-    return 0
-  return Math.hypot(b.x - a.x, b.y - a.y)
-}
-
-function findLongestSegment(points, predicate) {
-  let best = null
-  for (let i = 1; i < points.length; i += 1) {
-    const a = points[i - 1]
-    const b = points[i]
-    if (!predicate(a, b))
-      continue
-    const length = segmentLength(a, b)
-    if (!best || length > best.length)
-      best = { a, b, length }
-  }
-  return best
-}
-
-function branchHeaderPosition(edge, gatewayPos, targetPos) {
-  const path = layoutResult.value.edgePaths.get(edge.id)?.points || []
-  const horizontal = findLongestSegment(path, (a, b) => Math.abs(a.y - b.y) < 1 && Math.abs(a.x - b.x) > 24)
-  if (horizontal) {
-    return {
-      x: (horizontal.a.x + horizontal.b.x) / 2,
-      y: horizontal.a.y - 18,
-    }
-  }
-
-  const vertical = findLongestSegment(path, (a, b) => Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) > 24)
-  if (vertical) {
-    const gatewayCenterX = nodeCenterX(gatewayPos)
-    const targetCenterX = nodeCenterX(targetPos)
-    const labelOnLeft = Math.abs(gatewayCenterX - targetCenterX) < 1 || targetCenterX <= gatewayCenterX
-    return {
-      x: targetCenterX + (labelOnLeft ? -86 : 86),
-      y: (vertical.a.y + vertical.b.y) / 2,
-    }
-  }
-
-  const gatewayCenterX = nodeCenterX(gatewayPos)
-  const targetCenterX = nodeCenterX(targetPos)
-  return {
-    x: Math.abs(gatewayCenterX - targetCenterX) < 1 ? targetCenterX - 86 : (gatewayCenterX + targetCenterX) / 2,
-    y: branchLaneY(gatewayPos, targetPos),
-  }
-}
-
-function avoidHeaderCollision(position, placed) {
-  const next = { ...position }
-  let guard = 0
-  while (
-    guard < 8
-    && placed.some(item => Math.abs(item.x - next.x) < 128 && Math.abs(item.y - next.y) < 30)
-  ) {
-    next.y += 30
-    guard += 1
-  }
-  placed.push(next)
-  return next
-}
-
 /** 选中连线时隐藏两端节点中心端口，避免与线端点圆左右错位叠双圈 */
 function shouldShowNodePorts(nodeId) {
   if (reconnectingState.value || freeCanvas.tool.value === 'connect' || freeCanvas.linking.value?.mode === 'new')
@@ -762,68 +646,14 @@ function shouldShowNodePorts(nodeId) {
   return edge.source !== nodeId && edge.target !== nodeId
 }
 
-const branchHeaders = computed(() => {
-  const out = []
-  const placed = []
-  for (const node of designer.flowJson.value.nodes) {
-    if (!['condition', 'parallel', 'inclusive'].includes(node.nodeType))
-      continue
-    const gwPos = layoutResult.value.nodePositions.get(node.id)
-    if (!gwPos)
-      continue
-    for (const edge of designer.getOutgoingEdges(node.id)) {
-      const targetPos = layoutResult.value.nodePositions.get(edge.target)
-      if (!targetPos)
-        continue
-      const cardPosition = layoutResult.value.branchCards.get(edge.id)
-      const position = cardPosition || branchHeaderPosition(edge, gwPos, targetPos)
-      out.push({
-        edge,
-        // 条件/并行出口只是线的标注，不用大卡片冒充节点
-        card: false,
-        compact: true,
-        index: designer.getOutgoingEdges(node.id).findIndex(item => item.id === edge.id) + 1,
-        gatewayType: node.nodeType,
-        position: avoidHeaderCollision(position, placed),
-      })
-    }
-  }
-  return out
-})
+function isPortActive(nodeId) {
+  const link = freeCanvas.linking.value
+  return link
+    ? link.fixedId === nodeId || link.hoveredId === nodeId
+    : freeCanvas.tool.value === 'connect'
+}
 
-const branchAddButtons = computed(() => {
-  const out = []
-  for (const node of designer.flowJson.value.nodes) {
-    if (node.nodeType !== 'condition')
-      continue
-    const gwPos = layoutResult.value.nodePositions.get(node.id)
-    if (!gwPos)
-      continue
-    const outgoing = designer.getOutgoingEdges(node.id)
-    const targetPositions = outgoing
-      .map(edge => layoutResult.value.nodePositions.get(edge.target))
-      .filter(Boolean)
-    if (!targetPositions.length)
-      continue
-    const gatewayBottomY = gwPos.y + gwPos.height
-    const downstreamTargets = targetPositions
-      .filter(pos => pos.y >= gatewayBottomY)
-      .sort((a, b) => a.y - b.y)
-    const anchorTarget = downstreamTargets[0]
-      || targetPositions
-        .slice()
-        .sort((a, b) => Math.abs(a.y - gatewayBottomY) - Math.abs(b.y - gatewayBottomY))[0]
-    out.push({
-      gatewayId: node.id,
-      position: {
-        x: nodeCenterX(gwPos),
-        y: layoutResult.value.branchJunctions.get(node.id)
-          ?? (anchorTarget ? Math.min(branchLaneY(gwPos, anchorTarget), gatewayBottomY + 40) : gatewayBottomY + 40),
-      },
-    })
-  }
-  return out
-})
+const { branchHeaders, branchAddButtons } = useCanvasBranchOverlays(designer, layoutResult)
 
 const mergeMarkers = computed(() => {
   const out = []
@@ -859,6 +689,7 @@ function getXML(_formatted = false) {
 }
 
 function reset() {
+  clearDesignerInteraction()
   designer.reset()
   history.clear()
 }
@@ -935,7 +766,7 @@ onBeforeUnmount(() => {
       :content-bounds="layoutResult.canvasBounds"
       @canvas-drop="freeCanvas.onCanvasDrop"
       @canvas-drag-over="freeCanvas.onCanvasDragOver"
-      @canvas-click="(e) => { if (!e?.target?.closest?.('[data-node-id], .edge-path, .edge-endpoint, .edge-endpoint-group, .edge-bend, .edge-seg-handle')) freeCanvas.clearEdgeSelection() }"
+      @canvas-click="onCanvasClick"
     >
       <template #overlay>
         <FlowCanvasHeader
@@ -971,47 +802,14 @@ onBeforeUnmount(() => {
           @bend-down="freeCanvas.onBendDown"
           @segment-down="freeCanvas.onSegmentDown"
         />
-        <!-- 蓝虚线预览（新建/改接共用），盖在最上层 -->
-        <svg
-          v-if="linkPreview"
-          class="link-preview pointer-events-none absolute left-0 top-0 overflow-visible"
-          :width="linkPreviewSvgSize.width"
-          :height="linkPreviewSvgSize.height"
-          :viewBox="`0 0 ${linkPreviewSvgSize.width} ${linkPreviewSvgSize.height}`"
-          style="z-index: 50"
-        >
-          <line
-            :x1="linkPreview.x1"
-            :y1="linkPreview.y1"
-            :x2="linkPreview.x2"
-            :y2="linkPreview.y2"
-            stroke="#356de0"
-            stroke-width="2"
-            stroke-dasharray="6 4"
-            stroke-linecap="round"
-          />
-          <circle
-            :cx="linkPreview.x1"
-            :cy="linkPreview.y1"
-            r="3.5"
-            fill="#356de0"
-          />
-          <circle
-            :cx="linkPreview.tipX"
-            :cy="linkPreview.tipY"
-            r="5"
-            fill="#fff"
-            stroke="#356de0"
-            stroke-width="2"
-          />
-        </svg>
+        <CanvasLinkPreview :link="freeCanvas.linking.value" :size="overlaySize" />
         <!-- 拖拽对齐标线：横/竖对齐或近似直线时出现 -->
         <svg
           v-if="freeCanvas.alignmentGuides.value.length"
           class="alignment-guides pointer-events-none absolute left-0 top-0 overflow-visible"
-          :width="linkPreviewSvgSize.width"
-          :height="linkPreviewSvgSize.height"
-          :viewBox="`0 0 ${linkPreviewSvgSize.width} ${linkPreviewSvgSize.height}`"
+          :width="overlaySize.width"
+          :height="overlaySize.height"
+          :viewBox="`0 0 ${overlaySize.width} ${overlaySize.height}`"
           style="z-index: 45"
         >
           <line
@@ -1038,7 +836,8 @@ onBeforeUnmount(() => {
           :readonly="readonly"
           :outgoing-count="designer.getOutgoingEdges(node.id).length"
           :show-ports="shouldShowNodePorts(node.id)"
-          :ports-active="Boolean(reconnectingState) || freeCanvas.tool.value === 'connect' || freeCanvas.linking.value?.mode === 'new'"
+          :ports-active="isPortActive(node.id)"
+          :connect-target="freeCanvas.linking.value?.hoveredId === node.id"
           :reattach-which="reconnectingState?.which || (freeCanvas.linking.value?.mode === 'new' ? 'target' : null)"
           :connect-source="freeCanvas.linking.value?.mode === 'new' && freeCanvas.linking.value?.sourceId === node.id"
           @click="onDesignerNodeClick"
@@ -1070,6 +869,7 @@ onBeforeUnmount(() => {
           v-for="btn in branchAddButtons"
           :key="`branch-add-${btn.gatewayId}`"
           :position="btn.position"
+          :label="btn.label"
           :readonly="readonly"
           @click="handleAddBranch(btn.gatewayId)"
         />
@@ -1107,7 +907,6 @@ onBeforeUnmount(() => {
       :mount-to="panelHost"
       @update:visible="handleDrawerVisibleUpdate"
       @save="handleDrawerSave"
-      @update:edge="handleDrawerEdgeUpdate"
     />
   </div>
 </template>
@@ -1118,9 +917,6 @@ onBeforeUnmount(() => {
   min-width: 0;
   min-height: 0;
   background: var(--bg-secondary, #f6f8fb);
-}
-.link-preview {
-  z-index: 2;
 }
 .ding-flow-designer > :deep(.flow-canvas) {
   flex: 1;

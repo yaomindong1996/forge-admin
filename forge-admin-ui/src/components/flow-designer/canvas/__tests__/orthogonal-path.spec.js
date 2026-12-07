@@ -42,6 +42,43 @@ describe('buildOrthogonalPath', () => {
     expect(path.points.length).toBeGreaterThan(2)
   })
 
+  it('底边出线接到上方节点顶边时，从节点外侧绕行', () => {
+    const source = { x: 0, y: 120, width: 100, height: 40 }
+    const target = { x: 0, y: 0, width: 100, height: 40 }
+    const { points } = buildOrthogonalPath(source, target, {
+      sourceDock: { side: 'bottom', t: 0.5 },
+      targetDock: { side: 'top', t: 0.5 },
+    })
+    expect(points[0]).toEqual({ x: 50, y: 160 })
+    expect(points[1].y).toBeGreaterThan(160)
+    expect(points.at(-2).y).toBeLessThan(0)
+    expect(points.at(-1)).toEqual({ x: 50, y: 0 })
+    expect(points.some(point => point.x < 0 || point.x > 100)).toBe(true)
+  })
+
+  it('两个节点只相隔 8px 时，从侧边绕到缝隙再接上沿', () => {
+    const source = { x: 80, y: 80, width: 200, height: 56 }
+    const target = { x: 80, y: 144, width: 200, height: 56 }
+    const { points } = buildOrthogonalPath(source, target, {
+      sourceDock: { side: 'left', t: 0.5 },
+      targetDock: { side: 'top', t: 0.5 },
+    })
+    expect(points[1].x).toBeLessThan(80)
+    expect(points.at(-2).y).toBeGreaterThan(136)
+    expect(points.at(-2).y).toBeLessThan(144)
+  })
+
+  it('卡片左右错位时，底出顶入使用卡片之间的走线空间', () => {
+    const source = { x: 80, y: 80, width: 200, height: 56 }
+    const target = { x: 310, y: 108, width: 200, height: 56 }
+    const { points } = buildOrthogonalPath(source, target, {
+      sourceDock: { side: 'bottom', t: 0.5 },
+      targetDock: { side: 'top', t: 0.5 },
+    })
+    expect(points.filter(point => point.x > 280 && point.x < 310)).toHaveLength(2)
+    expect(points.at(-2)).toMatchObject({ x: 410, y: 92 })
+  })
+
   it('结束节点：旁侧齐平也接到顶心，不挂左边', () => {
     const end = { x: 200, y: 40, width: 20, height: 20 }
     const path = buildOrthogonalPath(

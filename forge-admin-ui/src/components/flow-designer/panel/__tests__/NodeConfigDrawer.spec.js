@@ -1,7 +1,9 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { getNodePresentation } from '../../constants/node-presentation.js'
+import AdvancedConfig from '../AdvancedConfig.vue'
 import BasicConfig from '../BasicConfig.vue'
+import ConditionConfig from '../ConditionConfig.vue'
 import NodeConfigDrawer from '../NodeConfigDrawer.vue'
 import ServiceConfig from '../ServiceConfig.vue'
 
@@ -17,6 +19,7 @@ const stubs = {
     template: '<button type="button" @click="$emit(\'click\')"><slot /></button>',
   },
   'ApproverConfig': true,
+  'ConditionConfig': true,
 }
 
 function mountDrawer(extra = {}) {
@@ -79,5 +82,35 @@ describe('nodeConfigDrawer 布局与草稿契约', () => {
     expect(readonly.vm.commitDraft()).toBe(false)
     expect(readonly.emitted('save')).toBeUndefined()
     readonly.unmount()
+  })
+
+  it('条件编辑先写抽屉草稿，重新打开前取消会丢弃草稿', async () => {
+    const condition = amount => '$' + `{amount > ${amount}}`
+    const outgoingEdges = [{ id: 'F1', condition: condition(100) }]
+    const wrapper = mountDrawer({ node: { id: 'G', nodeType: 'condition', config: {} }, outgoingEdges })
+    const field = wrapper.findComponent(ConditionConfig)
+    field.vm.$emit('update:edge', 'F1', { condition: condition(200) })
+    await wrapper.vm.$nextTick()
+    expect(outgoingEdges[0].condition).toBe(condition(100))
+    expect(field.props('outgoingEdges')[0].condition).toBe(condition(200))
+    await wrapper.setProps({ visible: false })
+    await wrapper.setProps({ visible: true })
+    expect(field.props('outgoingEdges')[0].condition).toBe(condition(100))
+    field.vm.$emit('update:edge', 'F1', { condition: condition(300) })
+    wrapper.vm.commitDraft()
+    expect(wrapper.emitted('save')[0][2]).toEqual([['F1', { condition: condition(300) }]])
+    wrapper.unmount()
+  })
+
+  it('输出高级节点编辑后的原始 XML', async () => {
+    const original = { id: 'A1', nodeType: 'advanced', config: {}, rawXml: '<bpmn:manualTask id="A1"/>' }
+    const rawXml = '<bpmn:manualTask id="A1" name="人工复核"/>'
+    const wrapper = mountDrawer({ node: original })
+    wrapper.findComponent(AdvancedConfig).vm.$emit('update:node', { ...original, rawXml })
+    await wrapper.vm.$nextTick()
+    wrapper.vm.commitDraft()
+    expect(wrapper.emitted('save')[0][0].rawXml).toBe(rawXml)
+    expect(original.rawXml).not.toBe(rawXml)
+    wrapper.unmount()
   })
 })

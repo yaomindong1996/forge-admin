@@ -1,4 +1,6 @@
+import { longestSegmentMidpoint } from './add-button-layout.js'
 import { layoutFlow } from './layout-engine.js'
+import { recomputeBounds } from './orthogonal-path.js'
 
 /** 只调整编辑画布几何；不改 BPMN 导出坐标或节点/边的顺序与协议。 */
 export function layoutDesignerFlow(flow) {
@@ -17,17 +19,19 @@ export function layoutDesignerFlow(flow) {
     if (!source || edges.length < 2 || targets.some(target => !target))
       continue
 
+    if (!canUseBranchCards({ flow, edges, source, targets }))
+      continue
+
     if (hasManual) {
       // 自由拖拽后仍保留并行/条件分支卡，只按当前坐标重画分叉，禁止整图下移。
       applyFreeLayoutBranchCards(layout, gateway, edges, source, targets)
       continue
     }
 
-    if (!canUseBranchCards({ flow, edges, source, targets, gateway }))
-      continue
-    makeRoomForConditions(layout, source, gateway)
+    makeRoomForConditions(layout, source)
     applyTreeBranchCards(layout, gateway, edges, source, targets)
   }
+  layout.canvasBounds = recomputeBounds(layout.nodePositions, layout.edgePaths)
   return layout
 }
 
@@ -41,8 +45,8 @@ function branchGap() {
   return 16
 }
 
-function hasManualWaypoints(edge) {
-  return Array.isArray(edge?.uiWaypoints) && edge.uiWaypoints.length > 0
+function hasManualRoute(edge) {
+  return edge.uiSourceDock || edge.uiTargetDock || edge.uiWaypoints?.length
 }
 
 /** 横分叉 + 竖降到目标；卡片挂在竖段中部，与横线、目标都留出空隙 */
@@ -54,6 +58,12 @@ function placeBranchGeometry(layout, gateway, edges, source, targets, junctionY)
   layout.branchJunctions.set(gateway.id, junctionY)
 
   edges.forEach((edge, index) => {
+    if (hasManualRoute(edge)) {
+      const position = longestSegmentMidpoint(layout.edgePaths.get(edge.id)?.points)
+      if (position)
+        layout.branchCards.set(edge.id, position)
+      return
+    }
     const target = targets[index]
     const targetX = target.x + target.width / 2
     // 理想：横线下方 gap + 半高；再与目标上方 gap + 半高取更靠上的，保证不压到目标
@@ -61,8 +71,6 @@ function placeBranchGeometry(layout, gateway, edges, source, targets, junctionY)
     const maxCardY = target.y - gap - half
     const cardY = Math.min(idealCardY, maxCardY)
     layout.branchCards.set(edge.id, { x: targetX, y: cardY })
-    if (hasManualWaypoints(edge))
-      return
     layout.edgePaths.set(edge.id, {
       type: 'rounded',
       points: [
@@ -93,17 +101,9 @@ function applyFreeLayoutBranchCards(layout, gateway, edges, source, targets) {
   const half = branchChipHalfHeight()
   const gap = branchGap()
   const needed = half * 2 + gap * 2 + 20
-  // 目标整体在网关上方或贴太近：仍贴标注，但不强行改边（避免穿模）
-  if (minTargetY - sourceBottom < needed) {
-    edges.forEach((edge, index) => {
-      const target = targets[index]
-      layout.branchCards.set(edge.id, {
-        x: target.x + target.width / 2,
-        y: Math.min(target.y - half - gap, sourceBottom + half + gap),
-      })
-    })
+  // 空间不足时，由覆盖层按真实边放标签。
+  if (minTargetY - sourceBottom < needed)
     return
-  }
 
   // 横线尽量居中于「网关底 ↔ 目标」可用带，并保证胶囊上下都有 gap
   const minJunction = sourceBottom + 24
@@ -112,7 +112,7 @@ function applyFreeLayoutBranchCards(layout, gateway, edges, source, targets) {
   placeBranchGeometry(layout, gateway, edges, source, targets, junctionY)
 }
 
-function canUseBranchCards({ flow, edges, source, targets, gateway }) {
+function canUseBranchCards({ flow, edges, source, targets }) {
   // 共享后继、跨层和驳回回流不能铺满宽卡，继续使用现有避让标签，避免遮挡别的路径。
   if (!source || edges.length < 2 || targets.some(target => !target))
     return false
@@ -129,7 +129,7 @@ function canUseBranchCards({ flow, edges, source, targets, gateway }) {
   return xs.every((x, index) => index === 0 || x - xs[index - 1] >= minGap)
 }
 
-function makeRoomForConditions(layout, source, _gateway) {
+function makeRoomForConditions(layout, source) {
   // 为「横线 + 空隙 + 条件胶囊」腾出少量纵向空间即可
   const lift = 36
   const cutoff = source.y + source.height
@@ -143,5 +143,4 @@ function makeRoomForConditions(layout, source, _gateway) {
         point.y += lift
     }
   }
-  layout.canvasBounds.maxY += lift
 }

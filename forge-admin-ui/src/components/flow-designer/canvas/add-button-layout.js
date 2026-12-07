@@ -19,6 +19,33 @@ export function longestSegmentMidpoint(points) {
   }
 }
 
+/** 自由布局在线上插入时，优先使用线段中点附近的空位。 */
+export function findEdgeInsertionPosition(points, size, nodePositions) {
+  const midpoint = longestSegmentMidpoint(points)
+  if (!midpoint)
+    return null
+  const gap = 12
+  const x = midpoint.x - size.width / 2
+  const y = midpoint.y - size.height / 2
+  const nodes = Array.from(nodePositions.values())
+  const isClear = position => nodes.every(node =>
+    position.x + size.width + gap <= node.x
+    || node.x + node.width + gap <= position.x
+    || position.y + size.height + gap <= node.y
+    || node.y + node.height + gap <= position.y,
+  )
+  const candidates = [{ x, y }]
+  for (const step of [1, 2, 3]) {
+    const dx = step * (size.width / 2 + gap)
+    const dy = step * (size.height / 2 + gap)
+    candidates.push({ x, y: y + dy }, { x, y: y - dy }, { x: x + dx, y }, { x: x - dx, y })
+  }
+  return candidates.find(isClear) || {
+    x: Math.max(x, ...nodes.map(node => node.x + node.width + gap)),
+    y,
+  }
+}
+
 export function verticalSegmentMidpoint(sourcePos, targetPos) {
   const sourceBottomY = sourcePos.y + sourcePos.height
   if (!targetPos)
@@ -28,7 +55,7 @@ export function verticalSegmentMidpoint(sourcePos, targetPos) {
   return sourceBottomY + gap / 2
 }
 
-export function buildAddButtonPositions({ nodes, edges, getNode, nodePositions, edgePaths }) {
+export function buildAddButtonPositions({ edges, getNode, nodePositions, edgePaths }) {
   const list = []
   for (const edge of edges || []) {
     const source = getNode(edge.source)

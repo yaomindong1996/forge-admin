@@ -2,7 +2,7 @@
 /**
  * 左侧节点货架：拖入画布创建游离节点 + 连接线工具入口。
  */
-import { NODE_MENU_GROUPS } from '../constants/node-menu.js'
+import { FLOW_NODE_DRAG_TYPE, NODE_MENU_GROUPS } from '../constants/node-menu.js'
 import { getNodePresentation } from '../constants/node-presentation.js'
 
 defineProps({
@@ -21,7 +21,7 @@ const advancedItems = NODE_MENU_GROUPS.find(group => group.label === '高级')?.
 function onDragStart(event, type) {
   if (!event.dataTransfer)
     return
-  event.dataTransfer.setData('application/x-forge-flow-node', type)
+  event.dataTransfer.setData(FLOW_NODE_DRAG_TYPE, type)
   event.dataTransfer.effectAllowed = 'copy'
   emit('dragStart', type)
 }

@@ -19,6 +19,7 @@
 
 import { calculateLayout as baseLayout } from '../converter/layout-algorithm.js'
 import { END_INCOMING_DOCK } from './edge-dock.js'
+import { edgeLane, edgePairKey, isReverseEdge } from './edge-route.js'
 import { toStoredWaypoints } from './edge-segment-edit.js'
 import { buildOrthogonalPath, buildPathWithWaypoints, recomputeBounds } from './orthogonal-path.js'
 
@@ -52,6 +53,14 @@ const DEFAULT_OPTS = {
 
 const GATEWAY_TYPES = new Set(['condition', 'parallel', 'inclusive'])
 
+export function getCanvasNodeSize(nodeType, cfg = DEFAULT_OPTS) {
+  if (GATEWAY_TYPES.has(nodeType))
+    return { width: cfg.GATEWAY_SIZE, height: cfg.GATEWAY_SIZE }
+  if (nodeType === 'end')
+    return { width: cfg.END_WIDTH, height: cfg.END_HEIGHT }
+  return { width: cfg.NODE_WIDTH, height: cfg.NODE_HEIGHT }
+}
+
 export function layoutFlow(flowJson, opts = {}) {
   const cfg = { ...DEFAULT_OPTS, ...opts }
   const result = {
@@ -67,15 +76,16 @@ export function layoutFlow(flowJson, opts = {}) {
   const hasManual = flowJson.nodes.some(node => hasUiPosition(node))
 
   // 节点位置直接复用；网关/结束节点用真实可视尺寸，避免连线接到空白盒子边缘。
+  const nodesById = new Map(flowJson.nodes.map(n => [n.id, n]))
   for (const [id, pos] of base.nodePositions.entries()) {
-    const node = flowJson.nodes.find(item => item.id === id)
+    const node = nodesById.get(id)
     if (GATEWAY_TYPES.has(node?.nodeType)) {
-      const size = cfg.GATEWAY_SIZE
+      const { width, height } = getCanvasNodeSize(node.nodeType, cfg)
       const auto = {
-        x: pos.x + (pos.width - size) / 2,
-        y: pos.y + (pos.height - size) / 2,
-        width: size,
-        height: size,
+        x: pos.x + (pos.width - width) / 2,
+        y: pos.y + (pos.height - height) / 2,
+        width,
+        height,
       }
       result.nodePositions.set(id, applyUiPosition(node, auto))
       continue
@@ -109,11 +119,16 @@ export function layoutFlow(flowJson, opts = {}) {
   for (const edge of flowJson.edges)
     sourceOutCount.set(edge.source, (sourceOutCount.get(edge.source) || 0) + 1)
 
-  const nodesById = new Map(flowJson.nodes.map(n => [n.id, n]))
+  const edgePairs = new Set(flowJson.edges.map(edge => edgePairKey(edge.source, edge.target)))
+  const obstacles = Array.from(result.nodePositions.values())
 
   for (const edge of flowJson.edges) {
+    const index = sourceLane.get(edge.source) || 0
+    sourceLane.set(edge.source, index + 1)
     const sourcePos = result.nodePositions.get(edge.source)
     const targetPos = result.nodePositions.get(edge.target)
+    if (!sourcePos || !targetPos)
+      continue
     const targetNode = nodesById.get(edge.target)
     const endTarget = targetNode?.nodeType === 'end'
     // 历史脏数据可能存了上百个自由曲线点：渲染前收敛，避免选中时手柄爆炸
@@ -125,21 +140,19 @@ export function layoutFlow(flowJson, opts = {}) {
       // 结束节点无视历史 left/bottom dock，强制顶心（与可见锚点一致）
       targetDock: endTarget ? { ...END_INCOMING_DOCK } : (edge.uiTargetDock || null),
       endTarget,
+      reverse: isReverseEdge(edge, sourcePos, targetPos, edgePairs),
+      obstacles,
+      lane: edgeLane(index, sourceOutCount.get(edge.source)),
     }
-    if (manualBends.length && sourcePos && targetPos) {
+    if (manualBends.length) {
       const path = buildPathWithWaypoints(sourcePos, targetPos, manualBends, dockOpts)
       if (path.points.length >= 2) {
         result.edgePaths.set(edge.id, path)
         continue
       }
     }
-    if (hasManual || !base.edgeWaypoints.get(edge.id)) {
-      const lane = sourceLane.get(edge.source) || 0
-      sourceLane.set(edge.source, lane + 1)
-      const path = buildOrthogonalPath(sourcePos, targetPos, {
-        lane: lane - ((sourceOutCount.get(edge.source) || 1) - 1) / 2,
-        ...dockOpts,
-      })
+    if (hasManual || targetPos.y <= sourcePos.y || endTarget || edge.uiSourceDock || edge.uiTargetDock || !base.edgeWaypoints.has(edge.id)) {
+      const path = buildOrthogonalPath(sourcePos, targetPos, dockOpts)
       if (path.points.length >= 2) {
         result.edgePaths.set(edge.id, path)
         continue
@@ -147,14 +160,6 @@ export function layoutFlow(flowJson, opts = {}) {
     }
     const wp = base.edgeWaypoints.get(edge.id)
     if (wp && wp.length >= 2) {
-      // 树状 layout 的 waypoint 对结束节点也可能绕侧/底：统一改走上方正交
-      if (endTarget && sourcePos && targetPos) {
-        const path = buildOrthogonalPath(sourcePos, targetPos, dockOpts)
-        if (path.points.length >= 2) {
-          result.edgePaths.set(edge.id, path)
-          continue
-        }
-      }
       const points = normalizeEdgePoints(edge, wp, result.nodePositions)
       result.edgePaths.set(edge.id, {
         points,

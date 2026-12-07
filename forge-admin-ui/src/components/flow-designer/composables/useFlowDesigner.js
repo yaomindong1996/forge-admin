@@ -22,6 +22,7 @@ import { NODE_TYPE } from '../constants/node-types.js'
 import { mergeApprovalNodes as buildApprovalMerge } from '../utils/approval-node-merge.js'
 import { collectExistingIds, createIdGenerator } from '../utils/id-generator.js'
 import {
+  clearDefaultFlow,
   cloneJson,
   deleteGateway,
   deletePlain,
@@ -92,9 +93,22 @@ export function useFlowDesigner(initialJson) {
   const findStartNode = () => flowJson.value.nodes.find(n => n.nodeType === NODE_TYPE.START) || null
   const findEndNode = () => flowJson.value.nodes.find(n => n.nodeType === NODE_TYPE.END) || null
 
-  function addNode(afterId, nodeType, override = {}) {
+  function insertNodeOnEdge(edgeId, nodeType, position) {
+    const edge = getEdge(edgeId)
+    if (!edge)
+      throw new Error('所选连线已不存在')
+    return addNode(edge.source, nodeType, position ? { uiPosition: position } : {}, edgeId)
+  }
+
+  function redirectForInsertion(edge, nodeId) {
+    edge.target = nodeId
+    delete edge.uiTargetDock
+    delete edge.uiWaypoints
+  }
+
+  function addNode(afterId, nodeType, override = {}, edgeId) {
     if (GATEWAY_TYPES.has(nodeType))
-      return addGatewayNode(afterId, nodeType, override)
+      return addGatewayNode(afterId, nodeType, override, edgeId)
 
     const next = cloneJson(flowJson.value)
     const after = next.nodes.find(n => n.id === afterId)
@@ -106,43 +120,37 @@ export function useFlowDesigner(initialJson) {
     newNode.bpmnElementId = newNode.id
     next.nodes.push(newNode)
 
-    const outgoing = next.edges.filter(e => e.source === afterId)
-    if (outgoing.length === 0) {
+    const anchor = next.edges.find(edge => edge.source === afterId && (!edgeId || edge.id === edgeId))
+    if (!anchor) {
       next.edges.push(makeEdge(idGen.nextEdgeId(), afterId, newNode.id))
     }
     else {
-      const anchor = outgoing[0]
-      const e1 = makeEdge(idGen.nextEdgeId(), afterId, newNode.id, {
-        condition: anchor.condition,
-        conditionType: anchor.conditionType,
-        isDefault: anchor.isDefault,
-        branchId: anchor.branchId,
-      })
-      const e2 = makeEdge(idGen.nextEdgeId(), newNode.id, anchor.target)
-      next.edges = next.edges.filter(e => e.id !== anchor.id)
-      next.edges.push(e1, e2)
+      next.edges.push(makeEdge(idGen.nextEdgeId(), newNode.id, anchor.target, { uiTargetDock: anchor.uiTargetDock }))
+      // 保留入口边的 ID、顺序和条件，网关的 defaultFlowId 仍指向原分支。
+      redirectForInsertion(anchor, newNode.id)
     }
 
     if (isFreeLayout(next)) {
       markFreeLayout(next, true)
-      placeNodeNearAnchor(next, newNode.id, afterId)
+      if (!edgeId || !override.uiPosition)
+        placeNodeNearAnchor(next, newNode.id, afterId)
     }
 
     commit(next)
     return newNode.id
   }
 
-  function addGatewayNode(afterId, nodeType, override = {}) {
+  function addGatewayNode(afterId, nodeType, override, edgeId) {
     const next = cloneJson(flowJson.value)
     const after = next.nodes.find(n => n.id === afterId)
     if (!after)
       throw new Error(`addNode: afterId=${afterId} 不存在`)
 
     const outgoing = next.edges.filter(e => e.source === afterId)
-    if (outgoing.length > 1)
+    if (!edgeId && outgoing.length > 1)
       throw new Error('addNode: 网关后不能直接插入新的网关，请在具体分支内添加')
 
-    const anchor = outgoing[0] || null
+    const anchor = outgoing.find(edge => !edgeId || edge.id === edgeId)
     const mergeTargetId = anchor?.target || null
 
     const gateway = buildNode(nodeType, override)
@@ -151,14 +159,9 @@ export function useFlowDesigner(initialJson) {
     next.nodes.push(gateway)
 
     if (anchor)
-      next.edges = next.edges.filter(e => e.id !== anchor.id)
-
-    next.edges.push(makeEdge(idGen.nextEdgeId(), afterId, gateway.id, {
-      condition: anchor?.condition || '',
-      conditionType: anchor?.conditionType || null,
-      isDefault: anchor?.isDefault || false,
-      branchId: anchor?.branchId || null,
-    }))
+      redirectForInsertion(anchor, gateway.id)
+    else
+      next.edges.push(makeEdge(idGen.nextEdgeId(), afterId, gateway.id))
 
     const defaultBranchIndex = nodeType === NODE_TYPE.PARALLEL ? -1 : 1
     const branchIds = []
@@ -194,7 +197,8 @@ export function useFlowDesigner(initialJson) {
 
     if (isFreeLayout(next)) {
       markFreeLayout(next, true)
-      placeNodeNearAnchor(next, gateway.id, afterId, { x: 0, y: 110 })
+      if (!edgeId || !override.uiPosition)
+        placeNodeNearAnchor(next, gateway.id, afterId, { x: 0, y: 110 })
       placeNodeNearAnchor(next, branchIds[0], gateway.id, { x: -180, y: 120 })
       placeNodeNearAnchor(next, branchIds[1], gateway.id, { x: 180, y: 120 })
     }
@@ -313,7 +317,7 @@ export function useFlowDesigner(initialJson) {
       selectedNodeId.value = null
   }
 
-  function updateNode(nodeId, patch) {
+  function updateNode(nodeId, patch, edgeUpdates = []) {
     if (!patch || typeof patch !== 'object')
       return
     const next = cloneJson(flowJson.value)
@@ -325,6 +329,11 @@ export function useFlowDesigner(initialJson) {
         node.config = { ...node.config, ...v }
       else
         node[k] = v
+    }
+    const updatesById = new Map(edgeUpdates)
+    for (const edge of next.edges) {
+      if (edge.source === nodeId && updatesById.has(edge.id))
+        Object.assign(edge, updatesById.get(edge.id))
     }
     commit(next)
   }
@@ -412,23 +421,25 @@ export function useFlowDesigner(initialJson) {
       throw new Error('reconnect: 节点不存在')
     if (getOutgoingEdges(newSource).some(e => e.id !== edgeId && e.target === newTarget))
       throw new Error('reconnect: 连线已存在')
-    const patch = {
+    const next = cloneJson(flowJson.value)
+    const edge = next.edges.find(item => item.id === edgeId)
+    if (!edge)
+      throw new Error(`reconnect: edgeId=${edgeId} 不存在`)
+    if (edge.source !== newSource) {
+      clearDefaultFlow(next, edge)
+      edge.isDefault = false
+    }
+    Object.assign(edge, {
       source: newSource,
       target: newTarget,
       uiWaypoints: [],
-    }
-    if (docks.sourceDock !== undefined)
-      patch.uiSourceDock = docks.sourceDock
-    else
-      patch.uiSourceDock = null
-    if (docks.targetDock !== undefined)
-      patch.uiTargetDock = normalizeTargetDock(getNode(newTarget), docks.targetDock)
-    else
-      patch.uiTargetDock = normalizeTargetDock(getNode(newTarget), null)
-    updateEdge(edgeId, patch)
+      uiSourceDock: docks.sourceDock ?? null,
+      uiTargetDock: normalizeTargetDock(getNode(newTarget), docks.targetDock),
+    })
+    commit(next)
   }
 
-  function setEdgeWaypoints(edgeId, waypoints) {
+  function setEdgeWaypoints(edgeId, waypoints, docks = {}) {
     // toStoredWaypoints 已做简化与上限；此处再滤非法值
     const list = Array.isArray(waypoints)
       ? waypoints
@@ -441,6 +452,10 @@ export function useFlowDesigner(initialJson) {
     if (!edge)
       throw new Error(`setEdgeWaypoints: edgeId=${edgeId} 不存在`)
     edge.uiWaypoints = list
+    if (docks.source)
+      edge.uiSourceDock = docks.source
+    if (docks.target)
+      edge.uiTargetDock = normalizeTargetDock(getNode(edge.target), docks.target)
     markFreeLayout(next, true)
     commit(next)
   }
@@ -468,8 +483,6 @@ export function useFlowDesigner(initialJson) {
   function placeNode(nodeType, position = {}, override = {}) {
     if (nodeType === NODE_TYPE.START || nodeType === NODE_TYPE.END)
       throw new Error('placeNode: start / end 请使用流程已有节点')
-    if (GATEWAY_TYPES.has(nodeType))
-      throw new Error('placeNode: 网关请先选中前置节点，再用底部「＋」添加，以保证分支结构完整')
 
     const next = cloneJson(flowJson.value)
     const newNode = buildNode(nodeType, override)
@@ -507,6 +520,7 @@ export function useFlowDesigner(initialJson) {
       throw new Error(`disconnectEdge: edgeId=${edgeId} 不存在`)
     const next = cloneJson(flowJson.value)
     next.edges = next.edges.filter(e => e.id !== edgeId)
+    clearDefaultFlow(next, edge)
     commit(next)
   }
 
@@ -553,9 +567,11 @@ export function useFlowDesigner(initialJson) {
       changed = true
     }
     for (const edge of next.edges) {
-      if (!edge.uiWaypoints?.length)
+      if (!edge.uiWaypoints?.length && !edge.uiSourceDock && !edge.uiTargetDock)
         continue
-      edge.uiWaypoints = []
+      delete edge.uiWaypoints
+      delete edge.uiSourceDock
+      delete edge.uiTargetDock
       changed = true
     }
     if (next.config?.freeLayout) {
@@ -585,6 +601,7 @@ export function useFlowDesigner(initialJson) {
     flowJson,
     selectedNodeId,
     addNode,
+    insertNodeOnEdge,
     addBranch,
     placeNode,
     connectNodes,

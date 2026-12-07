@@ -1,6 +1,8 @@
 import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
+import { CanvasModeToolbar, EdgeLayer } from '../canvas/index.js'
+import { FLOW_NODE_DRAG_TYPE } from '../constants/node-menu.js'
 import { findElementsByLocalName, getFlowableAttr, parseBpmnXml } from '../converter/xml-utils.js'
 import DingFlowDesigner from '../DingFlowDesigner.vue'
 
@@ -159,6 +161,40 @@ describe('dingFlowDesigner - 基础 mount', () => {
     expect(typeof exposed.reset).toBe('function')
     expect(typeof exposed.undo).toBe('function')
     expect(typeof exposed.redo).toBe('function')
+    w.unmount()
+  })
+})
+
+describe('dingFlowDesigner - 节点库拖放', () => {
+  it.each([
+    ['条件分支', 'condition', 'exclusiveGateway'],
+    ['并行分支', 'parallel', 'parallelGateway'],
+    ['包容分支', 'inclusive', 'inclusiveGateway'],
+  ])('拖入%s后落在指针中心，支持撤销重做', async (label, type, tag) => {
+    const w = mountDesigner()
+    const before = w.vm.designer.exportJson()
+    const values = new Map()
+    const dataTransfer = {
+      types: [FLOW_NODE_DRAG_TYPE],
+      setData: (format, data) => values.set(format, data),
+      getData: format => values.get(format),
+    }
+    const shelfItem = w.findAll('.node-shelf__item').find(button => button.text() === label)
+    await shelfItem.trigger('dragstart', { dataTransfer })
+    const canvas = w.get('.flow-canvas')
+    await canvas.trigger('dragover', { dataTransfer })
+    expect(dataTransfer.dropEffect).toBe('copy')
+    await canvas.trigger('drop', { dataTransfer, clientX: 400, clientY: 120 })
+
+    const node = w.vm.designer.flowJson.value.nodes.find(item => item.nodeType === type)
+    expect(node.uiPosition).toEqual({ x: 378, y: 98 })
+    expect(w.vm.designer.flowJson.value.edges).toEqual(before.edges)
+    expect(w.find('.ding-flow-designer.is-panel-open').exists()).toBe(false)
+    expect(findElementsByLocalName(parseBpmnXml(w.vm.getXML()), tag)).toHaveLength(1)
+    w.vm.undo()
+    expect(w.vm.designer.exportJson()).toEqual(before)
+    w.vm.redo()
+    expect(w.vm.designer.getNode(node.id).uiPosition).toEqual(node.uiPosition)
     w.unmount()
   })
 })
@@ -333,6 +369,23 @@ describe('dingFlowDesigner - 发起节点配置', () => {
 })
 
 describe('dingFlowDesigner - 网关分支配置', () => {
+  it('点击画布工具栏保留所选连线，添加节点插入所选出口', async () => {
+    const w = mountDesigner()
+    const gatewayId = w.vm.designer.addNode('StartEvent_1', 'condition')
+    const [first, second] = w.vm.designer.getOutgoingEdges(gatewayId)
+    await w.vm.$nextTick()
+    w.getComponent(EdgeLayer).vm.$emit('edgeClick', second)
+    await w.vm.$nextTick()
+    await w.get('.canvas-mode-btn--add').trigger('click')
+    w.getComponent(CanvasModeToolbar).vm.$emit('addNode', 'approver')
+    expect(w.vm.designer.getEdge(first.id).target).toBe(first.target)
+    const inserted = w.vm.designer.getEdge(second.id)
+    expect(inserted.target).not.toBe(second.target)
+    expect(w.vm.designer.getOutgoingEdges(inserted.target)[0].target).toBe(second.target)
+    expect(w.vm.designer.getNode(gatewayId).config.defaultFlowId).toBe(second.id)
+    w.unmount()
+  })
+
   it('新增条件网关后打开抽屉能看到两条可读分支', async () => {
     const w = mountDesigner()
     w.vm.designer.addNode('StartEvent_1', 'condition')

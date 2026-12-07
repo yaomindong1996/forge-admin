@@ -60,6 +60,19 @@ describe('useFlowDesigner - addNode', () => {
     expect(downstream.branchId).toBe(null)
   })
 
+  it('向选中的默认出口插入节点时保留该出口及其他分支的顺序', () => {
+    const designer = useFlowDesigner()
+    const gateway = designer.addNode('StartEvent_1', 'condition')
+    const [conditional, defaultEdge] = designer.getOutgoingEdges(gateway)
+    const inserted = designer.insertNodeOnEdge(defaultEdge.id, 'approver')
+
+    expect(designer.getOutgoingEdges(gateway).map(edge => edge.id)).toEqual([conditional.id, defaultEdge.id])
+    expect(designer.getEdge(conditional.id)).toEqual(conditional)
+    expect(designer.getEdge(defaultEdge.id)).toMatchObject({ target: inserted, isDefault: true })
+    expect(designer.getOutgoingEdges(inserted)[0].target).toBe(defaultEdge.target)
+    expect(designer.getNode(gateway).config.defaultFlowId).toBe(defaultEdge.id)
+  })
+
   it('新增条件网关时默认生成两条分支并汇回原后续节点', () => {
     const designer = useFlowDesigner()
     const gatewayId = designer.addNode('StartEvent_1', 'condition')
@@ -248,6 +261,39 @@ describe('useFlowDesigner - 自由画布 API', () => {
     expect(() => designer.connectNodes('StartEvent_1', a)).toThrow(/已存在/)
     designer.disconnectEdge(edgeId)
     expect(designer.getEdge(edgeId)).toBeNull()
+  })
+
+  it('改接默认出口保留原网关的目标变更，移出或删除时清除默认引用', () => {
+    const designer = useFlowDesigner()
+    const gateway = designer.addNode('StartEvent_1', 'condition')
+    const defaultId = designer.getNode(gateway).config.defaultFlowId
+    const alternate = designer.placeNode('approver', { x: 50, y: 140 })
+    const otherSource = designer.placeNode('approver', { x: 400, y: 140 })
+
+    designer.reconnect(defaultId, gateway, alternate)
+    expect(designer.getNode(gateway).config.defaultFlowId).toBe(defaultId)
+    expect(designer.getEdge(defaultId).isDefault).toBe(true)
+
+    designer.reconnect(defaultId, otherSource, alternate)
+    expect(designer.getNode(gateway).config.defaultFlowId).toBe('')
+    expect(designer.getEdge(defaultId).isDefault).toBe(false)
+
+    const removedId = designer.getOutgoingEdges(gateway)[0].id
+    designer.updateNode(gateway, { config: { defaultFlowId: removedId } })
+    designer.disconnectEdge(removedId)
+    expect(designer.getNode(gateway).config.defaultFlowId).toBe('')
+  })
+
+  it('删除回路上的节点时跳过自环与相同的既有顺向边', () => {
+    const designer = useFlowDesigner()
+    const a = designer.addNode('StartEvent_1', 'approver')
+    const b = designer.addNode(a, 'approver')
+    designer.connectNodes(b, a)
+    const direct = designer.connectNodes('StartEvent_1', b)
+
+    designer.deleteNode(a)
+    expect(designer.getOutgoingEdges('StartEvent_1').map(edge => edge.id)).toEqual([direct])
+    expect(designer.getOutgoingEdges(b).map(edge => edge.target)).toEqual(['EndEvent_1'])
   })
 
   it('删除条件网关不级联删除分支审批节点', () => {

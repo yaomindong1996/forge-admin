@@ -43,6 +43,7 @@ const fullscreenTarget = computed(() => containerRef.value?.closest('.model-desi
 const { isFullscreen, isSupported: fullscreenSupported, toggle: toggleFullscreen } = useFullscreen(fullscreenTarget)
 const isPanning = ref(false)
 const isSpaceDown = ref(false)
+const isNodeDropTarget = ref(false)
 let resizeObserver
 const lastPan = ref({ x: 0, y: 0 })
 const navigationEnabled = computed(() => !props.readonly || props.allowNavigation)
@@ -204,11 +205,18 @@ function handleClick(event) {
 }
 
 function handleDrop(event) {
+  isNodeDropTarget.value = false
   emit('canvasDrop', event)
 }
 
 function handleDragOver(event) {
   emit('canvasDragOver', event)
+  isNodeDropTarget.value = event.defaultPrevented
+}
+
+function handleDragLeave(event) {
+  if (!containerRef.value?.contains(event.relatedTarget))
+    isNodeDropTarget.value = false
 }
 
 defineExpose({
@@ -232,12 +240,14 @@ defineExpose({
       'cursor-grab': navigationEnabled && (isSpaceDown || tool === 'pan') && !isPanning,
       'cursor-grabbing': isPanning,
       'cursor-crosshair': tool === 'connect',
+      'is-node-drop-target': isNodeDropTarget,
     }"
     @wheel="handleWheel"
     @mousedown="handleMouseDown"
     @click="handleClick"
     @dblclick="handleDblClick"
     @dragover="handleDragOver"
+    @dragleave="handleDragLeave"
     @drop="handleDrop"
     @contextmenu.prevent
   >
@@ -290,6 +300,10 @@ defineExpose({
   background-image: radial-gradient(circle, #d5dae2 1px, transparent 1.15px);
   background-size: 20px 20px;
   background-position: 0 0;
+}
+
+.flow-canvas.is-node-drop-target {
+  box-shadow: inset 0 0 0 2px var(--primary-color, #356de0);
 }
 
 .canvas-toolbar {

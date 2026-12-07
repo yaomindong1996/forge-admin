@@ -53,6 +53,20 @@ describe('layoutFlow - 线性流程', () => {
       expect(path.type).toBe('straight')
   })
 
+  it('审批回线绕开同轴顺向线，两个方向都可独立选中', () => {
+    const flow = linearJson()
+    flow.edges.push({ id: 'Return', source: 'T2', target: 'T1' })
+    const layout = layoutFlow(flow)
+    const forward = layout.edgePaths.get('F2').points
+    const back = layout.edgePaths.get('Return').points
+    const top = layout.nodePositions.get('T1')
+    const bottom = layout.nodePositions.get('T2')
+    expect(forward).toHaveLength(2)
+    expect(back[0]).toEqual({ x: bottom.x + bottom.width, y: bottom.y + bottom.height / 2 })
+    expect(back.at(-1)).toEqual({ x: top.x + top.width, y: top.y + top.height / 2 })
+    expect(back.every(point => point.x > forward[0].x)).toBe(true)
+  })
+
   it('canvasBounds 覆盖所有节点 + waypoints', () => {
     const out = layoutFlow(linearJson())
     const b = out.canvasBounds

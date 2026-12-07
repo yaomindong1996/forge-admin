@@ -6,7 +6,9 @@
  * pitfalls #8：BPMNPlane.bpmnElement 必须指向真实 process id；本实现总写入 root process id。
  */
 
+import { layoutDesignerFlow } from '../canvas/designer-layout.js'
 import { NODE_TYPE, NODE_TYPE_TO_BPMN_LOCAL_NAME } from '../constants/node-types.js'
+import { writeEdgeLayout } from './edge-layout-xml.js'
 import { ensureRejectRoutes, normalizeRejectStrategy, REJECT_STRATEGY } from './ensure-reject-routes.js'
 import { calculateLayout } from './layout-algorithm.js'
 import { writeUserTaskConfig } from './user-task-writer.js'
@@ -40,7 +42,8 @@ export function convertJsonToBpmn(flowJson) {
   const processConfig = normalizeProcessConfig(flowJson.config)
   // 按流程级驳回策略补齐缺失回路；不修改设计器内存图，只影响写出的 BPMN。
   const exportJson = ensureRejectRoutes(flowJson, processConfig.rejectStrategy)
-  const layout = calculateLayout(exportJson)
+  const hasFreeLayout = processConfig.freeLayout || flowJson.nodes.some(n => Number.isFinite(n?.uiPosition?.x))
+  const layout = hasFreeLayout ? layoutDesignerFlow(exportJson) : calculateLayout(exportJson)
 
   const nodeXml = exportJson.nodes.map(writeNode).filter(Boolean)
   const edgeXml = (exportJson.edges || []).map(writeEdge).filter(Boolean)
@@ -52,7 +55,7 @@ export function convertJsonToBpmn(flowJson) {
   procAttrs.push(`flowable:allowSubmitterWithdraw="${processConfig.allowSubmitterWithdraw}"`)
   procAttrs.push(`flowable:autoApprovalMode="${escapeXmlAttr(processConfig.autoApprovalMode)}"`)
   procAttrs.push(`flowable:rejectStrategy="${escapeXmlAttr(processConfig.rejectStrategy)}"`)
-  if (processConfig.freeLayout || (flowJson.nodes || []).some(n => Number.isFinite(n?.uiPosition?.x)))
+  if (hasFreeLayout)
     procAttrs.push('flowable:freeLayout="true"')
   procAttrs.push('isExecutable="true"')
 
@@ -173,6 +176,11 @@ function writeNode(node) {
         attrs.push(`calledElement="${escapeXmlAttr(node.config.calledElement)}"`)
       break
     }
+    case NODE_TYPE.SUB_PROCESS: {
+      if (node.config?.triggeredByEvent)
+        attrs.push('triggeredByEvent="true"')
+      break
+    }
     case NODE_TYPE.CONDITION:
     case NODE_TYPE.PARALLEL:
     case NODE_TYPE.INCLUSIVE: {
@@ -251,6 +259,9 @@ function writeEdge(edge) {
     `sourceRef="${escapeXmlAttr(edge.source)}"`,
     `targetRef="${escapeXmlAttr(edge.target)}"`,
   ]
+  const layoutAttr = writeEdgeLayout(edge)
+  if (layoutAttr)
+    attrs.push(layoutAttr)
   if (edge.condition && !edge.isDefault) {
     return `<bpmn:sequenceFlow ${attrs.join(' ')}>`
       + `<bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${escapeXmlText(edge.condition)}</bpmn:conditionExpression>`
@@ -273,7 +284,7 @@ function writeDiagram(processId, flowJson, layout) {
     )
   }
   for (const edge of flowJson.edges) {
-    const wp = layout.edgeWaypoints.get(edge.id)
+    const wp = layout.edgePaths?.get(edge.id)?.points ?? layout.edgeWaypoints?.get(edge.id)
     if (!wp || wp.length === 0)
       continue
     const wpXml = wp.map(p => `<di:waypoint x="${p.x}" y="${p.y}"/>`).join('')
