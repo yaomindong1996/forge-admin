@@ -413,18 +413,36 @@ public class SqlServerRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
     }
 
     private String tableDescriptionSql(String tableName, String comment) {
-        return "EXEC sp_addextendedproperty @name=N'MS_Description', @value=N'"
-            + escapeSqlComment(comment) + "', "
-            + "@level0type=N'SCHEMA', @level0name=SCHEMA_NAME(), "
-            + "@level1type=N'TABLE', @level1name=N'" + escapeSqlComment(tableName) + "'";
+        return upsertDescriptionSql(tableName, null, comment);
     }
 
     private String columnDescriptionSql(String tableName, String columnName, String comment) {
-        return "EXEC sp_addextendedproperty @name=N'MS_Description', @value=N'"
-            + escapeSqlComment(comment) + "', "
-            + "@level0type=N'SCHEMA', @level0name=SCHEMA_NAME(), "
-            + "@level1type=N'TABLE', @level1name=N'" + escapeSqlComment(tableName) + "', "
-            + "@level2type=N'COLUMN', @level2name=N'" + escapeSqlComment(columnName) + "'";
+        return upsertDescriptionSql(tableName, columnName, comment);
+    }
+
+    /**
+     * 已有 MS_Description 时 {@code sp_addextendedproperty} 会失败，第二次同步列长度或注释就整段回滚。
+     * 有则更新，无则新增。
+     */
+    private String upsertDescriptionSql(String tableName, String columnName, String comment) {
+        String escapedTable = escapeSqlComment(tableName);
+        String escapedComment = escapeSqlComment(comment);
+        String objectId = "OBJECT_ID(QUOTENAME(SCHEMA_NAME()) + N'.' + QUOTENAME(N'" + escapedTable + "'))";
+        String minorId = columnName == null
+                ? "0"
+                : "COLUMNPROPERTY(" + objectId + ", N'" + escapeSqlComment(columnName) + "', 'ColumnId')";
+        String args = "@name=N'MS_Description', @value=N'" + escapedComment + "', "
+                + "@level0type=N'SCHEMA', @level0name=SCHEMA_NAME(), "
+                + "@level1type=N'TABLE', @level1name=N'" + escapedTable + "'";
+        if (columnName != null) {
+            args += ", @level2type=N'COLUMN', @level2name=N'" + escapeSqlComment(columnName) + "'";
+        }
+        return "IF EXISTS (SELECT 1 FROM sys.extended_properties "
+                + "WHERE major_id = " + objectId
+                + " AND minor_id = " + minorId
+                + " AND name = N'MS_Description' AND class = 1) "
+                + "EXEC sp_updateextendedproperty " + args + " "
+                + "ELSE EXEC sp_addextendedproperty " + args;
     }
 
     private String escapeSqlComment(String value) {

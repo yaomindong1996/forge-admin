@@ -109,8 +109,11 @@ class SqlServerRuntimeDatabaseDialectTest {
         List<String> statements = dialect.modifyColumnSql("biz_order", column);
         assertEquals(2, statements.size());
         assertTrue(statements.get(0).contains("ALTER COLUMN [amount] decimal(18,2) NULL"), statements.get(0));
+        assertTrue(statements.get(1).contains("IF EXISTS"), statements.get(1));
+        assertTrue(statements.get(1).contains("sp_updateextendedproperty"), statements.get(1));
         assertTrue(statements.get(1).contains("sp_addextendedproperty"), statements.get(1));
         assertTrue(statements.get(1).contains("金额"), statements.get(1));
+        assertFalse(statements.get(1).contains(";"), statements.get(1));
     }
 
     @Test
