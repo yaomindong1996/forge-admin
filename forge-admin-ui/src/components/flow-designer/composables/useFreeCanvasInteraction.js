@@ -9,6 +9,7 @@ import { computeAlignmentGuides } from '../canvas/alignment-guides.js'
 import { nearestDockOnBox } from '../canvas/edge-dock.js'
 import { findNearestSegment, insertBendAt, moveOrthoSegment, toStoredWaypoints } from '../canvas/edge-segment-edit.js'
 import { getCanvasNodeSize } from '../canvas/layout-engine.js'
+import { findClearNodePosition } from '../canvas/node-spacing.js'
 import { FLOW_NODE_DRAG_TYPE, getNodeMenuItem } from '../constants/node-menu.js'
 import { trackCanvasPointer } from './canvas-pointer.js'
 import { useCanvasConnections } from './useCanvasConnections.js'
@@ -21,10 +22,10 @@ export function useFreeCanvasInteraction({
   history,
   layoutResult,
   canvasRef,
+  draggingNodeId,
   readonly,
   onNodePlaced,
 }) {
-  const draggingNodeId = ref(null)
   const alignmentGuides = ref([])
   const selectedEdgeId = ref(null)
   const selectedWaypointIndex = ref(null)
@@ -111,8 +112,14 @@ export function useFreeCanvasInteraction({
       return
     resetEdit()
     const finish = () => {
-      if (draggingNodeId.value)
+      if (draggingNodeId.value) {
+        const current = layoutResult.value.nodePositions.get(node.id)
+        const others = [...layoutResult.value.nodePositions].filter(([id]) => id !== node.id).map(([, box]) => box)
+        const position = findClearNodePosition(current, others)
+        if (position !== current)
+          designer.moveNodePosition(node.id, position)
         suppressNextNodeClick = true
+      }
       resetEdit()
     }
     stopEdit = trackCanvasPointer(event, {
@@ -227,8 +234,8 @@ export function useFreeCanvasInteraction({
     const start = points[0]
     const end = points.at(-1)
     return {
-      source: edge.uiSourceDock ?? nearestDockOnBox(nodePositions.get(edge.source), start.x, start.y),
-      target: edge.uiTargetDock ?? nearestDockOnBox(nodePositions.get(edge.target), end.x, end.y),
+      source: nearestDockOnBox(nodePositions.get(edge.source), start.x, start.y),
+      target: nearestDockOnBox(nodePositions.get(edge.target), end.x, end.y),
     }
   }
 
@@ -311,10 +318,12 @@ export function useFreeCanvasInteraction({
     setTool('select')
     beginEdit()
     const size = getCanvasNodeSize(type)
-    const id = designer.placeNode(type, {
+    const box = {
+      ...size,
       x: point.x - size.width / 2,
       y: point.y - size.height / 2,
-    })
+    }
+    const id = designer.placeNode(type, findClearNodePosition(box, layoutResult.value.nodePositions.values()))
     onNodePlaced?.(id)
   }
 

@@ -1,4 +1,5 @@
 import { computed, shallowRef } from 'vue'
+import { layoutDesignerFlow } from '../canvas/designer-layout.js'
 import {
   dockOnSidePreferCenter,
   END_INCOMING_DOCK,
@@ -6,11 +7,11 @@ import {
   pointFromDock,
   sideCenterDock,
 } from '../canvas/edge-dock.js'
-import { edgeLane, edgePairKey, isReverseEdge } from '../canvas/edge-route.js'
-import { buildPathWithWaypoints } from '../canvas/orthogonal-path.js'
+import { edgePairKey } from '../canvas/edge-route.js'
 import { trackCanvasPointer } from './canvas-pointer.js'
 
 const SNAP_RADIUS = 22
+const PREVIEW_EDGE_ID = Symbol('preview edge')
 
 function distanceToBox(box, { x, y }) {
   const dx = Math.max(box.x - x, 0, x - box.x - box.width)
@@ -108,21 +109,26 @@ export function useCanvasConnections({ designer, history, layoutResult, canvasRe
   }
 
   function snappedPath(connection) {
-    const source = positionOf(connection.source)
-    const target = positionOf(connection.target)
-    if (!source || !target)
-      return null
+    const flow = designer.flowJson.value
     const edge = state.edgeId ? designer.getEdge(state.edgeId) : null
-    const siblings = designer.flowJson.value.edges.filter(item => item.source === connection.source || item.id === edge?.id)
-    const index = edge ? siblings.indexOf(edge) : siblings.length
-    const lane = edgeLane(index, siblings.length + (edge ? 0 : 1))
-    const bends = edge?.source === connection.source && edge?.target === connection.target ? edge.uiWaypoints : []
-    return buildPathWithWaypoints(source, target, bends, {
-      ...connection,
-      lane,
-      reverse: isReverseEdge(connection, source, target, edgePairs.value),
-      obstacles: Array.from(layoutResult.value.nodePositions.values()),
-    }).points
+    const id = edge?.id ?? PREVIEW_EDGE_ID
+    const sameEndpoints = edge?.source === connection.source && edge?.target === connection.target
+    const candidate = {
+      ...edge,
+      id,
+      source: connection.source,
+      target: connection.target,
+      isDefault: edge?.source === connection.source && Boolean(edge.isDefault),
+      uiSourceDock: connection.sourceDock,
+      uiTargetDock: connection.targetDock,
+      uiWaypoints: sameEndpoints ? edge.uiWaypoints : [],
+    }
+    const nodes = flow.nodes.map((node) => {
+      const box = positionOf(node.id)
+      return box ? { ...node, uiPosition: { x: box.x, y: box.y, w: box.width, h: box.height } } : node
+    })
+    const edges = edge ? flow.edges.map(item => item.id === id ? candidate : item) : [...flow.edges, candidate]
+    return layoutDesignerFlow({ ...flow, nodes, edges }).edgePaths.get(id)?.points
   }
 
   function follow(event) {

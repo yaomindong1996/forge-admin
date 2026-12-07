@@ -1,4 +1,6 @@
 import { computed } from 'vue'
+import { crossesBox, pathSegments } from '../canvas/edge-route.js'
+import { boxesOverlap } from '../canvas/node-spacing.js'
 import { getNodeMenuItem } from '../constants/node-menu.js'
 import { GATEWAY_TYPES } from './flow-designer-helpers.js'
 
@@ -10,69 +12,38 @@ function branchLaneY(gatewayPos, targetPos) {
   return (gatewayPos.y + gatewayPos.height + targetPos.y) / 2
 }
 
-function segmentLength(a, b) {
-  if (!a || !b)
-    return 0
-  return Math.hypot(b.x - a.x, b.y - a.y)
+const CHIP_WIDTH = 132
+const CHIP_HEIGHT = 24
+
+function chipBox({ x, y }) {
+  return { x: x - CHIP_WIDTH / 2, y: y - CHIP_HEIGHT / 2, width: CHIP_WIDTH, height: CHIP_HEIGHT }
 }
 
-function findLongestSegment(points, predicate) {
-  let best = null
-  for (let i = 1; i < points.length; i += 1) {
-    const a = points[i - 1]
-    const b = points[i]
-    if (!predicate(a, b))
-      continue
-    const length = segmentLength(a, b)
-    if (!best || length > best.length)
-      best = { a, b, length }
-  }
-  return best
-}
-
-function branchHeaderPosition(path, gatewayPos, targetPos) {
-  const horizontal = findLongestSegment(path, (a, b) => Math.abs(a.y - b.y) < 1 && Math.abs(a.x - b.x) > 24)
-  if (horizontal) {
-    return {
-      x: (horizontal.a.x + horizontal.b.x) / 2,
-      y: horizontal.a.y - 18,
+function labelCandidates(segments, preferred, width) {
+  const longest = [...segments].sort(([a, b], [c, d]) => Math.hypot(d.x - c.x, d.y - c.y) - Math.hypot(b.x - a.x, b.y - a.y))
+  const onLine = []
+  const beside = []
+  for (const [a, b] of longest) {
+    const horizontal = a.y === b.y
+    for (const ratio of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+      const x = a.x + (b.x - a.x) * ratio
+      const y = a.y + (b.y - a.y) * ratio
+      onLine.push({ x, y })
+      const dx = horizontal ? 0 : width / 2 + 8
+      const dy = horizontal ? CHIP_HEIGHT / 2 + 6 : 0
+      beside.push({ x: x - dx, y: y - dy }, { x: x + dx, y: y + dy })
+      beside.push({ x: x - dx * 2, y: y - dy * 2 }, { x: x + dx * 2, y: y + dy * 2 })
     }
   }
-
-  const vertical = findLongestSegment(path, (a, b) => Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) > 24)
-  if (vertical) {
-    const gatewayCenterX = nodeCenterX(gatewayPos)
-    const targetCenterX = nodeCenterX(targetPos)
-    const labelOnLeft = Math.abs(gatewayCenterX - targetCenterX) < 1 || targetCenterX <= gatewayCenterX
-    return {
-      x: vertical.a.x + (labelOnLeft ? -42 : 42),
-      y: (vertical.a.y + vertical.b.y) / 2,
-    }
-  }
-
-  const gatewayCenterX = nodeCenterX(gatewayPos)
-  const targetCenterX = nodeCenterX(targetPos)
-  return {
-    x: Math.abs(gatewayCenterX - targetCenterX) < 1 ? targetCenterX - 86 : (gatewayCenterX + targetCenterX) / 2,
-    y: branchLaneY(gatewayPos, targetPos),
-  }
+  return [...(preferred ? [preferred] : []), ...onLine, ...beside]
 }
 
-function avoidHeaderCollision(position, placed, addButtons) {
-  const next = { ...position }
-  let guard = 0
-  while (
-    guard < 8
-    && (
-      placed.some(item => Math.abs(item.x - next.x) < 128 && Math.abs(item.y - next.y) < 30)
-      || addButtons.some(({ position }) => Math.abs(position.x - next.x) < 64 && Math.abs(position.y - next.y) < 30)
-    )
-  ) {
-    next.y += 30
-    guard += 1
-  }
-  placed.push(next)
-  return next
+/** 沿本边选择标签落点，避免把标签推到相邻分支的线上。 */
+function branchHeaderPosition(segments, preferred, obstacles, otherSegments, width) {
+  const candidates = labelCandidates(segments, preferred, width)
+  const inFreeSpace = candidates.filter(position => obstacles.every(box => !boxesOverlap(chipBox(position), box, 4)))
+  return inFreeSpace.find(position => otherSegments.every(([a, b]) => !crossesBox(a, b, chipBox(position))))
+    ?? inFreeSpace[0] ?? candidates[0]
 }
 
 export function useCanvasBranchOverlays(designer, layoutResult) {
@@ -104,7 +75,7 @@ export function useCanvasBranchOverlays(designer, layoutResult) {
         position: {
           x: nodeCenterX(gwPos),
           y: layoutResult.value.branchJunctions.get(node.id)
-            ?? (anchorTarget ? Math.min(branchLaneY(gwPos, anchorTarget), gatewayBottomY + 40) : gatewayBottomY + 40),
+            ?? (anchorTarget ? Math.min(branchLaneY(gwPos, anchorTarget), gatewayBottomY + 24) : gatewayBottomY + 24),
         },
       })
     }
@@ -113,20 +84,25 @@ export function useCanvasBranchOverlays(designer, layoutResult) {
 
   const branchHeaders = computed(() => {
     const out = []
-    const placed = []
+    const { nodePositions, edgePaths, branchCards } = layoutResult.value
+    const obstacles = [...nodePositions.values(), ...branchAddButtons.value.map(({ position }) => ({
+      x: position.x - 9,
+      y: position.y - 14,
+      width: 18,
+      height: 28,
+    }))]
+    const segmentsByEdge = Array.from(edgePaths, ([id, path]) => [id, pathSegments(path.points)])
     for (const node of designer.flowJson.value.nodes) {
       if (!GATEWAY_TYPES.has(node.nodeType))
         continue
-      const gwPos = layoutResult.value.nodePositions.get(node.id)
-      if (!gwPos)
-        continue
       const outgoing = designer.getOutgoingEdges(node.id)
       for (const [index, edge] of outgoing.entries()) {
-        const targetPos = layoutResult.value.nodePositions.get(edge.target)
-        if (!targetPos)
+        const segments = pathSegments(edgePaths.get(edge.id)?.points)
+        if (!segments.length)
           continue
-        const cardPosition = layoutResult.value.branchCards.get(edge.id)
-        const position = cardPosition || branchHeaderPosition(layoutResult.value.edgePaths.get(edge.id)?.points || [], gwPos, targetPos)
+        const otherSegments = segmentsByEdge.flatMap(([id, segments]) => id === edge.id ? [] : segments)
+        const position = branchHeaderPosition(segments, branchCards.get(edge.id), obstacles, otherSegments, edge.isDefault ? 56 : CHIP_WIDTH)
+        obstacles.push(chipBox(position))
         out.push({
           edge,
           // 条件/并行出口只是线的标注，不用大卡片冒充节点
@@ -134,7 +110,7 @@ export function useCanvasBranchOverlays(designer, layoutResult) {
           compact: true,
           index: index + 1,
           gatewayType: node.nodeType,
-          position: avoidHeaderCollision(position, placed, branchAddButtons.value),
+          position,
         })
       }
     }

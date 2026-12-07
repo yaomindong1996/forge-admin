@@ -184,10 +184,10 @@ describe('dingFlowDesigner - 节点库拖放', () => {
     const canvas = w.get('.flow-canvas')
     await canvas.trigger('dragover', { dataTransfer })
     expect(dataTransfer.dropEffect).toBe('copy')
-    await canvas.trigger('drop', { dataTransfer, clientX: 400, clientY: 120 })
+    await canvas.trigger('drop', { dataTransfer, clientX: 520, clientY: 120 })
 
     const node = w.vm.designer.flowJson.value.nodes.find(item => item.nodeType === type)
-    expect(node.uiPosition).toEqual({ x: 378, y: 98 })
+    expect(node.uiPosition).toEqual({ x: 498, y: 98 })
     expect(w.vm.designer.flowJson.value.edges).toEqual(before.edges)
     expect(w.find('.ding-flow-designer.is-panel-open').exists()).toBe(false)
     expect(findElementsByLocalName(parseBpmnXml(w.vm.getXML()), tag)).toHaveLength(1)
@@ -486,6 +486,7 @@ describe('dingFlowDesigner - 网关分支配置', () => {
     expect(w.text()).toContain('终止流程')
 
     const headers = w.findAll('.branch-header').map(item => ({
+      title: item.text(),
       left: leftOf(item),
       top: topOf(item),
     }))
@@ -506,7 +507,7 @@ describe('dingFlowDesigner - 网关分支配置', () => {
       for (const button of addButtons) {
         const overlapped = Math.abs(header.left - button.left) < 64
           && Math.abs(header.top - button.top) < 30
-        expect(overlapped).toBe(false)
+        expect(overlapped, `${header.title} ${header.left},${header.top} / ${button.left},${button.top}`).toBe(false)
       }
     }
 

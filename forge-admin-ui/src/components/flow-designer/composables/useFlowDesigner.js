@@ -543,12 +543,13 @@ export function useFlowDesigner(initialJson) {
     const next = cloneJson(flowJson.value)
     let changed = false
     for (const node of next.nodes) {
-      if (node.uiPosition)
-        continue
       const pos = positions.get(node.id)
       if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y))
         continue
-      node.uiPosition = buildUiPosition(node, pos)
+      const nextPosition = buildUiPosition(node, pos)
+      if (Object.keys(nextPosition).every(key => node.uiPosition?.[key] === nextPosition[key]))
+        continue
+      node.uiPosition = nextPosition
       changed = true
     }
     if (changed) {

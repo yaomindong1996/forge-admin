@@ -10,7 +10,6 @@ import { layoutDesignerFlow } from '../canvas/designer-layout.js'
 import { NODE_TYPE, NODE_TYPE_TO_BPMN_LOCAL_NAME } from '../constants/node-types.js'
 import { writeEdgeLayout } from './edge-layout-xml.js'
 import { ensureRejectRoutes, normalizeRejectStrategy, REJECT_STRATEGY } from './ensure-reject-routes.js'
-import { calculateLayout } from './layout-algorithm.js'
 import { writeUserTaskConfig } from './user-task-writer.js'
 import { escapeXmlAttr, escapeXmlText } from './xml-escape.js'
 
@@ -43,7 +42,7 @@ export function convertJsonToBpmn(flowJson) {
   // 按流程级驳回策略补齐缺失回路；不修改设计器内存图，只影响写出的 BPMN。
   const exportJson = ensureRejectRoutes(flowJson, processConfig.rejectStrategy)
   const hasFreeLayout = processConfig.freeLayout || flowJson.nodes.some(n => Number.isFinite(n?.uiPosition?.x))
-  const layout = hasFreeLayout ? layoutDesignerFlow(exportJson) : calculateLayout(exportJson)
+  const layout = layoutDesignerFlow(exportJson)
 
   const nodeXml = exportJson.nodes.map(writeNode).filter(Boolean)
   const edgeXml = (exportJson.edges || []).map(writeEdge).filter(Boolean)

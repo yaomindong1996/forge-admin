@@ -27,6 +27,7 @@ import {
   NodeRenderer,
 } from './canvas/index.js'
 import { getCanvasNodeSize } from './canvas/layout-engine.js'
+import { findClearNodePosition } from './canvas/node-spacing.js'
 import { GATEWAY_TYPES, isFreeLayout } from './composables/flow-designer-helpers.js'
 import { useFlowDesigner, useFlowHistory } from './composables/index.js'
 import { useApprovalNodeMerge } from './composables/useApprovalNodeMerge.js'
@@ -76,13 +77,15 @@ const { mergeOwnerId, openNodeMerge, confirmNodeMerge } = useApprovalNodeMerge({
 
 // layoutResult 用 computed 同步求值，避免 ref+watch 异步时序导致新增节点
 // 先用旧位置渲染（position=undefined → 节点堆叠在左上角）的问题
-const layoutResult = computed(() => layoutDesignerFlow(designer.flowJson.value))
+const draggingNodeId = ref(null)
+const layoutResult = computed(() => layoutDesignerFlow(designer.flowJson.value, { movingNodeId: draggingNodeId.value }))
 
 const freeCanvas = useFreeCanvasInteraction({
   designer,
   history,
   layoutResult,
   canvasRef,
+  draggingNodeId,
   readonly: toRef(props, 'readonly'),
   onNodePlaced: (id) => {
     designer.selectedNodeId.value = id
@@ -593,11 +596,10 @@ function handleToolbarAddNode(type) {
       newId = designer.addNode(start.id, type)
     }
     else {
-      const b = layoutResult.value.canvasBounds || { minX: 0, minY: 0, maxX: 800, maxY: 600 }
-      newId = designer.placeNode(type, {
-        x: Math.round((b.minX + b.maxX) / 2 - 90),
-        y: Math.round((b.minY + b.maxY) / 2),
-      })
+      const { canvasBounds: b, nodePositions } = layoutResult.value
+      const size = getCanvasNodeSize(type)
+      const box = { ...size, x: (b.minX + b.maxX - size.width) / 2, y: (b.minY + b.maxY - size.height) / 2 }
+      newId = designer.placeNode(type, findClearNodePosition(box, nodePositions.values()))
     }
 
     openNewNode(newId)
@@ -944,8 +946,8 @@ onBeforeUnmount(() => {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border-color: var(--primary-color, #356de0);
-  color: var(--primary-color, #356de0);
+  border-color: var(--border-light, #d9dee6);
+  color: var(--text-secondary, #4e5969);
   background: var(--bg-primary, #fff);
   box-shadow: none;
   font-size: 12px;

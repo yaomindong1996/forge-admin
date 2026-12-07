@@ -1,48 +1,14 @@
-/**
- * Canvas 渲染层布局引擎（Task 10）
- *
- * 与 converter/layout-algorithm.js 的区别：
- * - converter/layout-algorithm 服务于 JSON→BPMN，输出 BPMNDiagram 坐标，dc:Bounds + di:waypoint
- * - canvas/layout-engine 服务于画布渲染，输出节点位置 + 边 polyline + 路径类型，便于 EdgeLayer 渲染
- *
- * 输出：
- *   {
- *     nodePositions: Map<nodeId, {x, y, width, height}>,
- *     edgePaths: Map<edgeId, {points: [{x,y}], type: 'straight' | 'orthogonal'}>,
- *     canvasBounds: { minX, minY, maxX, maxY }
- *   }
- *
- * 复用 converter 的 calculateLayout 计算节点位置 + 原始 waypoints；本层再做：
- * - 边类型识别（同 x → straight；不同 x → orthogonal）
- * - canvasBounds 整体范围（用于 fitToScreen）
- */
-
 import { calculateLayout as baseLayout } from '../converter/layout-algorithm.js'
-import { END_INCOMING_DOCK } from './edge-dock.js'
-import { edgeLane, edgePairKey, isReverseEdge } from './edge-route.js'
-import { toStoredWaypoints } from './edge-segment-edit.js'
-import { buildOrthogonalPath, buildPathWithWaypoints, recomputeBounds } from './orthogonal-path.js'
-
-/** 收敛历史脏拐点（自由曲线点云 → 少量正交拐点） */
-function sanitizeWaypoints(raw) {
-  const list = (raw || []).filter(p => Number.isFinite(p?.x) && Number.isFinite(p?.y))
-  if (!list.length)
-    return []
-  if (list.length <= 12)
-    return list.map(p => ({ x: Number(p.x), y: Number(p.y) }))
-  // 用假端点走 toStoredWaypoints 抽样+简化
-  return toStoredWaypoints([
-    { x: list[0].x, y: list[0].y },
-    ...list,
-    { x: list[list.length - 1].x, y: list[list.length - 1].y },
-  ])
-}
+import { layoutEdgePaths } from './flow-edge-layout.js'
+import { findFeedbackEdges, layoutLayeredNodes } from './layered-layout.js'
+import { spaceOverlappingNodes } from './node-spacing.js'
+import { recomputeBounds } from './orthogonal-path.js'
 
 const DEFAULT_OPTS = {
   NODE_WIDTH: 200,
   NODE_HEIGHT: 56,
   GATEWAY_SIZE: 44,
-  /** 结束节点命中盒 = 灰圆，文字溢出绘制，避免线接到空白处 */
+  // 命中盒与结束圆点一致，节点名称在盒子之外。
   END_WIDTH: 20,
   END_HEIGHT: 20,
   V_GAP: 56,
@@ -61,222 +27,66 @@ export function getCanvasNodeSize(nodeType, cfg = DEFAULT_OPTS) {
   return { width: cfg.NODE_WIDTH, height: cfg.NODE_HEIGHT }
 }
 
+/** 先确定卡片位置，再对整张图分配连线端口和路径。 */
 export function layoutFlow(flowJson, opts = {}) {
   const cfg = { ...DEFAULT_OPTS, ...opts }
-  const result = {
-    nodePositions: new Map(),
-    edgePaths: new Map(),
-    canvasBounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
-  }
-  if (!flowJson || !Array.isArray(flowJson.nodes) || flowJson.nodes.length === 0)
-    return result
-
-  // 复用 converter 的几何计算
-  const base = baseLayout(flowJson, cfg)
-  const hasManual = flowJson.nodes.some(node => hasUiPosition(node))
-
-  // 节点位置直接复用；网关/结束节点用真实可视尺寸，避免连线接到空白盒子边缘。
-  const nodesById = new Map(flowJson.nodes.map(n => [n.id, n]))
-  for (const [id, pos] of base.nodePositions.entries()) {
-    const node = nodesById.get(id)
-    if (GATEWAY_TYPES.has(node?.nodeType)) {
-      const { width, height } = getCanvasNodeSize(node.nodeType, cfg)
-      const auto = {
-        x: pos.x + (pos.width - width) / 2,
-        y: pos.y + (pos.height - height) / 2,
-        width,
-        height,
-      }
-      result.nodePositions.set(id, applyUiPosition(node, auto))
-      continue
-    }
-    if (node?.nodeType === 'end') {
-      const auto = {
-        x: pos.x + (pos.width - cfg.END_WIDTH) / 2,
-        y: pos.y + (pos.height - cfg.END_HEIGHT) / 2,
-        width: cfg.END_WIDTH,
-        height: cfg.END_HEIGHT,
-      }
-      result.nodePositions.set(id, applyEndPosition(node, auto, cfg))
-      continue
-    }
-    result.nodePositions.set(id, applyUiPosition(node, {
-      x: pos.x,
-      y: pos.y,
-      width: pos.width || cfg.NODE_WIDTH,
-      height: pos.height || cfg.NODE_HEIGHT,
-    }))
-  }
-
-  // 自由布局下：无坐标的新节点贴到前驱实际位置下方，避免和冻结节点“分离”
-  if (hasManual)
-    snapUnplacedToPredecessors(flowJson, result.nodePositions, cfg)
-
-  // 边 path：自由布局用四向端口正交线；树状布局沿用自动折点。
-  // 任意边都必须有 path，避免“数据还在、线看不见”。
-  const sourceLane = new Map()
-  const sourceOutCount = new Map()
-  for (const edge of flowJson.edges)
-    sourceOutCount.set(edge.source, (sourceOutCount.get(edge.source) || 0) + 1)
-
-  const edgePairs = new Set(flowJson.edges.map(edge => edgePairKey(edge.source, edge.target)))
-  const obstacles = Array.from(result.nodePositions.values())
-
-  for (const edge of flowJson.edges) {
-    const index = sourceLane.get(edge.source) || 0
-    sourceLane.set(edge.source, index + 1)
-    const sourcePos = result.nodePositions.get(edge.source)
-    const targetPos = result.nodePositions.get(edge.target)
-    if (!sourcePos || !targetPos)
-      continue
-    const targetNode = nodesById.get(edge.target)
-    const endTarget = targetNode?.nodeType === 'end'
-    // 历史脏数据可能存了上百个自由曲线点：渲染前收敛，避免选中时手柄爆炸
-    const manualBends = Array.isArray(edge.uiWaypoints)
-      ? sanitizeWaypoints(edge.uiWaypoints)
-      : []
-    const dockOpts = {
-      sourceDock: edge.uiSourceDock || null,
-      // 结束节点无视历史 left/bottom dock，强制顶心（与可见锚点一致）
-      targetDock: endTarget ? { ...END_INCOMING_DOCK } : (edge.uiTargetDock || null),
-      endTarget,
-      reverse: isReverseEdge(edge, sourcePos, targetPos, edgePairs),
-      obstacles,
-      lane: edgeLane(index, sourceOutCount.get(edge.source)),
-    }
-    if (manualBends.length) {
-      const path = buildPathWithWaypoints(sourcePos, targetPos, manualBends, dockOpts)
-      if (path.points.length >= 2) {
-        result.edgePaths.set(edge.id, path)
-        continue
-      }
-    }
-    if (hasManual || targetPos.y <= sourcePos.y || endTarget || edge.uiSourceDock || edge.uiTargetDock || !base.edgeWaypoints.has(edge.id)) {
-      const path = buildOrthogonalPath(sourcePos, targetPos, dockOpts)
-      if (path.points.length >= 2) {
-        result.edgePaths.set(edge.id, path)
-        continue
-      }
-    }
-    const wp = base.edgeWaypoints.get(edge.id)
-    if (wp && wp.length >= 2) {
-      const points = normalizeEdgePoints(edge, wp, result.nodePositions)
-      result.edgePaths.set(edge.id, {
-        points,
-        type: points.length === 2 ? 'straight' : 'orthogonal',
-      })
-      continue
-    }
-    // 兜底：两点直线，保证不断线
-    if (sourcePos && targetPos) {
-      result.edgePaths.set(edge.id, {
-        type: 'straight',
-        points: [
-          { x: sourcePos.x + sourcePos.width / 2, y: sourcePos.y + sourcePos.height },
-          { x: targetPos.x + targetPos.width / 2, y: targetPos.y },
-        ],
-      })
+  if (!Array.isArray(flowJson?.nodes) || !flowJson.nodes.length) {
+    return {
+      nodePositions: new Map(),
+      edgePaths: new Map(),
+      canvasBounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
     }
   }
 
-  result.canvasBounds = recomputeBounds(result.nodePositions, result.edgePaths)
-  return result
+  const feedback = findFeedbackEdges(flowJson)
+  const unplaced = flowJson.nodes.filter(node => !hasUiPosition(node))
+  const hasManual = unplaced.length < flowJson.nodes.length
+  const initialPositions = unplaced.length ? baseLayout(flowJson, cfg).nodePositions : new Map()
+  const positions = hasManual ? initialPositions : layoutLayeredNodes(flowJson, initialPositions, feedback, cfg)
+  const nodePositions = new Map(flowJson.nodes.map(node => [node.id, visibleBox(node, positions.get(node.id), cfg)]))
+
+  if (hasManual && unplaced.length)
+    snapUnplacedToPredecessors(unplaced, flowJson.edges, nodePositions, feedback, cfg.V_GAP)
+  spaceOverlappingNodes(nodePositions, flowJson.nodes, opts.movingNodeId)
+  const edgePaths = layoutEdgePaths(flowJson, nodePositions, feedback, hasManual)
+  return { nodePositions, edgePaths, canvasBounds: recomputeBounds(nodePositions, edgePaths) }
 }
 
 function hasUiPosition(node) {
-  return Number.isFinite(node?.uiPosition?.x) && Number.isFinite(node?.uiPosition?.y)
+  return Number.isFinite(node.uiPosition?.x) && Number.isFinite(node.uiPosition?.y)
 }
 
-function applyUiPosition(node, auto) {
-  if (!hasUiPosition(node))
-    return auto
-  return {
-    ...auto,
-    x: node.uiPosition.x,
-    y: node.uiPosition.y,
-  }
-}
-
-/** 结束点：强制紧凑尺寸；旧数据按大卡左上冻结时，按中心对齐到圆点。 */
-function applyEndPosition(node, auto, cfg) {
-  if (!hasUiPosition(node))
-    return auto
-  const storedW = node.uiPosition.w
-  const storedH = node.uiPosition.h
-  if (Number.isFinite(storedW) && storedW <= cfg.END_WIDTH + 8) {
+function visibleBox(node, box, cfg) {
+  const size = getCanvasNodeSize(node.nodeType, cfg)
+  if (!hasUiPosition(node)) {
     return {
-      x: node.uiPosition.x,
-      y: node.uiPosition.y,
-      width: cfg.END_WIDTH,
-      height: cfg.END_HEIGHT,
+      x: box.x + (box.width - size.width) / 2,
+      y: box.y + (box.height - size.height) / 2,
+      ...size,
     }
   }
-  const legacyW = Number.isFinite(storedW) ? storedW : cfg.NODE_WIDTH
-  const legacyH = Number.isFinite(storedH) ? storedH : cfg.NODE_HEIGHT
-  return {
-    x: node.uiPosition.x + (legacyW - cfg.END_WIDTH) / 2,
-    y: node.uiPosition.y + (legacyH - cfg.END_HEIGHT) / 2,
-    width: cfg.END_WIDTH,
-    height: cfg.END_HEIGHT,
+  const { x, y, w, h } = node.uiPosition
+  // 旧 BPMN 将结束点按普通卡片保存，重新对齐到旧卡片中心。
+  if (node.nodeType === 'end' && !(Number.isFinite(w) && w <= size.width + 8)) {
+    return {
+      x: x + ((Number.isFinite(w) ? w : cfg.NODE_WIDTH) - size.width) / 2,
+      y: y + ((Number.isFinite(h) ? h : cfg.NODE_HEIGHT) - size.height) / 2,
+      ...size,
+    }
   }
+  return { x, y, ...size }
 }
 
-function snapUnplacedToPredecessors(flowJson, positions, cfg) {
-  const gap = cfg.V_GAP || 56
-  for (const edge of flowJson.edges || []) {
-    const targetNode = flowJson.nodes.find(n => n.id === edge.target)
-    if (!targetNode || hasUiPosition(targetNode))
+function snapUnplacedToPredecessors(nodes, edges, positions, feedback, gap) {
+  const unplaced = new Set(nodes.map(node => node.id))
+  for (const edge of edges) {
+    const source = positions.get(edge.source)
+    if (!source || feedback.has(edge.id) || !unplaced.delete(edge.target))
       continue
-    const sourcePos = positions.get(edge.source)
-    const targetPos = positions.get(edge.target)
-    if (!sourcePos || !targetPos)
+    const target = positions.get(edge.target)
+    const y = source.y + source.height + gap
+    if (Math.abs(target.y - y) <= 160 && Math.abs(target.x - source.x) <= 320)
       continue
-    const expectedY = sourcePos.y + sourcePos.height + gap
-    if (Math.abs(targetPos.y - expectedY) <= 160 && Math.abs(targetPos.x - sourcePos.x) <= 320)
-      continue
-    positions.set(edge.target, {
-      ...targetPos,
-      x: sourcePos.x + (sourcePos.width - targetPos.width) / 2,
-      y: expectedY,
-    })
+    positions.set(edge.target, { ...target, x: source.x + (source.width - target.width) / 2, y })
   }
-}
-
-function normalizeEdgePoints(edge, points, nodePositions) {
-  const source = nodePositions.get(edge.source)
-  const target = nodePositions.get(edge.target)
-  if (!source || !target)
-    return points
-
-  const sourceCenterX = source.x + source.width / 2
-  const targetCenterX = target.x + target.width / 2
-  const sourceAboveTarget = source.y <= target.y
-  const start = {
-    x: sourceCenterX,
-    y: sourceAboveTarget ? source.y + source.height : source.y,
-  }
-  const end = {
-    x: targetCenterX,
-    y: sourceAboveTarget ? target.y : target.y + target.height,
-  }
-
-  if (points.length === 2)
-    return [start, end]
-
-  const next = points.map(point => ({ ...point }))
-  next[0] = start
-  next[next.length - 1] = end
-
-  if (next[1]) {
-    next[1].x = start.x
-    if (Math.abs(next[1].y - points[0].y) < 1)
-      next[1].y = start.y
-  }
-  if (next[next.length - 2]) {
-    next[next.length - 2].x = end.x
-    if (Math.abs(next[next.length - 2].y - points[points.length - 1].y) < 1)
-      next[next.length - 2].y = end.y
-  }
-
-  return next
 }

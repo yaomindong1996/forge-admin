@@ -1,6 +1,34 @@
 import { describe, expect, it } from 'vitest'
 import { createEmptyFlow, useFlowDesigner } from '../../composables/useFlowDesigner.js'
 import { layoutDesignerFlow } from '../designer-layout.js'
+import { crossesBox, pathSegments } from '../edge-route.js'
+import { boxesOverlap } from '../node-spacing.js'
+
+function crowdedApproval() {
+  const nodes = [
+    ['S', 'start', 192, 36],
+    ['A', 'approver', 192, 164],
+    ['G1', 'condition', 51, 207],
+    ['B', 'approver', 192, 292],
+    ['C', 'approver', 153, 341],
+    ['G2', 'condition', 90, 417],
+    ['E', 'end', 281, 565],
+    ['R', 'approver', 488, 548],
+  ].map(([id, nodeType, x, y]) => ({ id, nodeType, uiPosition: { x, y, ...(nodeType === 'end' ? { w: 20, h: 20 } : {}) } }))
+  const edges = [
+    ['SA', 'S', 'A'],
+    ['AB', 'A', 'B'],
+    ['AG', 'A', 'G1'],
+    ['GB', 'G1', 'B'],
+    ['GC', 'G1', 'C'],
+    ['BG', 'B', 'G2'],
+    ['CG', 'C', 'G2'],
+    ['GE', 'G2', 'E'],
+    ['GR', 'G2', 'R'],
+    ['RA', 'R', 'A'],
+  ].map(([id, source, target]) => ({ id, source, target, isDefault: id === 'GC' || id === 'GE' }))
+  return { nodes, edges }
+}
 
 describe('审批画布展示布局', () => {
   it('只为同层独立后继提供条件卡，不修改原流程及边顺序', () => {
@@ -101,5 +129,54 @@ describe('审批画布展示布局', () => {
     const points = layout.edgePaths.get(edge.id).points
     expect(points.some(p => p.y === 180)).toBe(true)
     expect(layout.branchCards.get(edge.id)).toBeTruthy()
+  })
+
+  it('旧图中的分支卡片重叠会避开，互不相关的线不挤在同一段', () => {
+    const flow = crowdedApproval()
+    const before = JSON.stringify(flow)
+    const layout = layoutDesignerFlow(flow)
+    const { nodePositions, edgePaths } = layout
+    expect(nodePositions.get('B')).toMatchObject(flow.nodes.find(node => node.id === 'B').uiPosition)
+    expect(boxesOverlap(nodePositions.get('B'), nodePositions.get('C'))).toBe(false)
+    for (const edge of flow.edges) {
+      const segments = pathSegments(edgePaths.get(edge.id).points)
+      const otherNodes = [...nodePositions].filter(([id]) => id !== edge.source && id !== edge.target)
+      expect(segments.some(([a, b]) => otherNodes.some(([, box]) => crossesBox(a, b, box))), edge.id).toBe(false)
+    }
+    const branchHorizontal = pathSegments(edgePaths.get('GC').points).filter(([a, b]) => a.y === b.y)
+    const approvalHorizontal = pathSegments(edgePaths.get('BG').points).filter(([a, b]) => a.y === b.y)
+    expect(branchHorizontal.some(([a]) => approvalHorizontal.some(([b]) => a.y === b.y))).toBe(false)
+    expect(JSON.stringify(flow)).toBe(before)
+  })
+
+  it('旧回退线与主线共用锚点时，保留对接边并留出独立入口', () => {
+    const flow = crowdedApproval()
+    const back = flow.edges.find(edge => edge.id === 'RA')
+    back.uiSourceDock = { side: 'top', t: 0.5 }
+    back.uiTargetDock = { side: 'bottom', t: 0.5 }
+    const { nodePositions, edgePaths } = layoutDesignerFlow(flow)
+    const approval = nodePositions.get('A')
+    const rework = nodePositions.get('R')
+    const main = edgePaths.get('AB').points
+    const returned = edgePaths.get('RA')
+    expect(main).toHaveLength(2)
+    expect(returned.feedback).toBe(true)
+    expect(returned.points.at(-1).y).toBe(approval.y + approval.height)
+    expect(returned.points.at(-1).x - main[0].x).toBeGreaterThanOrEqual(20)
+    expect(Math.max(...returned.points.map(point => point.x))).toBeGreaterThan(rework.x + rework.width)
+    expect(back.uiTargetDock).toEqual({ side: 'bottom', t: 0.5 })
+  })
+
+  it('自动布局把跨层汇合排在两条支路之后，并把回退留在外侧', () => {
+    const flow = crowdedApproval()
+    flow.nodes.forEach(node => delete node.uiPosition)
+    const { nodePositions, edgePaths } = layoutDesignerFlow(flow)
+    for (const edge of flow.edges.filter(edge => edge.id !== 'RA'))
+      expect(nodePositions.get(edge.target).y, edge.id).toBeGreaterThan(nodePositions.get(edge.source).y)
+    const back = edgePaths.get('RA')
+    const approval = nodePositions.get('A')
+    expect(back.feedback).toBe(true)
+    expect(back.points.at(-1).x).toBe(approval.x + approval.width)
+    expect(nodePositions.get('B').y).toBe(nodePositions.get('C').y)
   })
 })
