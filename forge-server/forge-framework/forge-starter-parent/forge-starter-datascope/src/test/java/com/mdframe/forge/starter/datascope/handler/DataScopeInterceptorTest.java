@@ -4,11 +4,15 @@ import com.mdframe.forge.starter.datascope.context.DataScopeContext;
 import com.mdframe.forge.starter.datascope.config.DataScopeProperties;
 import com.mdframe.forge.starter.datascope.entity.SysDataScopeConfig;
 import com.mdframe.forge.starter.datascope.enums.DataScopeType;
+import com.mdframe.forge.starter.datascope.service.IDataScopeService;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Method;
 
@@ -69,13 +73,15 @@ class DataScopeInterceptorTest {
         assertTrue(plainSelect.getWhere().toString().contains("u.username LIKE '%admin%'"));
     }
 
-    @Test
-    void tenantAllWithoutTenantColumnShouldNotForceEmptyResult() throws Exception {
-        DataScopeInterceptor interceptor = new DataScopeInterceptor(mock(com.mdframe.forge.starter.datascope.service.IDataScopeService.class),
-                new DataScopeProperties());
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"tenant_id"})
+    void tenantAllCanReadTheSharedRegionDictionaryWithLegacyConfig(String tenantColumn) throws Exception {
+        DataScopeInterceptor interceptor = new DataScopeInterceptor(mock(IDataScopeService.class), new DataScopeProperties());
         SysDataScopeConfig config = new SysDataScopeConfig();
         config.setMapperMethod("com.mdframe.forge.plugin.system.mapper.SysRegionMapper.listSysRegion");
         config.setRegionCodeColumn("code");
+        config.setTenantIdColumn(tenantColumn);
         DataScopeContext context = buildTenantScopeContext();
         String originalSql = """
                 SELECT code, name
@@ -87,8 +93,22 @@ class DataScopeInterceptorTest {
 
         Select parsedSelect = (Select) CCJSqlParserUtil.parse(modifiedSql);
         PlainSelect plainSelect = parsedSelect.getPlainSelect();
-        assertNull(plainSelect.getWhere(), "共享字典未配置 tenant 列时不应追加 1=0");
+        assertNull(plainSelect.getWhere(), "共享区划不按业务租户筛选");
         assertTrue(modifiedSql.toLowerCase().contains("sys_region_code"));
+    }
+
+    @Test
+    void tenantAllWithoutTenantColumnDeniesBusinessRecords() throws Exception {
+        DataScopeInterceptor interceptor = new DataScopeInterceptor(mock(IDataScopeService.class), new DataScopeProperties());
+        SysDataScopeConfig config = new SysDataScopeConfig();
+        config.setMapperMethod("example.PurchaseMapper.list");
+        config.setResourceCode("system:listSysRegion");
+        config.setTenantIdColumn(" ");
+
+        String sql = invokeBuildDataScopeSql(interceptor, "SELECT id FROM orders", config,
+                buildTenantScopeContext(), DataScopeType.TENANT_ALL);
+        PlainSelect select = ((Select) CCJSqlParserUtil.parse(sql)).getPlainSelect();
+        assertTrue(select.getWhere().toString().contains("1 = 0"));
     }
 
     private SysDataScopeConfig buildTenantScopeConfig() {

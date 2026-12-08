@@ -1,6 +1,7 @@
 package com.mdframe.forge.starter.datascope.preview;
 
 import com.mdframe.forge.starter.core.session.LoginUser;
+import com.mdframe.forge.starter.datascope.model.DataScopeResolution.Source;
 
 import java.util.List;
 import java.util.Optional;
@@ -23,7 +24,10 @@ public interface RuntimePagePermissionPreviewProvider {
                    Scope scope, List<Operation> operations) {
     }
 
-    record Scope(String type, String description) {
+    record Scope(String type, String description, List<Source> sources) {
+        public Scope(String type, String description) {
+            this(type, description, List.of());
+        }
     }
 
     record Endpoint(String method, String path) {

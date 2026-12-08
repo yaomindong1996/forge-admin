@@ -30,6 +30,9 @@ public class DataScopeProperties {
      */
     private Long defaultConfigTenantId = 1L;
 
+    /** 多角色范围合并策略。同一环境的服务和副本应使用同一设置。 */
+    private RoleMergeMode roleMergeMode = RoleMergeMode.LEGACY_PRIORITY;
+
     /**
      * 未配置 mapperMethod 时的处理策略。WARN 用于兼容迁移，DENY 用于严格生产门禁。
      */
@@ -46,5 +49,10 @@ public class DataScopeProperties {
     public enum UnconfiguredPolicy {
         WARN,
         DENY
+    }
+
+    public enum RoleMergeMode {
+        LEGACY_PRIORITY,
+        BY_DIMENSION
     }
 }

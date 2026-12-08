@@ -26,6 +26,8 @@ public class BusinessApplicationRolePermissionVO implements Serializable {
 
     private Integer defaultDataScope;
 
+    private boolean customOrgSelection;
+
     private Set<Long> resourceIds = new LinkedHashSet<>();
 
     private Map<String, Integer> moduleScopes = new LinkedHashMap<>();

@@ -111,6 +111,7 @@
         :loading="catalogLoading || roleGrantLoading"
         :data-scope-loading="roleGrantLoading"
         :data-scope-options="manageableDataScopeOptions"
+        :data-scope-labels="dataScopeOptions"
         :default-scope-editable="false"
         :link-page-and-actions="true"
         @aux-action="handleAuxAction"
@@ -144,6 +145,7 @@ import {
 import { useDict } from '@/composables/useDict'
 import { useUserStore } from '@/store'
 import RolePermissionSettings from '@/views/system/components/RolePermissionSettings.vue'
+import { resolveManageableDataScopeOptions, ROLE_DATA_SCOPE, roleDataScopeLabel } from '@/views/system/role-data-scope'
 import {
   applyApplicationDataScopeSettings,
   buildApplicationDataScopeSettings,
@@ -205,7 +207,14 @@ const selectedRole = computed(() => workspace.value.roles.find(
 const portalPermission = computed(() => {
   const raw = props.application?.portalConfig
   const config = typeof raw === 'string'
-    ? (() => { try { return JSON.parse(raw) } catch { return {} } })()
+    ? (() => {
+        try {
+          return JSON.parse(raw)
+        }
+        catch {
+          return {}
+        }
+      })()
     : (raw || {})
   return config.permission || {}
 })
@@ -252,10 +261,11 @@ const dataScopeOptions = computed(() => (dict.value[ROLE_DATA_SCOPE_DICT] || [])
   value: Number(item.value),
 })))
 const manageableDataScopeOptions = computed(() => {
-  if (userStore.isAdmin)
-    return dataScopeOptions.value
-  const deniedScopes = Number(userStore.userType) === 2 ? [1, 2] : [1]
-  return dataScopeOptions.value.filter(item => !deniedScopes.includes(Number(item.value)))
+  const options = resolveManageableDataScopeOptions(dataScopeOptions.value, userStore)
+    .filter(option => option.value !== ROLE_DATA_SCOPE.CUSTOM)
+  return draft.value?.customOrgSelection
+    ? [...options, { label: roleDataScopeLabel(ROLE_DATA_SCOPE.CUSTOM, dataScopeOptions.value), value: ROLE_DATA_SCOPE.CUSTOM }]
+    : options
 })
 const dirty = computed(() => Boolean(
   draft.value && savedGrant.value && !rolePermissionEquals(draft.value, savedGrant.value),
@@ -442,7 +452,7 @@ function unwrapResponse(response, fallbackMessage) {
 }
 
 function dataScopeLabel(value) {
-  return dataScopeOptions.value.find(item => Number(item.value) === Number(value))?.label || `范围 ${value ?? '-'}`
+  return roleDataScopeLabel(value, dataScopeOptions.value)
 }
 
 function handleAuxAction(payload) {

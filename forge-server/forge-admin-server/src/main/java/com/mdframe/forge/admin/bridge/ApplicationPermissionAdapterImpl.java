@@ -11,7 +11,9 @@ import com.mdframe.forge.plugin.system.mapper.SysResourceMapper;
 import com.mdframe.forge.plugin.system.service.ISysRoleService;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import com.mdframe.forge.starter.datascope.entity.SysRoleModuleDataScope;
+import com.mdframe.forge.starter.datascope.mapper.SysRoleDataScopeMapper;
 import com.mdframe.forge.starter.datascope.mapper.SysRoleModuleDataScopeMapper;
+import com.mdframe.forge.starter.tenant.context.TenantContextHolder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -36,6 +38,7 @@ public class ApplicationPermissionAdapterImpl implements ApplicationPermissionAd
     private final ISysRoleService roleService;
     private final SysResourceMapper resourceMapper;
     private final SysRoleModuleDataScopeMapper roleModuleDataScopeMapper;
+    private final SysRoleDataScopeMapper roleDataScopeMapper;
 
     @Override
     public List<RoleInfo> listAssignableRoles() {
@@ -79,7 +82,9 @@ public class ApplicationPermissionAdapterImpl implements ApplicationPermissionAd
                 .filter(item -> scopeModuleCodes.contains(item.getModuleCode()))
                 .collect(Collectors.toMap(SysRoleModuleDataScope::getModuleCode,
                         SysRoleModuleDataScope::getDataScope, (left, right) -> right, LinkedHashMap::new));
-        return new RoleGrant(roleInfo(role), selectedResourceIds, moduleScopes);
+        boolean customOrgSelection = TenantContextHolder.executeIgnore(
+                () -> !roleDataScopeMapper.selectSelections(role.getTenantId(), role.getId()).isEmpty());
+        return new RoleGrant(roleInfo(role), selectedResourceIds, moduleScopes, customOrgSelection);
     }
 
     @Override

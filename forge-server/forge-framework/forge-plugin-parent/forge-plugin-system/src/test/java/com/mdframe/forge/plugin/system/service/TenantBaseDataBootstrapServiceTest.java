@@ -1,5 +1,6 @@
 package com.mdframe.forge.plugin.system.service;
 
+import com.mdframe.forge.plugin.system.constant.SystemConstants;
 import com.mdframe.forge.plugin.system.entity.SysConfig;
 import com.mdframe.forge.plugin.system.entity.SysDictData;
 import com.mdframe.forge.plugin.system.entity.SysDictType;
@@ -131,6 +132,7 @@ class TenantBaseDataBootstrapServiceTest {
                 SysRole role = (SysRole) args[0];
                 role.setId(88L);
                 assertThat(role.getRoleKey()).isEqualTo("tenant_admin");
+                assertThat(role.getDataScope()).isEqualTo(SystemConstants.RoleDataScope.TENANT);
                 roleInserts.incrementAndGet();
                 return 1;
             }

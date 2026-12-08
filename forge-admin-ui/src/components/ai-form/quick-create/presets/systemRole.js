@@ -1,17 +1,23 @@
+import { canBindRoleDataScope, roleAssignmentUserType, roleDataScopeBindingHint } from '@/views/system/role-data-scope'
+import { SYSTEM_EDIT_FORM_LAYOUT } from '@/views/system/schemas/systemEditLayout'
 import {
   buildSystemRoleEditSchema,
   createRoleKeyAutoCode,
   resolveRoleEditSchemaOptions,
+  SYSTEM_ROLE_CREATE_DEFAULTS,
   SYSTEM_ROLE_EDIT_DICT_TYPES,
 } from '@/views/system/schemas/systemRoleEditSchema'
 import { resolveCreatedRoleRecord } from '../resolveCreatedRecord'
 import { resolveDefaultsFromForm } from '../resolveDefaults'
 import { submitQuickCreateApi } from '../submitApi'
-import { SYSTEM_EDIT_FORM_LAYOUT } from '@/views/system/schemas/systemEditLayout'
 
 const ROLE_ORG_SCOPE_GLOBAL = 1
 
 const roleKeyAutoCode = createRoleKeyAutoCode()
+
+function targetUserType({ config, userStore, parentFormData }) {
+  return config?.forUserAssignment ? roleAssignmentUserType(userStore, parentFormData) : undefined
+}
 
 function applyRoleQuickCreateBeforeSubmit(formData, ctx) {
   const { userStore } = ctx
@@ -19,12 +25,6 @@ function applyRoleQuickCreateBeforeSubmit(formData, ctx) {
   if (!next.orgScopeType)
     next.orgScopeType = ROLE_ORG_SCOPE_GLOBAL
   next.tenantId = userStore?.userInfo?.tenantId ?? userStore?.tenantId
-  if (!userStore?.isAdmin) {
-    if (Number(userStore?.userType) === 2 && [1, 2].includes(Number(next.dataScope)))
-      next.dataScope = 5
-    else if (Number(next.dataScope) === 1)
-      next.dataScope = 2
-  }
   return next
 }
 
@@ -40,7 +40,7 @@ export function createSystemRoleQuickCreatePreset() {
     formLayout: { ...SYSTEM_EDIT_FORM_LAYOUT },
     editSchemaDictTypes: SYSTEM_ROLE_EDIT_DICT_TYPES,
     buildSchema(ctx = {}) {
-      const options = resolveRoleEditSchemaOptions(ctx.userStore, ctx.dict)
+      const options = resolveRoleEditSchemaOptions(ctx.userStore, ctx.dict, targetUserType(ctx))
       return buildSystemRoleEditSchema({
         roleKeyAutoCode,
         ...options,
@@ -51,11 +51,7 @@ export function createSystemRoleQuickCreatePreset() {
       const { userStore, parentFormData, config } = ctx
       const fromForm = resolveDefaultsFromForm(config?.defaultsFromForm, parentFormData)
       return {
-        roleType: 1,
-        dataScope: 2,
-        sort: 0,
-        roleStatus: 1,
-        isSystem: 0,
+        ...SYSTEM_ROLE_CREATE_DEFAULTS,
         orgScopeType: ROLE_ORG_SCOPE_GLOBAL,
         tenantId: userStore?.userInfo?.tenantId ?? userStore?.tenantId,
         ...fromForm,
@@ -66,6 +62,10 @@ export function createSystemRoleQuickCreatePreset() {
     },
     async submit(payload, ctx) {
       const body = applyRoleQuickCreateBeforeSubmit({ ...payload }, ctx)
+      const userType = targetUserType(ctx)
+      if (userType != null && !canBindRoleDataScope(body.dataScope, userType)) {
+        throw new Error(`该数据范围${roleDataScopeBindingHint(body.dataScope)}，请调整数据范围`)
+      }
       await submitQuickCreateApi('post@/system/role/add', body)
       const record = await resolveCreatedRoleRecord(body, body.tenantId)
       return { submitted: body, record }

@@ -4,6 +4,7 @@ import { computed, ref, toRef, watch } from 'vue'
 import { useDict } from '@/composables/useDict'
 import { useUserStore } from '@/store'
 import { toNumberDictOptions } from '@/utils/dict-options'
+import { resolveManageableDataScopeOptions, ROLE_DATA_SCOPE } from '../role-data-scope'
 import RolePermissionPreviewDialog from './RolePermissionPreviewDialog.vue'
 import RolePermissionSettings from './RolePermissionSettings.vue'
 import { useRoleAuthorization } from './useRoleAuthorization'
@@ -39,18 +40,20 @@ const {
   saveResources,
 } = useRoleAuthorization(toRef(props, 'role'))
 
-const dataScopeOptions = computed(() => {
-  const options = toNumberDictOptions(dict.value.sys_role_data_scope)
-  if (user.isAdmin)
-    return options
-  const denied = Number(user.userType) === 2 ? [1, 2] : [1]
-  return options.filter(option => !denied.includes(option.value))
+const dataScopeLabels = computed(() => {
+  const labels = toNumberDictOptions(dict.value.sys_role_data_scope)
+  if (scopes.value.organizations && !labels.some(option => option.value === ROLE_DATA_SCOPE.CUSTOM))
+    return [...labels, { label: '自定义组织', value: ROLE_DATA_SCOPE.CUSTOM }]
+  return labels
 })
+const dataScopeOptions = computed(() => resolveManageableDataScopeOptions(dataScopeLabels.value, user))
 const fieldChangeCount = computed(() => workspace.value?.fieldChangeCount ?? 0)
 const previewPage = computed(() => workspace.value?.focusedPage)
 const previewResourceId = computed(() => previewPage.value?.accessItem?.resourceIds?.[0])
 const dirty = computed(() => fieldChangeCount.value > 0 || hasResourceChanges.value || hasScopeChanges.value)
-const saveDisabled = computed(() => loading.value || !!loadError.value || !dirty.value)
+const missingCustomOrganizations = computed(() => hasScopeChanges.value && !scopes.value.customOrgIds?.length
+  && [scopes.value.defaultDataScope, ...scopes.value.modules.map(module => module.dataScope)].includes(ROLE_DATA_SCOPE.CUSTOM))
+const saveDisabled = computed(() => loading.value || !!loadError.value || !dirty.value || missingCustomOrganizations.value)
 const savedSections = ref([])
 const pendingSections = computed(() => [
   hasResourceChanges.value && '功能权限',
@@ -200,6 +203,7 @@ async function submit() {
         :loading="loading"
         :data-scope-loading="loading"
         :data-scope-options="dataScopeOptions"
+        :data-scope-labels="dataScopeLabels"
         :link-page-and-actions="false"
         :inert="saving || !!loadError"
         :aria-busy="saving"
@@ -207,7 +211,7 @@ async function submit() {
 
       <footer class="auth-footer">
         <span class="auth-footer-status" role="status">
-          {{ dirty ? `${pendingSections.join('、')}有改动待保存` : '设置适用于当前角色' }}
+          {{ missingCustomOrganizations ? '请选择至少一个可见组织' : dirty ? `${pendingSections.join('、')}有改动待保存` : '设置适用于当前角色' }}
         </span>
         <div class="auth-header-actions">
           <n-button

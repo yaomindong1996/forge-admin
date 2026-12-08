@@ -33,12 +33,13 @@ import com.mdframe.forge.plugin.system.mapper.SysUserTenantMapper;
 import com.mdframe.forge.plugin.system.service.ISysResourceService;
 import com.mdframe.forge.plugin.system.service.ISysRoleService;
 import com.mdframe.forge.plugin.system.vo.RoleDataScopeSettingsVO;
-import com.mdframe.forge.plugin.system.vo.RoleModuleDataScopeVO;
 import com.mdframe.forge.starter.core.session.LoginUser;
+import com.mdframe.forge.starter.core.exception.BusinessException;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import com.mdframe.forge.starter.datascope.entity.SysDataScopeConfig;
 import com.mdframe.forge.starter.datascope.entity.SysRoleModuleDataScope;
 import com.mdframe.forge.starter.datascope.mapper.SysDataScopeConfigMapper;
+import com.mdframe.forge.starter.datascope.mapper.SysRoleDataScopeMapper;
 import com.mdframe.forge.starter.datascope.mapper.SysRoleModuleDataScopeMapper;
 import com.mdframe.forge.starter.datascope.service.IDataScopeService;
 import com.mdframe.forge.starter.tenant.context.TenantContextHolder;
@@ -71,6 +72,7 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
     private final SysUserTenantMapper userTenantMapper;
     private final SysResourceMapper resourceMapper;
     private final SysDataScopeConfigMapper dataScopeConfigMapper;
+    private final SysRoleDataScopeMapper roleDataScopeMapper;
     private final SysRoleModuleDataScopeMapper roleModuleDataScopeMapper;
     private final IDataScopeService dataScopeService;
     @Lazy
@@ -93,21 +95,29 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public boolean insertRole(SysRoleDTO dto) {
         accessPolicy().assertRoleManagementAllowed();
         SysRole role = new SysRole();
         BeanUtil.copyProperties(dto, role);
         role.setTenantId(accessPolicy().resolveWriteTenantId(dto.getTenantId()));
         role.setOrgScopeType(resolveOrgScopeType(dto.getOrgScopeType()));
+        role.setDataScope(Objects.requireNonNullElse(role.getDataScope(), SystemConstants.RoleDataScope.SELF));
+        accessPolicy().validateSupportedDataScope(role.getDataScope());
+        requireScopeWorkspaceForCustom(null, role.getDataScope());
         accessPolicy().validateDataScopeAllowedForCurrentUser(role.getDataScope());
         boolean inserted = TenantContextHolder.executeIgnore(() -> roleMapper.insert(role) > 0);
         if (inserted && dto.getOrgIds() != null) {
             bindRoleOrgs(role.getId(), dto.getOrgIds());
         }
+        if (inserted) {
+            refreshDataScopeCacheAfterCommit();
+        }
         return inserted;
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public boolean updateRole(SysRoleDTO dto) {
         SysRole existing = accessPolicy().loadRoleForAccess(dto.getId());
         accessPolicy().assertCanMaintainRole(existing);
@@ -123,13 +133,23 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
             role.setTenantId(null);
         }
         Integer nextDataScope = dto.getDataScope() != null ? dto.getDataScope() : existing.getDataScope();
+        requireScopeWorkspaceForCustom(existing.getDataScope(), nextDataScope);
         accessPolicy().validateDataScopeAllowedForCurrentUser(nextDataScope);
         accessPolicy().validateDataScopeAllowedForBoundUsers(existing, nextDataScope);
         boolean updated = TenantContextHolder.executeIgnore(() -> roleMapper.updateById(role) > 0);
         if (updated && dto.getOrgIds() != null) {
             bindRoleOrgs(existing.getId(), dto.getOrgIds());
         }
+        if (updated) {
+            refreshDataScopeCacheAfterCommit();
+        }
         return updated;
+    }
+
+    private void requireScopeWorkspaceForCustom(Integer current, Integer next) {
+        if (!RoleCustomOrganizations.isCustom(current) && RoleCustomOrganizations.isCustom(next)) {
+            throw new BusinessException("请在角色授权中配置可见数据的组织");
+        }
     }
 
     @Override
@@ -355,6 +375,7 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
         Set<String> scopeModuleCodes = normalizeModuleCodes(settings.getScopeModuleCodes());
         Map<String, Integer> moduleScopes = normalizeScopedModuleDataScopes(
                 settings.getModuleScopes(), scopeModuleCodes, role);
+        customOrganizations().validate(role, null, null, moduleScopes.values());
 
         return TenantContextHolder.executeIgnore(() -> {
             List<Long> currentResourceIds = roleResourceMapper.selectResourceIdsByRole(
@@ -644,21 +665,10 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
         Map<Long, SysResource> resourceMap = resources.stream()
                 .collect(Collectors.toMap(SysResource::getId, resource -> resource, (left, right) -> left));
 
-        Map<String, List<SysDataScopeConfig>> groupedConfigs = configs.stream()
-                .filter(config -> StringUtils.isNotBlank(config.getResourceCode()))
-                .collect(Collectors.groupingBy(SysDataScopeConfig::getResourceCode,
-                        LinkedHashMap::new, Collectors.toList()));
-
-        List<RoleModuleDataScopeVO> modules = groupedConfigs.entrySet().stream()
-                .map(entry -> buildModuleDataScope(entry.getKey(), entry.getValue(), role.getDataScope(),
-                        overrideMap.get(entry.getKey()), resources, resourceMap))
-                .sorted(Comparator.comparing(RoleModuleDataScopeVO::getModuleName,
-                        Comparator.nullsLast(String::compareTo)))
-                .toList();
-
         RoleDataScopeSettingsVO result = new RoleDataScopeSettingsVO();
         result.setDefaultDataScope(role.getDataScope());
-        result.setModules(modules);
+        result.setModules(RoleModuleDataScopePresentation.build(configs, role.getDataScope(), overrideMap, resources, resourceMap));
+        customOrganizations().describe(role, result);
         return result;
     }
 
@@ -671,9 +681,12 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
         SysRole role = accessPolicy().loadRoleForAccess(roleId);
         accessPolicy().assertCanMaintainRole(role);
         Integer defaultDataScope = settings.getDefaultDataScope();
-        accessPolicy().validateSupportedDataScope(defaultDataScope);
-        accessPolicy().validateDataScopeAllowedForCurrentUser(defaultDataScope);
-        accessPolicy().validateDataScopeAllowedForBoundUsers(role, defaultDataScope);
+        Integer currentOrRequestedScope = defaultDataScope != null ? defaultDataScope : role.getDataScope();
+        if (currentOrRequestedScope != null) {
+            accessPolicy().validateSupportedDataScope(currentOrRequestedScope);
+            accessPolicy().validateDataScopeAllowedForCurrentUser(currentOrRequestedScope);
+            accessPolicy().validateDataScopeAllowedForBoundUsers(role, currentOrRequestedScope);
+        }
 
         Set<String> availableModuleCodes = listEnabledDataScopeConfigs(role.getTenantId()).stream()
                 .map(SysDataScopeConfig::getResourceCode)
@@ -681,16 +694,24 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
                 .collect(Collectors.toSet());
         Map<String, Integer> requestedOverrides = normalizeModuleDataScopes(
                 settings.getModuleScopes(), availableModuleCodes, role);
+        RoleCustomOrganizations organizations = customOrganizations();
+        List<Long> orgIds = settings.getCustomOrgIds();
+        organizations.validate(role, orgIds, currentOrRequestedScope, requestedOverrides.values());
 
         boolean saved = TenantContextHolder.executeIgnore(() -> {
-            SysRole update = new SysRole();
-            update.setId(role.getId());
-            update.setTenantId(role.getTenantId());
-            update.setDataScope(defaultDataScope);
-            if (roleMapper.updateById(update) <= 0) {
-                return false;
+            if (defaultDataScope != null) {
+                SysRole update = new SysRole();
+                update.setId(role.getId());
+                update.setTenantId(role.getTenantId());
+                update.setDataScope(defaultDataScope);
+                if (roleMapper.updateById(update) <= 0) {
+                    return false;
+                }
             }
 
+            if (orgIds != null) {
+                organizations.replace(role, orgIds);
+            }
             if (!availableModuleCodes.isEmpty()) {
                 roleModuleDataScopeMapper.deleteByRoleAndModules(
                         role.getTenantId(), role.getId(), availableModuleCodes);
@@ -881,6 +902,10 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
         return new SysRoleAccessPolicy(roleMapper, tenantMapper, orgMapper);
     }
 
+    private RoleCustomOrganizations customOrganizations() {
+        return new RoleCustomOrganizations(roleDataScopeMapper, orgMapper);
+    }
+
     private List<SysDataScopeConfig> listEnabledDataScopeConfigs(Long tenantId) {
         return TenantContextHolder.executeIgnore(() ->
                 dataScopeConfigMapper.selectEnabledModuleConfigs(tenantId));
@@ -889,64 +914,6 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
     private List<SysRoleModuleDataScope> listRoleModuleDataScopes(SysRole role) {
         return TenantContextHolder.executeIgnore(() ->
                 roleModuleDataScopeMapper.selectByRole(role.getTenantId(), role.getId()));
-    }
-
-    private RoleModuleDataScopeVO buildModuleDataScope(String moduleCode,
-                                                       List<SysDataScopeConfig> configs,
-                                                       Integer defaultDataScope,
-                                                       Integer overrideDataScope,
-                                                       List<SysResource> resources,
-                                                       Map<Long, SysResource> resourceMap) {
-        RoleModuleDataScopeVO module = new RoleModuleDataScopeVO();
-        module.setModuleCode(moduleCode);
-        module.setModuleName(resolveModuleName(moduleCode, configs, resources, resourceMap));
-        module.setRuleCount(configs.size());
-        module.setDataScope(overrideDataScope);
-        module.setEffectiveDataScope(overrideDataScope != null ? overrideDataScope : defaultDataScope);
-        return module;
-    }
-
-    private String resolveModuleName(String moduleCode,
-                                     List<SysDataScopeConfig> configs,
-                                     List<SysResource> resources,
-                                     Map<Long, SysResource> resourceMap) {
-        Map<String, Long> menuNameCounts = resources.stream()
-                .filter(resource -> resourceMatchesModule(resource, moduleCode))
-                .map(resource -> findMenuAncestor(resource, resourceMap))
-                .filter(Objects::nonNull)
-                .map(SysResource::getResourceName)
-                .filter(StringUtils::isNotBlank)
-                .collect(Collectors.groupingBy(name -> name, Collectors.counting()));
-        if (!menuNameCounts.isEmpty()) {
-            return menuNameCounts.entrySet().stream()
-                    .max(Map.Entry.<String, Long>comparingByValue()
-                            .thenComparing(Map.Entry::getKey))
-                    .map(Map.Entry::getKey)
-                    .orElse(moduleCode);
-        }
-        return configs.stream()
-                .map(SysDataScopeConfig::getResourceName)
-                .filter(StringUtils::isNotBlank)
-                .findFirst()
-                .orElse(moduleCode);
-    }
-
-    private boolean resourceMatchesModule(SysResource resource, String moduleCode) {
-        String permission = resource.getPerms();
-        return StringUtils.isNotBlank(permission)
-                && (permission.equals(moduleCode) || permission.startsWith(moduleCode + ":"));
-    }
-
-    private SysResource findMenuAncestor(SysResource resource, Map<Long, SysResource> resourceMap) {
-        SysResource current = resource;
-        Set<Long> visited = new HashSet<>();
-        while (current != null && current.getId() != null && visited.add(current.getId())) {
-            if (Integer.valueOf(2).equals(current.getResourceType())) {
-                return current;
-            }
-            current = resourceMap.get(current.getParentId());
-        }
-        return null;
     }
 
     private Map<String, Integer> normalizeModuleDataScopes(List<RoleModuleDataScopeDTO> moduleScopes,

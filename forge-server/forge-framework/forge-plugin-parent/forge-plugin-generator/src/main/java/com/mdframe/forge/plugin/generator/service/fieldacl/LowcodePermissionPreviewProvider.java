@@ -10,6 +10,8 @@ import com.mdframe.forge.plugin.generator.service.DynamicDataScopeService;
 import com.mdframe.forge.plugin.generator.service.businessapp.BusinessApplicationRuntimeConfigOverlayService;
 import com.mdframe.forge.starter.core.enums.EnableStatus;
 import com.mdframe.forge.starter.core.session.LoginUser;
+import com.mdframe.forge.starter.datascope.enums.DataScopeType;
+import com.mdframe.forge.starter.datascope.model.DataScopeResolution;
 import com.mdframe.forge.starter.datascope.preview.RuntimePagePermissionPreviewProvider;
 import com.mdframe.forge.starter.datascope.preview.RuntimePagePermissionPreviewProvider.Endpoint;
 import lombok.RequiredArgsConstructor;
@@ -192,21 +194,30 @@ public class LowcodePermissionPreviewProvider implements RuntimePagePermissionPr
     private Scope previewScope(AiCrudConfig runtime, LoginUser subject) {
         DynamicDataScopeService.ReadScope effective = dataScopes.previewReadScope(runtime, subject);
         if (effective.type() == null) {
-            return new Scope("PAGE_POLICY", "按页面的租户策略查询，未叠加角色数据范围");
+            return new Scope("PAGE_POLICY", "按页面的租户策略查询，未叠加角色数据范围",
+                    List.of(new DataScopeResolution.Source(DataScopeResolution.Kind.PAGE_POLICY)));
         }
         String organization = StringUtils.defaultIfBlank(subject.getActiveOrgName(), "当前组织");
-        String text = switch (effective.type()) {
+        String text = effective.description();
+        if (text == null) {
+            text = scopeDescription(effective.type(), organization);
+            if (effective.includesRelatedRecords()) {
+                text += "，同时包含有权查看的流程经手记录";
+            }
+        }
+        return new Scope(effective.type().name(), text, effective.sources());
+    }
+
+    private String scopeDescription(DataScopeType type, String organization) {
+        return switch (type) {
             case ALL, TENANT_ALL -> "当前租户可访问的记录";
             case SELF -> "仅查看本人记录";
             case ORG -> "仅查看" + organization + "的记录";
             case ORG_AND_CHILD -> "查看" + organization + "及下级组织的记录";
             case CUSTOM -> "仅查看角色指定组织的记录";
             case REGION -> "按成员行政区划查询";
+            case COMBINED -> type.getDescription();
         };
-        if (effective.includesRelatedRecords()) {
-            text += "，同时包含有权查看的流程经手记录";
-        }
-        return new Scope(effective.type().name(), text);
     }
 
     private Section unavailable(String key, String title, String reason) {

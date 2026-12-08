@@ -80,7 +80,7 @@ class LowcodePermissionPreviewFixture implements WebMvcConfigurer {
     static final String CONFIG_KEY = "preview_purchase";
     private static final String OBJECT_CODE = "purchase_record";
     private static final String RUNTIME_MODEL = """
-            {"policies":{"dataScope":"FOLLOW_SYSTEM","flowRelatedVisible":false},"fields":[
+            {"policies":{"dataScope":"FOLLOW_SYSTEM","flowRelatedVisible":false,"regionField":"regionCode","regionColumn":"region_code"},"fields":[
                  {"field":"title","columnName":"title","label":"采购单号"},
                  {"field":"phone","columnName":"phone","label":"联系人手机"},
                  {"field":"secretAmount","columnName":"secret_amount","label":"采购金额"},

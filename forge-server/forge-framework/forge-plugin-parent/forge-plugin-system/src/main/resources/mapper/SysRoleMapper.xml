@@ -324,15 +324,21 @@
 
     <select id="countRoleUsersExceedingDataScope" resultType="java.lang.Long">
         SELECT COUNT(1)
-        FROM sys_user_role ur
+        FROM (
+            SELECT user_id, tenant_id
+            FROM sys_user_role
+            WHERE role_id = #{roleId} AND tenant_id = #{tenantId}
+            UNION
+            SELECT user_id, tenant_id
+            FROM sys_user_org_role
+            WHERE role_id = #{roleId} AND tenant_id = #{tenantId}
+        ) ur
         LEFT JOIN sys_user u ON u.id = ur.user_id
         LEFT JOIN sys_user_tenant sut
         ON sut.user_id = ur.user_id
         AND sut.tenant_id = ur.tenant_id
         AND sut.status = 1
-        WHERE ur.role_id = #{roleId}
-        AND ur.tenant_id = #{tenantId}
-        AND (
+        WHERE (
         u.id IS NULL
         OR (u.user_type != 0 AND sut.user_id IS NULL)
         OR

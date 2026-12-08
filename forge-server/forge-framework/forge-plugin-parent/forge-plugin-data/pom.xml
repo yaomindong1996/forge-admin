@@ -37,7 +37,6 @@
             <groupId>com.mdframe.forge</groupId>
             <artifactId>forge-starter-tenant</artifactId>
         </dependency>
-        
         <dependency>
             <groupId>com.mdframe.forge</groupId>
             <artifactId>forge-starter-crypto</artifactId>
@@ -66,6 +65,10 @@
         <dependency>
             <groupId>com.zaxxer</groupId>
             <artifactId>HikariCP</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mdframe.forge</groupId>
+            <artifactId>forge-starter-datascope</artifactId>
         </dependency>
 
         <dependency>

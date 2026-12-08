@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AiFormItem from '../AiFormItem.vue'
 
 vi.mock('vue-router', () => ({
@@ -15,6 +16,9 @@ vi.mock('vue-router', () => ({
 vi.mock('@/api/business-app', () => ({
   queryBusinessRecordSelector: vi.fn(),
 }))
+
+beforeEach(() => setActivePinia(createPinia()))
+afterEach(() => setActivePinia(undefined))
 
 const NFormItemStub = {
   name: 'NFormItem',

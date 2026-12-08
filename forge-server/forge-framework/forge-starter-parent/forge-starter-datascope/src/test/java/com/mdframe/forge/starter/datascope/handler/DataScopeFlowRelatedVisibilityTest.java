@@ -4,15 +4,22 @@ import com.mdframe.forge.starter.datascope.config.DataScopeProperties;
 import com.mdframe.forge.starter.datascope.context.DataScopeContext;
 import com.mdframe.forge.starter.datascope.entity.SysDataScopeConfig;
 import com.mdframe.forge.starter.datascope.enums.DataScopeType;
+import com.mdframe.forge.starter.datascope.model.DataScopeComposition;
+import com.mdframe.forge.starter.datascope.service.IDataScopeService;
+import net.sf.jsqlparser.expression.operators.conditional.AndExpression;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.statement.select.Select;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
+import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class DataScopeFlowRelatedVisibilityTest {
 
@@ -41,6 +48,30 @@ class DataScopeFlowRelatedVisibilityTest {
         String where = rewrite(config);
         assertTrue(where.contains("ORDER"));
         assertTrue(where.contains("sys_flow_record_participant"));
+    }
+
+    @Test
+    void combinedScopeKeepsRegionOutsideTheWorkflowGrant() {
+        IDataScopeService service = mock(IDataScopeService.class);
+        when(service.getRegionAndChildCodes("150000")).thenReturn(Set.of("150000", "150101"));
+        DataScopeContext context = new DataScopeContext();
+        context.setUserId(9L);
+        context.setTenantId(1L);
+        context.setRegionCode("150000");
+        context.setRegionLevel(1);
+        context.setComposition(DataScopeComposition.from(Set.of(DataScopeType.SELF, DataScopeType.REGION)));
+        SysDataScopeConfig config = baseConfig(1, "sample_purchase_order");
+        config.setRegionCodeColumn("region_code");
+        DataScopeSqlConditions conditions = new DataScopeSqlConditions(service);
+
+        AndExpression condition = assertInstanceOf(AndExpression.class, conditions.build(config, context, DataScopeType.COMBINED));
+        assertTrue(condition.getLeftExpression().toString().contains("sys_flow_record_participant"));
+        assertTrue(condition.getRightExpression().toString().contains("t.region_code IN"));
+        assertTrue(condition.getRightExpression().toString().contains("150101"));
+
+        config.setRegionCodeColumn(null);
+        AndExpression unavailable = assertInstanceOf(AndExpression.class, conditions.build(config, context, DataScopeType.COMBINED));
+        assertEquals("(1 = 0)", unavailable.getRightExpression().toString());
     }
 
     private String rewriteSelfScope(int flowRelatedVisible, String businessType) throws Exception {

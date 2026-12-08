@@ -1,5 +1,7 @@
 package com.mdframe.forge.plugin.system.permissionpreview;
 
+import com.mdframe.forge.starter.datascope.enums.DataScopeType;
+import com.mdframe.forge.starter.datascope.model.DataScopeResolution.Kind;
 import com.mdframe.forge.starter.datascope.model.FieldAccessLevel;
 
 import java.util.List;
@@ -28,7 +30,13 @@ public record RolePermissionPreviewResult(String pageName, String orgName, List<
         }
     }
 
-    public record Scope(String type, String description) {
+    public record Scope(String type, String description, List<ScopeSource> sources) {
+        public Scope(String type, String description) {
+            this(type, description, List.of());
+        }
+    }
+
+    public record ScopeSource(Kind kind, Long roleId, String roleName, DataScopeType roleDefaultScope) {
     }
 
     public record Section(String key, String title, Scope dataScope, List<Action> actions, List<Field> fields) {

@@ -118,6 +118,8 @@ class RoleFieldPermissionFixture implements WebMvcConfigurer {
         if (environment.getProperty("forge.test.role-preview", Boolean.class, false)) {
             new ResourceDatabasePopulator(new ClassPathResource("field-permission/preview-fixture.sql"),
                     new ClassPathResource("db/postgresql/migration/V1.0.251__role_permission_preview.sql"),
+                    new ClassPathResource("db/postgresql/migration/V1.0.252__fix_list_sys_region_data_scope.sql"),
+                    new ClassPathResource("db/postgresql/migration/V1.0.254__explicit_custom_role_data_scope.sql"),
                     new ClassPathResource("field-permission/preview-grants.sql")).execute(database);
         }
         if (lowcodePreview) {

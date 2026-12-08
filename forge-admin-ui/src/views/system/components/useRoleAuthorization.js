@@ -24,18 +24,22 @@ function scopePayload(settings) {
   return {
     defaultDataScope: settings.defaultDataScope,
     moduleScopes: settings.modules.map(({ moduleCode, dataScope }) => ({ moduleCode, dataScope })),
+    ...(settings.customOrgSelectionEdited ? { customOrgIds: [...settings.customOrgIds].sort() } : {}),
   }
 }
 
 function normalizeScopeSettings(data, role) {
-  const defaultDataScope = Number(data?.defaultDataScope ?? role?.dataScope) || 5
+  const storedScope = data?.defaultDataScope === undefined ? role?.dataScope : data.defaultDataScope
+  const defaultDataScope = storedScope == null ? null : Number(storedScope)
   return {
     defaultDataScope,
-    modules: (data?.modules || []).map(module => ({
-      ...module,
-      dataScope: module.dataScope == null ? null : Number(module.dataScope),
-      effectiveDataScope: Number(module.effectiveDataScope ?? module.dataScope ?? defaultDataScope),
-    })),
+    customOrgIds: (data?.customOrgIds || []).map(String),
+    legacyCustomOrgs: Boolean(data?.legacyCustomOrgs),
+    organizations: data?.organizations,
+    modules: (data?.modules || []).map((module) => {
+      const dataScope = module.dataScope == null ? null : Number(module.dataScope)
+      return { ...module, dataScope, effectiveDataScope: dataScope ?? defaultDataScope }
+    }),
   }
 }
 

@@ -54,6 +54,9 @@ public interface SystemConstants {
          * 本行政区划数据。
          */
         int REGION = 7;
+
+        /** 角色指定的组织。 */
+        int CUSTOM = 8;
     }
 
     interface RoleOrgScope {

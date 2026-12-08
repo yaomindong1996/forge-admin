@@ -148,6 +148,7 @@ describe('application permission utilities', () => {
 
     expect(settings).toEqual({
       defaultDataScope: 5,
+      customOrgSelection: false,
       modules: [{
         moduleCode: 'ai:business:ORDER',
         moduleName: '订单',

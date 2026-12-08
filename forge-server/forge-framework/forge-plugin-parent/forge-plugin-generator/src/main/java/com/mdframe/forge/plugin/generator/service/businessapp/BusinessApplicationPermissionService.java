@@ -335,6 +335,7 @@ public class BusinessApplicationPermissionService {
         result.setRoleName(grant.role().roleName());
         result.setRoleKey(grant.role().roleKey());
         result.setDefaultDataScope(grant.role().defaultDataScope());
+        result.setCustomOrgSelection(grant.customOrgSelection());
         Set<Long> editableResourceIds = new LinkedHashSet<>(grant.resourceIds());
         editableResourceIds.removeAll(implicitResourceIds);
         result.setResourceIds(editableResourceIds);

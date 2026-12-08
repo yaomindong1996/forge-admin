@@ -325,6 +325,9 @@
             </n-button>
           </n-space>
         </div>
+        <p class="text-xs m-0 text-[var(--text-secondary)]">
+          适用组织决定哪些组织可以给成员分配此角色。成员可见的记录在角色授权中设置。
+        </p>
         <div class="auth-tree-container">
           <n-spin :show="roleOrgLoading">
             <PremiumTree

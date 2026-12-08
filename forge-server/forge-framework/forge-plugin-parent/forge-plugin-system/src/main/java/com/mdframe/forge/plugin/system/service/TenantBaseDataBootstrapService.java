@@ -1,5 +1,6 @@
 package com.mdframe.forge.plugin.system.service;
 
+import com.mdframe.forge.plugin.system.constant.SystemConstants;
 import com.mdframe.forge.plugin.system.entity.SysConfig;
 import com.mdframe.forge.plugin.system.entity.SysDictData;
 import com.mdframe.forge.plugin.system.entity.SysDictType;
@@ -247,7 +248,7 @@ public class TenantBaseDataBootstrapService {
         role.setRoleKey(TENANT_ADMIN_ROLE_KEY);
         role.setRoleType(1);
         role.setOrgScopeType(1);
-        role.setDataScope(1);
+        role.setDataScope(SystemConstants.RoleDataScope.TENANT);
         role.setSort(1);
         role.setRoleStatus(1);
         role.setIsSystem(1);

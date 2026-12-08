@@ -88,19 +88,20 @@ public class DataQueryExecutor {
                 .map(DataDatasetField::getFieldName)
                 .collect(Collectors.toList());
 
-        Optional<DataDatasetQueryResultVO> cached = runtimeCache.get(dataset, query, dimensions, pageNum, pageSize);
+        DbDialect dialect = dialectFactory.getDialect(connection.getDbType());
+        DataDatasetRowScopeCondition scope = rowScopeService.buildCondition(dataset, dialect);
+        Optional<DataDatasetQueryResultVO> cached = runtimeCache.get(dataset, query, dimensions, pageNum, pageSize, scope);
         if (cached.isPresent()) {
             return cached.get();
         }
         
-        DbDialect dialect = dialectFactory.getDialect(connection.getDbType());
         QueryBuildResult buildResult;
         if ("TABLE".equals(dataset.getDatasetType())) {
             buildResult = buildTableQuerySql(dataset, connection, displayFields, queryFields, query.getParams());
         } else {
             buildResult = buildSqlQuery(dataset, query.getParams());
         }
-        buildResult = applyRowScope(dataset, dialect, buildResult);
+        buildResult = applyRowScope(dataset, scope, buildResult);
 
         String sql = dialect.buildLimitSql(buildResult.getSql(), pageSize);
         logQuerySql(dataset, pageNum, pageSize, dimensions.size(), buildResult.getParams(), sql);
@@ -117,7 +118,7 @@ public class DataQueryExecutor {
         result.setPageNum(pageNum);
         result.setPageSize(pageSize);
         result.setFields(convertToFieldVOList(displayFields));
-        runtimeCache.put(dataset, query, dimensions, pageNum, pageSize, result);
+        runtimeCache.put(dataset, query, dimensions, pageNum, pageSize, scope, result);
         return result;
     }
 
@@ -174,8 +175,8 @@ public class DataQueryExecutor {
         return new QueryBuildResult(sql, params != null ? new LinkedHashMap<>(params) : new LinkedHashMap<>());
     }
 
-    private QueryBuildResult applyRowScope(DataDataset dataset, DbDialect dialect, QueryBuildResult buildResult) {
-        DataDatasetRowScopeCondition rowScopeCondition = rowScopeService.buildCondition(dataset, dialect);
+    private QueryBuildResult applyRowScope(DataDataset dataset, DataDatasetRowScopeCondition rowScopeCondition,
+                                           QueryBuildResult buildResult) {
         if (rowScopeCondition == null || !rowScopeCondition.isEnabled()) {
             return buildResult;
         }

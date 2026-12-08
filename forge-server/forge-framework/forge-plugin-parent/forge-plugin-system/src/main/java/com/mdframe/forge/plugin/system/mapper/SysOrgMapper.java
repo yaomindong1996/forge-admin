@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.mdframe.forge.plugin.system.dto.SysOrgQuery;
 import com.mdframe.forge.plugin.system.entity.SysOrg;
+import com.mdframe.forge.plugin.system.vo.RoleDataScopeSettingsVO;
 import com.mdframe.forge.plugin.system.vo.SysOrgTreeVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -57,6 +58,8 @@ public interface SysOrgMapper extends BaseMapper<SysOrg> {
      * 按组织ID集合查询当前租户内启用组织。
      */
     List<SysOrg> selectEnabledOrgsByIds(@Param("tenantId") Long tenantId, @Param("orgIds") List<Long> orgIds);
+
+    List<RoleDataScopeSettingsVO.Organization> selectDataScopeOrganizations(@Param("tenantId") Long tenantId);
 
     /** 流程运行时按租户读取单个启用组织，避免通过 Service 回查跨租户数据。 */
     SysOrg selectFlowOrgById(@Param("tenantId") Long tenantId, @Param("orgId") Long orgId);

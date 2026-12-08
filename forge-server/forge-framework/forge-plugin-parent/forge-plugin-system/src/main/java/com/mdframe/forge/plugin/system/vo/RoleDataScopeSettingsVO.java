@@ -16,5 +16,20 @@ public class RoleDataScopeSettingsVO implements Serializable {
 
     private Integer defaultDataScope;
 
+    private List<Long> customOrgIds = new ArrayList<>();
+
+    private boolean legacyCustomOrgs;
+
+    private List<Organization> organizations = new ArrayList<>();
+
     private List<RoleModuleDataScopeVO> modules = new ArrayList<>();
+
+    @Data
+    public static class Organization implements Serializable {
+        private static final long serialVersionUID = 1L;
+
+        private Long id;
+        private Long parentId;
+        private String name;
+    }
 }

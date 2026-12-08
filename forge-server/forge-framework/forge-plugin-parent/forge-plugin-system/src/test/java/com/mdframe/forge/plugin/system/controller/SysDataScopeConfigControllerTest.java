@@ -50,4 +50,27 @@ class SysDataScopeConfigControllerTest {
             verify(configService).updateConfigStatus(any());
         }
     }
+
+    @Test
+    void shouldRejectEmptyRuleFiltersAndAllowSupportedSingleDimensionRules() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        String body = """
+                {"id":7,"resourceCode":"business:orders","resourceName":"订单",
+                 "mapperMethod":"example.OrderMapper.selectVisible",%s}
+                """;
+        try (var session = mockStatic(SessionHelper.class)) {
+            for (String path : new String[]{"/system/dataScopeConfig/add", "/system/dataScopeConfig/edit"}) {
+                mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+                                .content(body.formatted("\"userIdColumn\":\"  \"")))
+                        .andExpect(status().isBadRequest());
+            }
+            verifyNoInteractions(configService);
+
+            when(configService.insertConfig(any())).thenReturn(true);
+            mvc.perform(post("/system/dataScopeConfig/add").contentType(MediaType.APPLICATION_JSON)
+                            .content(body.formatted("\"regionCodeColumn\":\"region_code\"")))
+                    .andExpect(status().isOk());
+            verify(configService).insertConfig(argThat(config -> "region_code".equals(config.getRegionCodeColumn())));
+        }
+    }
 }

@@ -8,6 +8,7 @@ import com.mdframe.forge.plugin.system.permissionpreview.RolePermissionPreviewRe
 import com.mdframe.forge.plugin.system.permissionpreview.RolePermissionPreviewResult.PageAccess;
 import com.mdframe.forge.plugin.system.permissionpreview.RolePermissionPreviewResult.Role;
 import com.mdframe.forge.plugin.system.permissionpreview.RolePermissionPreviewResult.Scope;
+import com.mdframe.forge.plugin.system.permissionpreview.RolePermissionPreviewResult.ScopeSource;
 import com.mdframe.forge.plugin.system.permissionpreview.RolePermissionPreviewResult.Section;
 import com.mdframe.forge.plugin.system.service.ISysResourceService;
 import com.mdframe.forge.starter.auth.domain.UserResourceTreeVO;
@@ -17,7 +18,10 @@ import com.mdframe.forge.starter.core.session.LoginUser;
 import com.mdframe.forge.starter.datascope.context.DataScopeContext;
 import com.mdframe.forge.starter.datascope.entity.SysDataScopeConfig;
 import com.mdframe.forge.starter.datascope.enums.DataScopeType;
+import com.mdframe.forge.starter.datascope.model.DataScopeComposition;
 import com.mdframe.forge.starter.datascope.fieldacl.FieldAclCatalog;
+import com.mdframe.forge.starter.datascope.model.DataScopeResolution;
+import com.mdframe.forge.starter.datascope.model.DataScopeResolution.Source;
 import com.mdframe.forge.starter.datascope.model.FieldAccessLevel;
 import com.mdframe.forge.starter.datascope.model.FieldAclDecision;
 import com.mdframe.forge.starter.datascope.preview.RuntimePagePermissionPreviewProvider;
@@ -64,7 +68,7 @@ public class RolePermissionPreviewFacade {
                 .findFirst().orElse(null);
         if (binding != null) {
             return new RolePermissionPreviewResult(resource.getResourceName(), subject.getActiveOrgName(), roles,
-                    page, previewActions(subject, page, binding), previewScope(subject, binding),
+                    page, previewActions(subject, page, binding), previewScope(subject, binding, roles),
                     previewFields(subject, roles, binding.objectCode()));
         }
         return runtimeProviders.stream().flatMap(provider -> provider.resolve(resource.getPath(), subject).stream())
@@ -119,7 +123,8 @@ public class RolePermissionPreviewFacade {
                     operation.key(), operation.label(), operation.method(), operation.path(),
                     null, operation.condition()));
         }).toList();
-        Scope scope = new Scope(section.scope().type(), section.scope().description());
+        Scope scope = new Scope(section.scope().type(), section.scope().description(),
+                previewSources(section.scope().sources(), roles));
         return new Section(section.key(), section.title(), scope, actions,
                 previewFields(subject, roles, section.fieldTargetCode()));
     }
@@ -195,27 +200,50 @@ public class RolePermissionPreviewFacade {
                 : new Action(action.key(), action.label(), false, page.reason())).toList();
     }
 
-    private Scope previewScope(LoginUser subject, PermissionPreviewBinding binding) {
+    private Scope previewScope(LoginUser subject, PermissionPreviewBinding binding, List<Role> roles) {
         IDataScopeService service = dataScopes.getIfAvailable();
         SysDataScopeConfig config = service == null ? null : service.getDataScopeConfig(binding.mapperMethod());
         if (config == null || !EnableStatus.ENABLED.matches(config.getEnabled())) {
             return new Scope("UNCONFIGURED", "页面查询未启用角色数据范围");
         }
-        DataScopeContext context = service.resolveUserDataScope(subject, config.getResourceCode());
-        DataScopeType type = DataScopeType.getByRoleDataScope(context.getMinDataScope(),
-                context.getCustomOrgIds() != null && !context.getCustomOrgIds().isEmpty());
+        DataScopeResolution resolution = service.explainUserDataScope(subject, config.getResourceCode());
+        DataScopeContext context = resolution.context();
+        if (context == null) {
+            return new Scope("UNCONFIGURED", "角色数据范围无法解析");
+        }
+        DataScopeType type = context.resolveScopeType();
         if (type == null) {
             return new Scope("UNCONFIGURED", "角色数据范围无法解析");
         }
-        String description = switch (type) {
+        List<ScopeSource> sources = previewSources(resolution.sources(), roles);
+        DataScopeComposition composition = context.getComposition();
+        if (composition != null) {
+            String issue = composition.regionConfigurationIssue(context.getRegionCode(), config.getRegionCodeColumn());
+            return issue == null ? new Scope(type.name(), composition.describe(), sources)
+                    : new Scope("UNAVAILABLE", issue, sources);
+        }
+        return new Scope(type.name(), scopeDescription(type, subject.getActiveOrgName()), sources);
+    }
+
+    private String scopeDescription(DataScopeType type, String organization) {
+        return switch (type) {
             case ALL, TENANT_ALL -> "当前租户内的记录";
             case SELF -> "仅本人记录";
-            case ORG -> "仅查看" + subject.getActiveOrgName() + "的记录";
-            case ORG_AND_CHILD -> subject.getActiveOrgName() + " 及下级组织的记录";
+            case ORG -> "仅查看" + organization + "的记录";
+            case ORG_AND_CHILD -> organization + " 及下级组织的记录";
             case CUSTOM -> "角色指定组织的记录";
             case REGION -> "按成员行政区划和页面规则查询";
+            case COMBINED -> type.getDescription();
         };
-        return new Scope(type.name(), description);
+    }
+
+    private List<ScopeSource> previewSources(List<Source> sources, List<Role> roles) {
+        if (sources.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, String> roleNames = roles.stream().collect(Collectors.toMap(Role::id, Role::name));
+        return sources.stream().map(source -> new ScopeSource(source.kind(), source.roleId(),
+                roleNames.get(source.roleId()), source.roleDefaultScope())).toList();
     }
 
     private List<Field> previewFields(LoginUser subject, List<Role> roles, String objectCode) {

@@ -1,8 +1,6 @@
-/**
- * 角色新增/编辑表单 schema 单源：改此处即同步正式新增页与快捷新增。
- */
 import { useDictStore } from '@/stores/system/dictStore'
 import { createAutoCodeSync } from '@/utils'
+import { resolveManageableDataScopeOptions, ROLE_DATA_SCOPE, roleDataScopeLabel, roleDataScopeOptionLabel } from '../role-data-scope'
 import { buildSystemEditCards } from './systemEditLayout'
 
 export const ROLE_DATA_SCOPE_DICT = 'sys_role_data_scope'
@@ -15,6 +13,13 @@ export const SYSTEM_ROLE_EDIT_DICT_TYPES = [
   ROLE_NORMAL_DISABLE_DICT,
   ROLE_YES_NO_DICT,
 ]
+export const SYSTEM_ROLE_CREATE_DEFAULTS = Object.freeze({
+  roleType: 1,
+  dataScope: ROLE_DATA_SCOPE.SELF,
+  sort: 0,
+  roleStatus: 1,
+  isSystem: 0,
+})
 
 export function toNumberOptions(options = []) {
   return options.map(item => ({
@@ -33,13 +38,6 @@ export function getDictNumberOptionsFromCache(dictType) {
   }
 }
 
-export function resolveManageableDataScopeOptions(dataScopeOptions = [], userStore) {
-  if (userStore?.isAdmin)
-    return dataScopeOptions
-  const deniedScopes = Number(userStore?.userType) === 2 ? [1, 2] : [1]
-  return dataScopeOptions.filter(item => !deniedScopes.includes(Number(item.value)))
-}
-
 export function createRoleKeyAutoCode() {
   return createAutoCodeSync({
     scene: 'roleKey',
@@ -47,14 +45,12 @@ export function createRoleKeyAutoCode() {
   })
 }
 
-/**
- * @param {object} options
- * @param {boolean} [options.withFieldQuickCreate=false] 正式页可开字段级快捷新增；QC 弹窗内必须 false
- */
+/** 角色新增、编辑与快捷新增共用表单。字典项快捷维护仅在正式页开启。 */
 export function buildSystemRoleEditSchema({
   roleKeyAutoCode,
   roleTypeOptions,
   manageableDataScopeOptions,
+  dataScopeLabels = manageableDataScopeOptions,
   roleStatusOptions,
   yesNoOptions,
   withFieldQuickCreate = false,
@@ -87,32 +83,40 @@ export function buildSystemRoleEditSchema({
         },
         {
           field: 'roleType',
-          label: '角色类型',
+          label: '角色分类',
           type: 'select',
-          defaultValue: 1,
-          rules: [{ required: true, type: 'number', message: '请选择角色类型', trigger: 'change' }],
+          labelTip: '用于分组和筛选。角色可以访问的页面和记录在角色授权中配置。',
+          defaultValue: SYSTEM_ROLE_CREATE_DEFAULTS.roleType,
+          rules: [{ required: true, type: 'number', message: '请选择角色分类', trigger: 'change' }],
           ...dictQc(ROLE_TYPE_DICT, '新增类型'),
           props: {
-            placeholder: '请选择角色类型',
+            placeholder: '请选择角色分类',
             options: roleTypeOptions,
           },
         },
         {
           field: 'dataScope',
-          label: '数据范围',
+          label: '默认数据范围',
           type: 'select',
-          defaultValue: 2,
+          defaultValue: SYSTEM_ROLE_CREATE_DEFAULTS.dataScope,
+          clearable: false,
+          labelTip: '页面覆盖优先于此范围。可在角色授权中配置自定义组织。',
+          description: '租户管理员可用本租户数据，普通用户请选择组织、区划或个人范围。',
           rules: [{ required: true, type: 'number', message: '请选择数据范围', trigger: 'change' }],
           props: {
             placeholder: '请选择数据范围',
-            options: manageableDataScopeOptions,
+            options: manageableDataScopeOptions?.filter(option => Number(option.value) !== ROLE_DATA_SCOPE.CUSTOM).map(option => ({
+              ...option,
+              label: roleDataScopeOptionLabel(option.label, option.value),
+            })),
+            fallbackOption: value => ({ value, label: roleDataScopeLabel(value, dataScopeLabels), disabled: true }),
           },
         },
         {
           field: 'sort',
           label: '排序',
           type: 'number',
-          defaultValue: 0,
+          defaultValue: SYSTEM_ROLE_CREATE_DEFAULTS.sort,
           props: { placeholder: '排序值', min: 0 },
         },
       ],
@@ -125,14 +129,14 @@ export function buildSystemRoleEditSchema({
           field: 'roleStatus',
           label: '角色状态',
           type: 'radio',
-          defaultValue: 1,
+          defaultValue: SYSTEM_ROLE_CREATE_DEFAULTS.roleStatus,
           props: { options: roleStatusOptions },
         },
         {
           field: 'isSystem',
           label: '系统角色',
           type: 'radio',
-          defaultValue: 0,
+          defaultValue: SYSTEM_ROLE_CREATE_DEFAULTS.isSystem,
           props: { options: yesNoOptions },
         },
         {
@@ -146,7 +150,7 @@ export function buildSystemRoleEditSchema({
   ])
 }
 
-export function resolveRoleEditSchemaOptions(userStore, dictValue) {
+export function resolveRoleEditSchemaOptions(userStore, dictValue, targetUserType) {
   const cached = {
     roleTypeOptions: getDictNumberOptionsFromCache(ROLE_TYPE_DICT),
     dataScopeOptions: getDictNumberOptionsFromCache(ROLE_DATA_SCOPE_DICT),
@@ -155,7 +159,8 @@ export function resolveRoleEditSchemaOptions(userStore, dictValue) {
   }
   const buildResult = (roleTypeOptions, dataScopeOptions, roleStatusOptions, yesNoOptions) => ({
     roleTypeOptions,
-    manageableDataScopeOptions: resolveManageableDataScopeOptions(dataScopeOptions, userStore),
+    manageableDataScopeOptions: resolveManageableDataScopeOptions(dataScopeOptions, userStore, targetUserType),
+    dataScopeLabels: dataScopeOptions,
     roleStatusOptions,
     yesNoOptions,
   })

@@ -8,6 +8,7 @@
         <result property="tenantId" column="tenant_id"/>
         <result property="roleId" column="role_id"/>
         <result property="orgId" column="org_id"/>
+        <result property="explicitSelection" column="explicit_selection"/>
         <result property="createTime" column="create_time"/>
     </resultMap>
 
@@ -17,6 +18,7 @@
             rds.tenant_id,
             rds.role_id,
             rds.org_id,
+            rds.explicit_selection,
             rds.create_time
         FROM sys_role_data_scope rds
         INNER JOIN sys_role r
@@ -24,5 +26,33 @@
            AND r.tenant_id = rds.tenant_id
            AND r.del_flag = 0
     </select>
+
+    <select id="selectOrgIdsByRoleIds" resultType="long">
+        SELECT DISTINCT org_id
+        FROM sys_role_data_scope
+        <where>
+            <choose>
+                <when test="roleIds != null and !roleIds.isEmpty()">
+                    role_id IN
+                    <foreach collection="roleIds" item="roleId" open="(" separator="," close=")">
+                        #{roleId}
+                    </foreach>
+                </when>
+                <otherwise>1 = 0</otherwise>
+            </choose>
+        </where>
+    </select>
+
+    <select id="selectSelections" resultMap="SysRoleDataScopeResultMap">
+        SELECT id, tenant_id, role_id, org_id, explicit_selection, create_time
+        FROM sys_role_data_scope
+        WHERE tenant_id = #{tenantId} AND role_id = #{roleId}
+        ORDER BY org_id
+    </select>
+
+    <delete id="deleteSelections">
+        DELETE FROM sys_role_data_scope
+        WHERE tenant_id = #{tenantId} AND role_id = #{roleId}
+    </delete>
 
 </mapper>

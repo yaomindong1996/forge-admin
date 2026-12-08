@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.mdframe.forge.plugin.system.dto.RoleDataScopeSettingsDTO;
 import com.mdframe.forge.plugin.system.dto.RoleModuleDataScopeDTO;
 import com.mdframe.forge.plugin.system.dto.ScopedRolePermissionDTO;
+import com.mdframe.forge.plugin.system.dto.SysRoleDTO;
 import com.mdframe.forge.plugin.system.entity.SysResource;
 import com.mdframe.forge.plugin.system.entity.SysRole;
 import com.mdframe.forge.plugin.system.entity.SysRoleResource;
@@ -25,6 +26,7 @@ import com.mdframe.forge.starter.core.session.LoginUser;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import com.mdframe.forge.starter.datascope.entity.SysRoleModuleDataScope;
 import com.mdframe.forge.starter.datascope.mapper.SysDataScopeConfigMapper;
+import com.mdframe.forge.starter.datascope.mapper.SysRoleDataScopeMapper;
 import com.mdframe.forge.starter.datascope.mapper.SysRoleModuleDataScopeMapper;
 import com.mdframe.forge.starter.datascope.service.IDataScopeService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -45,6 +47,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -58,6 +61,53 @@ class SysRoleServiceImplScopedPermissionTest {
         TableInfoHelper.initTableInfo(
                 new MapperBuilderAssistant(new MybatisConfiguration(), "test"),
                 SysRoleResource.class);
+    }
+
+    @Test
+    void createsRolesWithPersonalScopeUnlessAnAllowedValueWasSubmitted() {
+        Dependencies dependencies = new Dependencies();
+        SysRoleServiceImpl service = dependencies.service();
+        when(dependencies.tenantMapper.selectCount(any())).thenReturn(1L);
+        when(dependencies.roleMapper.insert(any(SysRole.class))).thenReturn(1);
+
+        SysRoleDTO personal = new SysRoleDTO();
+        personal.setRoleName("普通业务角色");
+        SysRoleDTO tenant = new SysRoleDTO();
+        tenant.setRoleName("租户管理角色");
+        tenant.setDataScope(2);
+        try (MockedStatic<SessionHelper> session = mockStatic(SessionHelper.class)) {
+            session.when(SessionHelper::getLoginUser).thenReturn(admin());
+            assertThat(service.insertRole(personal)).isTrue();
+            assertThat(service.insertRole(tenant)).isTrue();
+        }
+        ArgumentCaptor<SysRole> roles = ArgumentCaptor.forClass(SysRole.class);
+        verify(dependencies.roleMapper, times(2)).insert(roles.capture());
+        assertThat(roles.getAllValues()).extracting(SysRole::getDataScope).containsExactly(5, 2);
+    }
+
+    @Test
+    void savesPageScopeForARoleWithoutADefaultScope() {
+        Dependencies dependencies = new Dependencies();
+        SysRole existing = role();
+        existing.setDataScope(null);
+        when(dependencies.roleMapper.selectById(ROLE_ID)).thenReturn(existing);
+        SysDataScopeConfig config = new SysDataScopeConfig();
+        config.setResourceCode("ai:business:ORDER");
+        when(dependencies.dataScopeConfigMapper.selectEnabledModuleConfigs(TENANT_ID)).thenReturn(List.of(config));
+
+        RoleDataScopeSettingsDTO settings = new RoleDataScopeSettingsDTO();
+        RoleModuleDataScopeDTO module = new RoleModuleDataScopeDTO();
+        module.setModuleCode(config.getResourceCode());
+        module.setDataScope(3);
+        settings.setModuleScopes(List.of(module));
+        try (MockedStatic<SessionHelper> session = mockStatic(SessionHelper.class)) {
+            session.when(SessionHelper::getLoginUser).thenReturn(admin());
+            assertThat(dependencies.service().saveRoleDataScopeSettings(ROLE_ID, settings)).isTrue();
+        }
+        verify(dependencies.roleMapper, never()).updateById(any(SysRole.class));
+        ArgumentCaptor<SysRoleModuleDataScope> override = ArgumentCaptor.forClass(SysRoleModuleDataScope.class);
+        verify(dependencies.roleModuleDataScopeMapper).insert(override.capture());
+        assertThat(override.getValue().getDataScope()).isEqualTo(3);
     }
 
     @Test
@@ -254,6 +304,7 @@ class SysRoleServiceImplScopedPermissionTest {
                     userTenantMapper,
                     resourceMapper,
                     dataScopeConfigMapper,
+                    mock(SysRoleDataScopeMapper.class),
                     roleModuleDataScopeMapper,
                     dataScopeService,
                     resourceService);

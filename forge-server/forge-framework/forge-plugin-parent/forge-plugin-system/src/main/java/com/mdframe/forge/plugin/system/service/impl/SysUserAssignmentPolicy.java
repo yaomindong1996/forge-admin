@@ -16,6 +16,7 @@ import com.mdframe.forge.plugin.system.mapper.SysRoleOrgMapper;
 import com.mdframe.forge.plugin.system.mapper.SysUserMapper;
 import com.mdframe.forge.plugin.system.mapper.SysUserOrgMapper;
 import com.mdframe.forge.plugin.system.mapper.SysUserTenantMapper;
+import com.mdframe.forge.starter.datascope.enums.DataScopeType;
 import com.mdframe.forge.starter.tenant.context.TenantContextHolder;
 import lombok.RequiredArgsConstructor;
 
@@ -195,7 +196,7 @@ final class SysUserAssignmentPolicy {
             .in(SysRole::getId, roleIds)
             .eq(SysRole::getTenantId, tenantId));
         for (SysRole role : roles) {
-            if (!isDataScopeAllowedForUserType(role.getDataScope(), targetUserType)) {
+            if (!SysRoleAccessPolicy.isDataScopeAllowedForUserType(role.getDataScope(), targetUserType)) {
                 throw new RuntimeException(buildDataScopeConflictMessage(role, targetUserType));
             }
         }
@@ -212,12 +213,13 @@ final class SysUserAssignmentPolicy {
 
     private String buildDataScopeConflictMessage(SysRole role, int userType) {
         String roleName = role.getRoleName() != null ? role.getRoleName() : String.valueOf(role.getId());
-        String scopeLabel = resolveDataScopeLabel(role.getDataScope());
-        if (Objects.equals(role.getDataScope(), SystemConstants.RoleDataScope.ALL)) {
+        Integer dataScope = role.getDataScope();
+        String scopeLabel = resolveDataScopeLabel(dataScope);
+        if (Objects.equals(dataScope, SystemConstants.RoleDataScope.ALL)) {
             return String.format("角色【%s】的数据范围为【%s】，仅系统管理员类型的用户可绑定，请调整该角色的数据范围后重试",
                 roleName, scopeLabel);
         }
-        return String.format("角色【%s】的数据范围为【%s】，超出【%s】允许的上限；请调整该角色的数据范围，或将该用户的用户类型调整为【租户管理员】后重试",
+        return String.format("角色【%s】的数据范围为【%s】，仅租户管理员或系统管理员可绑定。当前用户类型为【%s】，请调整角色的数据范围后重试",
             roleName, scopeLabel, resolveUserTypeLabel(userType));
     }
 
@@ -225,9 +227,11 @@ final class SysUserAssignmentPolicy {
         if (dataScope == null) {
             return "未设置";
         }
+        if (DataScopeType.getByRoleDataScope(dataScope) == DataScopeType.TENANT_ALL) {
+            return "本租户数据";
+        }
         return switch (dataScope) {
             case SystemConstants.RoleDataScope.ALL -> "全部数据";
-            case SystemConstants.RoleDataScope.TENANT -> "本租户数据";
             case SystemConstants.RoleDataScope.ORG -> "本组织数据";
             case SystemConstants.RoleDataScope.ORG_AND_CHILD -> "本组织及子组织";
             case SystemConstants.RoleDataScope.SELF -> "个人数据";
@@ -242,16 +246,5 @@ final class SysUserAssignmentPolicy {
             case SystemConstants.UserType.TENANT_ADMIN -> "租户管理员";
             default -> "普通用户";
         };
-    }
-
-    private boolean isDataScopeAllowedForUserType(Integer dataScope, int userType) {
-        if (dataScope == null || userType == SystemConstants.UserType.SYSTEM_ADMIN) {
-            return true;
-        }
-        if (userType == SystemConstants.UserType.TENANT_ADMIN) {
-            return dataScope != SystemConstants.RoleDataScope.ALL;
-        }
-        return dataScope != SystemConstants.RoleDataScope.ALL
-            && dataScope != SystemConstants.RoleDataScope.TENANT;
     }
 }

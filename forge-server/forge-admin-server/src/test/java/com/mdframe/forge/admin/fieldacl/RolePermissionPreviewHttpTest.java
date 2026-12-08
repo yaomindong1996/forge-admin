@@ -11,6 +11,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mdframe.forge.admin.fieldacl.RoleFieldPermissionFixture.Actor;
 import com.mdframe.forge.starter.auth.config.StpInterfaceImpl;
+import com.mdframe.forge.starter.datascope.config.DataScopeProperties;
+import com.mdframe.forge.starter.datascope.config.DataScopeProperties.RoleMergeMode;
+import com.mdframe.forge.starter.datascope.service.impl.DataScopeServiceImpl;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
@@ -21,8 +24,10 @@ import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 
+import javax.sql.DataSource;
 import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -30,7 +35,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static com.mdframe.forge.admin.fieldacl.RoleFieldPermissionFixture.FIXTURE_SESSION;
@@ -50,6 +57,7 @@ class RolePermissionPreviewHttpTest {
     private static final String PREVIEW = "/system/role/11/permission-preview";
     private static final String SELECTION = "?resourceId=410&clientCode=pc&userId=22&orgId=73";
     private static final String FIELD_ACCESS = "/system/fieldPermission?scope=role";
+    private static final String ROLE_SCOPE_SETTINGS = "/system/role/11/dataScopes";
     private static final String EXPORT = "/employee/export";
     private static final String LOWCODE = "/ai/crud/" + CONFIG_KEY;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
@@ -58,6 +66,12 @@ class RolePermissionPreviewHttpTest {
     private int port;
     @Autowired
     private ObjectMapper json;
+    @Autowired
+    private DataScopeProperties dataScopeProperties;
+    @Autowired
+    private DataSource dataSource;
+    @Autowired
+    private DataScopeServiceImpl dataScopes;
 
     private SaTokenContext previousContext;
     private SaTokenDao previousDao;
@@ -81,6 +95,31 @@ class RolePermissionPreviewHttpTest {
     }
 
     @Test
+    void tenantAdminReadsSharedRegionsAndEmployeeQueriesStillRequireTenantColumn() throws Exception {
+        String administrator = login(Actor.ADMIN);
+        String path = "/system/region/treeAll?dataRight=true";
+        assertThat(success("GET", path, administrator, null).toString()).contains("150000", "110000");
+        assertThat(success("GET", path + "&rootCode=150000", administrator, null).toString())
+                .contains("150101").doesNotContain("110000");
+
+        String employees = "/employee/page";
+        assertThat(success("GET", employees, administrator, null).path("records"))
+                .extracting(row -> row.path("id").asLong()).containsExactlyInAnyOrder(1L, 2L, 4L, 5L);
+
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        try {
+            assertThat(jdbc.update("UPDATE sys_data_scope_config SET tenant_id_column = '' WHERE resource_code = 'employee'"))
+                    .isOne();
+            dataScopes.reloadLocalDataScopeCache();
+            assertThat(success("GET", employees, administrator, null).path("records")).isEmpty();
+            assertThat(success("GET", path, administrator, null).toString()).contains("150000", "110000");
+        } finally {
+            jdbc.update("UPDATE sys_data_scope_config SET tenant_id_column = 'tenant_id' WHERE resource_code = 'employee'");
+            dataScopes.reloadLocalDataScopeCache();
+        }
+    }
+
+    @Test
     void rolePreviewMatchesRealEmployeeListDetailAndWorkbook() throws Exception {
         String administrator = login(Actor.ADMIN);
         String staff = login(Actor.FIELD_OPERATOR);
@@ -97,6 +136,9 @@ class RolePermissionPreviewHttpTest {
         assertThat(result.at("/page/accessible").asBoolean()).isTrue();
         assertThat(result.at("/dataScope/type").asText()).isEqualTo("ORG");
         assertThat(result.at("/dataScope/description").asText()).contains("研发部");
+        assertThat(result.at("/dataScope/sources")).hasSize(1);
+        assertThat(result.at("/dataScope/sources/0/kind").asText()).isEqualTo("ROLE_DEFAULT");
+        assertThat(result.at("/dataScope/sources/0/roleName").asText()).isEqualTo("现场人员");
         assertThat(result.path("actions").toString()).contains("\"key\":\"list\"", "\"key\":\"detail\"", "\"key\":\"export\"")
                 .doesNotContain("\"allowed\":false");
         assertThat(success("GET", EXPORT + "/availability", staff, null).asBoolean()).isTrue();
@@ -115,6 +157,127 @@ class RolePermissionPreviewHttpTest {
         assertOutsideScope(staff, 2);
         assertOutsideScope(staff, 3);
         assertWorkbook(staff, detail.path("phone").asText());
+    }
+
+    @Test
+    void savedCustomOrganizationsMatchEmployeeAndLowcodeRuntime() throws Exception {
+        String administrator = login(Actor.ADMIN);
+        String staff = login(Actor.FIELD_OPERATOR);
+        String mobile = login(Actor.FIELD_OPERATOR, "h5");
+        JsonNode options = success("GET", ROLE_SCOPE_SETTINGS, administrator, null).path("organizations");
+        assertThat(options).extracting(value -> value.path("name").asText())
+                .contains("财务部").doesNotContain("其它租户部门");
+        String rejected = """
+                {"defaultDataScope":8,"customOrgIds":["75"],"moduleScopes":[]}
+                """;
+        assertThat(payload("POST", ROLE_SCOPE_SETTINGS, administrator, rejected).path("message").asText())
+                .contains("角色所在租户");
+        assertThat(payload("POST", ROLE_SCOPE_SETTINGS, staff, rejected).path("code").asInt()).isEqualTo(403);
+        assertThat(success("GET", ROLE_SCOPE_SETTINGS, administrator, null).path("defaultDataScope").asInt()).isEqualTo(3);
+
+        JsonNode saved = success("POST", ROLE_SCOPE_SETTINGS, administrator, """
+                {"defaultDataScope":8,"customOrgIds":["74"],"moduleScopes":[
+                    {"moduleCode":"ai:business:purchase_record","dataScope":8}]}
+                """);
+        try {
+            assertThat(saved.path("customOrgIds")).extracting(JsonNode::asText).containsExactly("74");
+            assertThat(success("GET", PREVIEW + SELECTION, administrator, null).at("/dataScope/type").asText()).isEqualTo("CUSTOM");
+            assertCustomEmployeeScope(staff);
+            assertCustomPurchaseScope(administrator, staff, mobile);
+
+            success("POST", ROLE_SCOPE_SETTINGS, administrator, """
+                    {"moduleScopes":[{"moduleCode":"ai:business:purchase_record","dataScope":5}]}
+                    """);
+            assertThat(success("GET", PREVIEW + selection("433", "h5"), administrator, null)
+                    .at("/dataScope/type").asText()).isEqualTo("SELF");
+            assertThat(success("GET", LOWCODE + "/page", mobile, null).path("records"))
+                    .extracting(row -> row.path("id").asLong()).containsExactly(1L);
+        } finally {
+            success("POST", ROLE_SCOPE_SETTINGS, administrator, """
+                    {"defaultDataScope":3,"moduleScopes":[{"moduleCode":"ai:business:purchase_record","dataScope":5}]}
+                    """);
+        }
+    }
+
+    private void assertCustomEmployeeScope(String staff) throws Exception {
+        JsonNode employees = success("GET", "/employee/page", staff, null).path("records");
+        assertThat(employees).extracting(row -> row.path("id").asLong()).containsExactlyInAnyOrder(2L, 4L, 5L);
+        assertThat(success("POST", "/employee/getById?id=2", staff, null).path("id").asLong()).isEqualTo(2L);
+        assertOutsideScope(staff, 1);
+        assertOutsideScope(staff, 3);
+        assertThat(workbookRows(staff, EXPORT)).extracting(row -> row.get("工号"))
+                .containsExactlyInAnyOrder("EMP-002", "EMP-004", "EMP-005");
+    }
+
+    private void assertCustomPurchaseScope(String administrator, String staff, String mobile) throws Exception {
+        for (String client : List.of("pc", "h5")) {
+            String resource = client.equals("pc") ? "430" : "433";
+            assertThat(success("GET", PREVIEW + selection(resource, client), administrator, null)
+                    .at("/dataScope/type").asText()).isEqualTo("CUSTOM");
+        }
+        JsonNode purchases = success("GET", LOWCODE + "/page", staff, null).path("records");
+        assertThat(purchases).extracting(row -> row.path("id").asLong()).containsExactlyInAnyOrder(5L, 6L, 7L);
+        assertThat(success("GET", LOWCODE + "/page", mobile, null).path("records")).isEqualTo(purchases);
+        assertThat(success("GET", LOWCODE + "/5", mobile, null).path("id").asLong()).isEqualTo(5L);
+        JsonNode outside = success("GET", LOWCODE + "/1", mobile, null);
+        assertThat(outside.isNull() || outside.isMissingNode()).isTrue();
+        assertThat(workbookRows(staff, LOWCODE + "/export")).extracting(row -> row.get("采购单号"))
+                .hasSize(3).contains("PO-006", "PO-007");
+    }
+
+    @Test
+    void combinedRoleScopeMatchesEmployeeAndLowcodeRuntime() throws Exception {
+        String administrator = login(Actor.ADMIN);
+        String member = login(Actor.BOTH_ROLES);
+        String subject = "userId=24";
+        String employeePreview = PREVIEW + SELECTION.replace("userId=22", subject);
+        RoleMergeMode original = dataScopeProperties.getRoleMergeMode();
+        assertThat(success("GET", employeePreview, administrator, null).at("/dataScope/type").asText())
+                .isEqualTo("ORG");
+
+        dataScopeProperties.setRoleMergeMode(RoleMergeMode.BY_DIMENSION);
+        try {
+            assertCombinedScope(success("GET", employeePreview, administrator, null));
+            JsonNode employees = success("GET", "/employee/page", member, null).path("records");
+            assertThat(employees).extracting(row -> row.path("empNo").asText())
+                    .containsExactlyInAnyOrder("EMP-001", "EMP-002");
+            assertThat(success("POST", "/employee/getById?id=2", member, null).path("empNo").asText())
+                    .isEqualTo("EMP-002");
+            for (int id : new int[] {3, 4, 5}) {
+                assertOutsideScope(member, id);
+            }
+            assertThat(workbookRows(member, EXPORT)).extracting(row -> row.get("工号"))
+                    .containsExactlyInAnyOrder("EMP-001", "EMP-002");
+            assertCombinedLowcodeScope(administrator, member, subject);
+        } finally {
+            dataScopeProperties.setRoleMergeMode(original);
+        }
+    }
+
+    private void assertCombinedLowcodeScope(String administrator, String member, String subject) throws Exception {
+        assertCombinedScope(success("GET", PREVIEW + selection("430", "pc").replace("userId=22", subject), administrator, null));
+        assertCombinedScope(success("GET", PREVIEW + selection("433", "h5").replace("userId=22", subject), administrator, null));
+        String mobile = login(Actor.BOTH_ROLES, "h5");
+        JsonNode orders = success("GET", LOWCODE + "/page", member, null).path("records");
+        assertThat(orders).extracting(row -> row.path("title").asText()).containsExactlyInAnyOrder("PO-001", "PO-005");
+        assertThat(success("GET", LOWCODE + "/page", mobile, null).path("records")).isEqualTo(orders);
+        assertThat(success("GET", LOWCODE + "/5", member, null).path("title").asText()).isEqualTo("PO-005");
+        for (int id : new int[] {2, 3, 6, 7}) {
+            JsonNode outside = success("GET", LOWCODE + "/" + id, member, null);
+            assertThat(outside.isNull() || outside.isMissingNode()).as("outside scope: purchase %d", id).isTrue();
+        }
+        assertThat(workbookRows(member, LOWCODE + "/export")).extracting(row -> row.get("采购单号"))
+                .containsExactlyInAnyOrder("PO-001", "PO-005");
+        assertThat(payload("PUT", LOWCODE, member, "{\"id\":6,\"title\":\"OUTSIDE-REGION\"}").path("code").asInt())
+                .isNotEqualTo(200);
+        success("PUT", LOWCODE, member, "{\"id\":5,\"title\":\"PO-005-UPDATED\"}");
+        assertThat(success("GET", LOWCODE + "/5", member, null).path("title").asText()).isEqualTo("PO-005-UPDATED");
+    }
+
+    private static void assertCombinedScope(JsonNode preview) {
+        assertThat(preview.at("/dataScope/type").asText()).isEqualTo("COMBINED");
+        assertThat(preview.at("/dataScope/description").asText()).contains("本人", "当前组织", "行政区划");
+        assertThat(preview.at("/dataScope/sources").toString()).contains("现场人员", "区划业务");
     }
 
     @Test
@@ -156,6 +319,7 @@ class RolePermissionPreviewHttpTest {
 
         JsonNode preview = success("GET", PREVIEW + selection("430", "pc"), administrator, null);
         assertThat(preview.at("/dataScope/type").asText()).isEqualTo("SELF");
+        assertPurchaseScopeSource(preview);
         assertThat(action(preview, "list").path("allowed").asBoolean()).isTrue();
         assertThat(action(preview, "detail").path("allowed").asBoolean()).isTrue();
         assertThat(action(preview, "export").path("allowed").asBoolean()).isTrue();
@@ -225,6 +389,7 @@ class RolePermissionPreviewHttpTest {
         assertThat(home.at("/sections/2/actions/0/reason").asText()).isEqualTo("此入口用于填写表单");
         for (JsonNode section : home.path("sections")) {
             assertThat(section.at("/dataScope/type").asText()).isEqualTo("SELF");
+            assertPurchaseScopeSource(section);
         }
     }
 
@@ -324,6 +489,8 @@ class RolePermissionPreviewHttpTest {
         assertThat(success("GET", PORTAL_RUNTIME, member, null).at("/application/options").asText())
                 .contains("page_mobile");
         JsonNode published = success("GET", PREVIEW + selection("447", "h5"), administrator, null);
+        assertPurchaseScopeSource(portal.at("/sections/0"));
+        assertPurchaseScopeSource(published);
         JsonNode denied = success("GET", viewerPreview("447", "h5"), administrator, null);
         for (String key : new String[] {"create", "update"}) {
             assertThat(action(published, key).path("allowed").asBoolean()).isTrue();
@@ -335,6 +502,15 @@ class RolePermissionPreviewHttpTest {
         assertThat(actual.path("update")).isEqualTo(action(published, "update").path("allowed"));
         assertThat(success("GET", LOWCODE + "/page", member, null).path("records")).hasSize(1);
         assertThat(payload("POST", LOWCODE, viewer, "{\"title\":\"DENIED\"}").path("code").asInt()).isEqualTo(403);
+    }
+
+    private static void assertPurchaseScopeSource(JsonNode preview) {
+        assertThat(preview.at("/dataScope/sources")).hasSize(1);
+        JsonNode source = preview.at("/dataScope/sources/0");
+        assertThat(source.path("kind").asText()).isEqualTo("PAGE_OVERRIDE");
+        assertThat(source.path("roleId").asLong()).isEqualTo(11L);
+        assertThat(source.path("roleName").asText()).isEqualTo("现场人员");
+        assertThat(source.path("roleDefaultScope").asText()).isEqualTo("ORG");
     }
 
     private static JsonNode action(JsonNode preview, String key) {
@@ -369,20 +545,29 @@ class RolePermissionPreviewHttpTest {
     }
 
     private Map<String, String> singleWorkbookRow(String staff, String path) throws Exception {
+        List<Map<String, String>> rows = workbookRows(staff, path);
+        assertThat(rows).hasSize(1);
+        return rows.get(0);
+    }
+
+    private List<Map<String, String>> workbookRows(String staff, String path) throws Exception {
         HttpResponse<byte[]> response = request("POST", path, staff, "{}");
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(
                 value -> assertThat(value).contains("spreadsheetml.sheet"));
         try (var workbook = WorkbookFactory.create(new ByteArrayInputStream(response.body()))) {
             var sheet = workbook.getSheetAt(0);
-            assertThat(sheet.getLastRowNum()).isEqualTo(1);
             Row headers = sheet.getRow(0);
-            Row row = sheet.getRow(1);
             DataFormatter formatter = new DataFormatter();
-            Map<String, String> cells = new LinkedHashMap<>();
-            headers.forEach(cell -> cells.put(cell.getStringCellValue(),
-                    formatter.formatCellValue(row.getCell(cell.getColumnIndex()))));
-            return cells;
+            List<Map<String, String>> rows = new ArrayList<>();
+            for (int index = 1; index <= sheet.getLastRowNum(); index++) {
+                Row row = sheet.getRow(index);
+                Map<String, String> cells = new LinkedHashMap<>();
+                headers.forEach(cell -> cells.put(cell.getStringCellValue(),
+                        formatter.formatCellValue(row.getCell(cell.getColumnIndex()))));
+                rows.add(cells);
+            }
+            return rows;
         }
     }
 

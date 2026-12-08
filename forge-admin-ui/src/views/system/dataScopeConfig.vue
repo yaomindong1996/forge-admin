@@ -436,8 +436,9 @@ function beforeRenderForm(row) {
 }
 
 function beforeSubmit(formData) {
-  if (!hasValue(formData.userIdColumn) && !hasValue(formData.orgIdColumn)) {
-    window.$message?.error('至少配置「按本人限制」或「按组织限制」')
+  const filteringColumns = [formData.userIdColumn, formData.orgIdColumn, formData.regionCodeColumn, formData.tenantIdColumn]
+  if (!filteringColumns.some(hasValue) && Number(formData.flowRelatedVisible) !== 1) {
+    window.$message?.error('至少配置一个数据范围过滤字段，或开启流程经手可见')
     return false
   }
   if (!hasValue(formData.mapperMethod)) {

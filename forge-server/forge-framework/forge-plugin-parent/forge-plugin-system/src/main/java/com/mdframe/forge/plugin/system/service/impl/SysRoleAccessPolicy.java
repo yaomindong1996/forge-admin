@@ -143,15 +143,16 @@ class SysRoleAccessPolicy {
         if (dataScope == null) {
             return;
         }
+        Integer roleScope = normalizeTenantDataScope(dataScope);
         Long exceedCount = TenantContextHolder.executeIgnore(() ->
-                roleMapper.countRoleUsersExceedingDataScope(dataScope, role.getId(), role.getTenantId()));
+                roleMapper.countRoleUsersExceedingDataScope(roleScope, role.getId(), role.getTenantId()));
         if (exceedCount != null && exceedCount > 0) {
             throw new RuntimeException("角色数据范围超过目标用户类型上限");
         }
     }
 
     void validateSupportedDataScope(Integer dataScope) {
-        if (DataScopeType.getByRoleDataScope(dataScope, false) == null) {
+        if (DataScopeType.getByRoleDataScope(dataScope) == null) {
             throw new RuntimeException("不支持的数据权限范围");
         }
     }
@@ -213,15 +214,20 @@ class SysRoleAccessPolicy {
         return false;
     }
 
-    private boolean isDataScopeAllowedForUserType(Integer dataScope, int userType) {
+    static boolean isDataScopeAllowedForUserType(Integer dataScope, int userType) {
         if (dataScope == null || userType == SystemConstants.UserType.SYSTEM_ADMIN) {
             return true;
         }
+        DataScopeType scopeType = DataScopeType.getByRoleDataScope(dataScope);
         if (userType == SystemConstants.UserType.TENANT_ADMIN) {
-            return dataScope != SystemConstants.RoleDataScope.ALL;
+            return scopeType != DataScopeType.ALL;
         }
-        return dataScope != SystemConstants.RoleDataScope.ALL
-                && dataScope != SystemConstants.RoleDataScope.TENANT;
+        return scopeType != DataScopeType.ALL && scopeType != DataScopeType.TENANT_ALL;
+    }
+
+    private static Integer normalizeTenantDataScope(Integer dataScope) {
+        return DataScopeType.getByRoleDataScope(dataScope) == DataScopeType.TENANT_ALL
+                ? DataScopeType.TENANT_ALL.getCode() : dataScope;
     }
 
     private int normalizeUserType(Integer userType) {

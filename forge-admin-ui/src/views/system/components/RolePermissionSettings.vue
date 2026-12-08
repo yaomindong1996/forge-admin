@@ -71,42 +71,16 @@
 
           <div v-if="showFunctionActions" class="toolbar-divider" />
 
-          <n-dropdown
-            v-if="defaultScopeEditable"
-            trigger="click"
-            placement="bottom-end"
-            :options="defaultScopeDropdownOptions"
-            :disabled="dataScopeLoading"
+          <RoleDefaultDataScope
+            :value="dataScopeSettings.defaultDataScope"
+            :options="dataScopeOptions"
+            :labels="scopeLabels"
+            :editable="defaultScopeEditable"
+            :loading="dataScopeLoading"
+            :organization-settings="dataScopeSettings"
             @select="updateDefaultScope"
-          >
-            <button
-              type="button"
-              class="default-scope-button"
-              :disabled="dataScopeLoading"
-              title="页面选择跟随角色默认时，会使用这里的角色默认数据范围"
-              aria-label="角色默认数据范围"
-            >
-              <span class="default-scope-copy">
-                <span class="default-scope-eyebrow">角色默认：</span>
-                <strong>
-                  <i :class="scopeIconClass(dataScopeSettings.defaultDataScope)" aria-hidden="true" />
-                  {{ currentDefaultScopeLabel }}
-                </strong>
-              </span>
-              <i class="default-scope-chevron i-material-symbols:keyboard-arrow-down" aria-hidden="true" />
-            </button>
-          </n-dropdown>
-
-          <div v-else class="default-scope-button is-readonly" title="应用工作台不修改角色的全局默认数据范围">
-            <span class="default-scope-copy">
-              <span class="default-scope-eyebrow">角色默认：</span>
-              <strong>
-                <i :class="scopeIconClass(dataScopeSettings.defaultDataScope)" aria-hidden="true" />
-                {{ currentDefaultScopeLabel }}
-              </strong>
-            </span>
-            <i class="default-scope-lock i-material-symbols:lock-outline" aria-hidden="true" />
-          </div>
+            @apply-organizations="updateCustomOrganizations"
+          />
 
           <n-dropdown
             v-if="showFunctionActions"
@@ -311,10 +285,10 @@
                 </NTab>
               </NTabs>
               <div v-if="activePageTab === 'fields'" class="permission-scope-summary">
-                <span>可见记录</span>
+                <span>本页角色范围</span>
                 <strong>{{ activeScopeLabel }}</strong>
                 <span v-if="page.dataScopeModule" class="permission-scope-source">
-                  {{ page.dataScopeModule.dataScope == null ? '跟随角色默认' : '页面单独设置' }}
+                  {{ page.dataScopeModule.dataScope == null ? '继承角色默认' : '页面覆盖' }}
                 </span>
                 <n-button text size="small" @click="selectPageTab('scope')">
                   查看数据范围
@@ -331,10 +305,10 @@
               <RolePageDataScope
                 v-if="page.showDataScopePanel && (!focusedPage || activePageTab === 'scope')"
                 :page="page"
-                :options="pageScopeOptions"
-                :selected="isScopeSelected"
-                :icon="scopeIconClass"
-                :flow-related="showsFlowRelatedHint(page.dataScopeModule)"
+                :options="dataScopeOptions"
+                :labels="scopeLabels"
+                :default-scope="dataScopeSettings.defaultDataScope"
+                :custom-organizations-configured="hasCustomOrganizations"
                 @select="value => updateModuleScope(page.dataScopeModule.moduleCode, value)"
                 @configure="emit('auxAction', page.auxActionPayload)"
               />
@@ -434,6 +408,7 @@
 <script setup>
 import { NAlert, NTab, NTabs } from 'naive-ui'
 import { computed, h, ref, toRef, watch } from 'vue'
+import { ROLE_DATA_SCOPE, roleDataScopeLabel } from '../role-data-scope'
 import FieldPermissionPanel from './FieldPermissionPanel.vue'
 import { resolveRoleFieldTarget } from './role-permission-field-target'
 import {
@@ -446,6 +421,7 @@ import {
   uniqueIds,
 } from './role-permission-model'
 import RoleAuthorizationEmpty from './RoleAuthorizationEmpty.vue'
+import RoleDefaultDataScope from './RoleDefaultDataScope.vue'
 import RolePageDataScope from './RolePageDataScope.vue'
 import RolePermissionNavigation from './RolePermissionNavigation.vue'
 import { useRolePermissionFields } from './useRolePermissionFields'
@@ -473,9 +449,13 @@ const props = defineProps({
   },
   dataScopeSettings: {
     type: Object,
-    default: () => ({ defaultDataScope: 5, modules: [] }),
+    default: () => ({ defaultDataScope: null, modules: [] }),
   },
   dataScopeOptions: {
+    type: Array,
+    default: () => [],
+  },
+  dataScopeLabels: {
     type: Array,
     default: () => [],
   },
@@ -496,7 +476,6 @@ const props = defineProps({
 
 const emit = defineEmits(['update:checkedKeys', 'update:dataScopeSettings', 'auxAction'])
 
-const INHERIT_SCOPE = '__inherit__'
 const activeNavigationKey = ref('')
 const activePageTab = ref('functions')
 const fieldsVisited = ref(false)
@@ -541,9 +520,12 @@ const {
   leave: leaveFields,
 } = useRolePermissionFields(toRef(props, 'role'))
 const activeFieldTarget = computed(() => resolveRoleFieldTarget(focusedPage.value, fieldTargets.value))
+const scopeLabels = computed(() => props.dataScopeLabels.length ? props.dataScopeLabels : props.dataScopeOptions)
+const hasCustomOrganizations = computed(() => Boolean(props.dataScopeSettings.customOrgIds?.length
+  || props.dataScopeSettings.customOrgSelection))
 const activeScopeLabel = computed(() => {
   const scope = focusedPage.value?.dataScopeModule
-  return scope ? dataScopeOptionText(scope.effectiveDataScope ?? props.dataScopeSettings.defaultDataScope) : '待接入数据范围'
+  return scope ? roleDataScopeLabel(scope.dataScope ?? props.dataScopeSettings.defaultDataScope, scopeLabels.value) : '待接入数据范围'
 })
 const requestedPage = computed(() => {
   const target = props.initialFocus
@@ -553,22 +535,6 @@ const requestedPage = computed(() => {
     ? resolveRoleFieldTarget(page, fieldTargets.value)?.objectCode === target.key
     : page.moduleCode === target.key)
 })
-const pageScopeOptions = computed(() => [
-  {
-    label: `跟随角色默认（当前${dataScopeOptionText(props.dataScopeSettings.defaultDataScope)}）`,
-    value: INHERIT_SCOPE,
-  },
-  ...props.dataScopeOptions.map(option => ({
-    ...option,
-    label: `固定为${option.label}`,
-  })),
-])
-const currentDefaultScopeLabel = computed(() => dataScopeOptionText(props.dataScopeSettings.defaultDataScope))
-const defaultScopeDropdownOptions = computed(() => props.dataScopeOptions.map(option => ({
-  label: option.label,
-  key: Number(option.value),
-  icon: renderDropdownIcon(scopeIconClass(option.value)),
-})))
 const globalBatchOptions = computed(() => batchOptions('global', props.loading || workspaceModules.value.length === 0))
 const moduleBatchOptions = computed(() => batchOptions('module', props.loading || activePages.value.length === 0))
 const activeModuleResourceIds = computed(() => {
@@ -875,44 +841,13 @@ function toggleCollapseAll(collapse) {
   collapsedPageKeys.value = next
 }
 
-function isScopeSelected(module, value) {
-  if (value === INHERIT_SCOPE)
-    return module.dataScope == null
-  return module.dataScope != null && Number(module.dataScope) === Number(value)
-}
-
-function showsFlowRelatedHint(module) {
-  if (!module?.flowRelatedVisible)
-    return false
-  const scope = module.dataScope ?? props.dataScopeSettings.defaultDataScope
-  return ![1, 2].includes(Number(scope))
-}
-
-function dataScopeOptionText(value) {
-  return props.dataScopeOptions.find(option => Number(option.value) === Number(value))?.label || '未设置'
-}
-
-function scopeIconClass(value) {
-  if (value === INHERIT_SCOPE)
-    return 'i-material-symbols:account-tree'
-  const icons = {
-    1: 'i-material-symbols:public',
-    2: 'i-material-symbols:domain',
-    3: 'i-material-symbols:groups',
-    4: 'i-material-symbols:hub',
-    5: 'i-material-symbols:person',
-    7: 'i-material-symbols:map',
-  }
-  return icons[Number(value)] || 'i-material-symbols:database'
-}
-
-function updateDefaultScope(value) {
+function updateDefaultScope(value, settings = props.dataScopeSettings) {
   if (!props.defaultScopeEditable)
     return
   emit('update:dataScopeSettings', {
-    ...props.dataScopeSettings,
+    ...settings,
     defaultDataScope: value,
-    modules: (props.dataScopeSettings.modules || []).map(module => ({
+    modules: (settings.modules || []).map(module => ({
       ...module,
       effectiveDataScope: module.dataScope ?? value,
     })),
@@ -920,13 +855,29 @@ function updateDefaultScope(value) {
 }
 
 function updateModuleScope(moduleCode, value) {
-  const nextValue = value === INHERIT_SCOPE ? null : value
   emit('update:dataScopeSettings', {
     ...props.dataScopeSettings,
     modules: (props.dataScopeSettings.modules || []).map(module => module.moduleCode === moduleCode
-      ? { ...module, dataScope: nextValue, effectiveDataScope: nextValue ?? props.dataScopeSettings.defaultDataScope }
+      ? { ...module, dataScope: value, effectiveDataScope: value ?? props.dataScopeSettings.defaultDataScope }
       : module),
   })
+}
+
+function updateCustomOrganizations(ids, asDefault) {
+  const settings = props.dataScopeSettings
+  const sameSelection = ids.length === settings.customOrgIds?.length
+    && ids.every(id => settings.customOrgIds.includes(id))
+  if (sameSelection && !settings.legacyCustomOrgs && !asDefault)
+    return
+  const next = {
+    ...settings,
+    customOrgIds: ids,
+    customOrgSelectionEdited: true,
+  }
+  if (asDefault)
+    updateDefaultScope(ROLE_DATA_SCOPE.CUSTOM, next)
+  else
+    emit('update:dataScopeSettings', next)
 }
 </script>
 
@@ -1082,91 +1033,6 @@ function updateModuleScope(moduleCode, value) {
 .collapse-pill-control i,
 .batch-pill-control i {
   font-size: 14px;
-}
-
-.default-scope-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  min-width: 148px;
-  height: 28px;
-  gap: 8px;
-  padding: 0 8px 0 10px;
-  border: 1px solid var(--border-light);
-  border-radius: 999px;
-  background: linear-gradient(180deg, var(--bg-primary) 0%, var(--bg-secondary) 100%);
-  color: var(--text-primary);
-  cursor: pointer;
-  transition:
-    border-color 0.18s ease,
-    background-color 0.18s ease,
-    box-shadow 0.18s ease,
-    transform 0.18s ease;
-}
-
-.default-scope-button:hover:not(:disabled) {
-  border-color: #bfdbfe;
-  background: #f8fbff;
-  box-shadow: 0 4px 12px rgba(30, 64, 175, 0.08);
-}
-
-.default-scope-button:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.default-scope-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.65;
-}
-
-.default-scope-button.is-readonly {
-  cursor: default;
-}
-
-.default-scope-lock {
-  flex: 0 0 auto;
-  color: var(--text-tertiary);
-  font-size: 14px;
-}
-
-.default-scope-copy {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  gap: 0;
-  line-height: 1;
-}
-
-.default-scope-eyebrow {
-  flex: 0 0 auto;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.default-scope-copy strong {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  gap: 4px;
-  color: #1d4ed8;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.default-scope-copy strong i {
-  flex: 0 0 auto;
-  font-size: 14px;
-}
-
-.default-scope-chevron {
-  flex: 0 0 auto;
-  color: var(--text-secondary);
-  font-size: 16px;
 }
 
 .permission-spin,
@@ -1635,27 +1501,6 @@ function updateModuleScope(moduleCode, value) {
   border-color: var(--border-light);
 }
 
-:global(.dark) .default-scope-button {
-  border-color: var(--border-light);
-  background: linear-gradient(180deg, #1e293b 0%, #172033 100%);
-  color: #cbd5e1;
-}
-
-:global(.dark) .default-scope-button:hover:not(:disabled) {
-  border-color: var(--border-light);
-  background: #1e293b;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
-}
-
-:global(.dark) .default-scope-eyebrow,
-:global(.dark) .default-scope-chevron {
-  color: #cbd5e1;
-}
-
-:global(.dark) .default-scope-copy strong {
-  color: #93c5fd;
-}
-
 :global(.dark) .collapse-pill-control button,
 :global(.dark) .batch-pill-control button {
   color: #cbd5e1;
@@ -1743,7 +1588,6 @@ function updateModuleScope(moduleCode, value) {
     justify-content: flex-start;
   }
 
-  .default-scope-button,
   .toolbar-controls :deep(.n-button),
   .collapse-pill-control,
   .batch-pill-control {

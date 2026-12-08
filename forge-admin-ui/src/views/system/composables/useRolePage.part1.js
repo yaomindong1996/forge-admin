@@ -6,6 +6,7 @@ import DictTag from '@/components/DictTag.vue'
 import { useDict } from '@/composables/useDict'
 import { useUserStore } from '@/store'
 import { request } from '@/utils'
+import { isLegacyTenantScope, roleDataScopeLabel } from '../role-data-scope'
 import {
   buildRoleUserOrgTreeOptions,
   flattenOrgNodes,
@@ -17,6 +18,7 @@ import {
   buildSystemRoleEditSchema,
   createRoleKeyAutoCode,
   resolveRoleEditSchemaOptions,
+  SYSTEM_ROLE_CREATE_DEFAULTS,
   toNumberOptions,
 } from '../schemas/systemRoleEditSchema'
 
@@ -327,7 +329,7 @@ export function applyRolePagePart1(scopeFocus) {
     },
     {
       prop: 'roleType',
-      label: '角色类型',
+      label: '角色分类',
       width: 120,
       render: (row) => {
         return h(DictTag, { dictType: ROLE_TYPE_DICT, value: row.roleType, size: 'small', forceTag: true })
@@ -338,6 +340,8 @@ export function applyRolePagePart1(scopeFocus) {
       label: '数据范围',
       width: 150,
       render: (row) => {
+        if (isLegacyTenantScope(row.dataScope))
+          return resolveRoleDataScopeLabel(row)
         return h(DictTag, { dictType: ROLE_DATA_SCOPE_DICT, value: row.dataScope, size: 'small', forceTag: true })
       },
     },
@@ -415,7 +419,7 @@ export function applyRolePagePart1(scopeFocus) {
 
   function resolveRoleDataScopeLabel(row = {}) {
     const value = resolveRoleDictValue(row, 'dataScope')
-    return resolveOptionLabel(dataScopeOptions.value, value, row.dataScope || '-')
+    return roleDataScopeLabel(value, dataScopeOptions.value)
   }
 
   function resolveRoleStatusLabel(row = {}) {
@@ -491,12 +495,6 @@ export function applyRolePagePart1(scopeFocus) {
     if (!formData.id && formData.orgScopeType == null)
       formData.orgScopeType = ROLE_ORG_SCOPE_GLOBAL
     formData.tenantId = userStore.userInfo?.tenantId
-    if (!userStore.isAdmin) {
-      if (Number(userStore.userType) === 2 && [1, 2].includes(Number(formData.dataScope)))
-        formData.dataScope = 5
-      else if (Number(formData.dataScope) === 1)
-        formData.dataScope = 2
-    }
     return formData
   }
 
@@ -549,7 +547,7 @@ export function applyRolePagePart1(scopeFocus) {
 
   function handleAddRole() {
     roleKeyAutoCode.reset()
-    crudRef.value?.showAdd()
+    crudRef.value?.showAdd(SYSTEM_ROLE_CREATE_DEFAULTS)
   }
 
   async function handleSelectRole(row) {

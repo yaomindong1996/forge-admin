@@ -21,6 +21,9 @@ import com.mdframe.forge.starter.datascope.mapper.SysRoleDataScopeMapper;
 import com.mdframe.forge.starter.datascope.mapper.SysRoleModuleDataScopeMapper;
 import com.mdframe.forge.starter.datascope.model.DataScopeOrgInfo;
 import com.mdframe.forge.starter.datascope.model.DataScopeRegionInfo;
+import com.mdframe.forge.starter.datascope.model.DataScopeResolution;
+import com.mdframe.forge.starter.datascope.model.DataScopeResolution.Kind;
+import com.mdframe.forge.starter.datascope.model.DataScopeResolution.Source;
 import com.mdframe.forge.starter.datascope.model.DataScopeRoleInfo;
 import com.mdframe.forge.starter.datascope.service.IDataScopeService;
 import com.mdframe.forge.starter.tenant.context.TenantContextHolder;
@@ -107,63 +110,75 @@ public class DataScopeServiceImpl implements IDataScopeService {
 
     @Override
     public DataScopeContext resolveUserDataScope(LoginUser loginUser, String moduleCode) {
+        return resolveUserDataScope(loginUser, moduleCode, null);
+    }
+
+    @Override
+    public DataScopeResolution explainUserDataScope(LoginUser loginUser, String moduleCode) {
+        List<Source> sources = new ArrayList<>();
+        DataScopeContext context = resolveUserDataScope(loginUser, moduleCode, sources);
+        return new DataScopeResolution(context, sources);
+    }
+
+    private DataScopeContext resolveUserDataScope(LoginUser loginUser, String moduleCode, List<Source> sources) {
         if (loginUser == null) {
             return null;
-        }
-
-        if (loginUser.isAdmin()) {
-            DataScopeContext context = new DataScopeContext();
-            context.setUserId(loginUser.getUserId());
-            context.setTenantId(loginUser.getTenantId());
-            context.setMinDataScope(DataScopeType.ALL.getCode());
-            fillActiveOrgInfo(context, loginUser);
-            fillRegionInfo(context, loginUser);
-            return context;
-        }
-
-        if (loginUser.isTenantAdmin()) {
-            DataScopeContext context = new DataScopeContext();
-            context.setUserId(loginUser.getUserId());
-            context.setTenantId(loginUser.getTenantId());
-            context.setMinDataScope(DataScopeType.TENANT_ALL.getCode());
-            fillActiveOrgInfo(context, loginUser);
-            fillRegionInfo(context, loginUser);
-            return context;
-        }
-
-        List<Long> roleIds = loginUser.getRoleIds();
-        if (roleIds == null || roleIds.isEmpty()) {
-            DataScopeContext context = new DataScopeContext();
-            context.setUserId(loginUser.getUserId());
-            context.setTenantId(loginUser.getTenantId());
-            context.setMinDataScope(DataScopeType.SELF.getCode());
-            fillActiveOrgInfo(context, loginUser);
-            fillRegionInfo(context, loginUser);
-            return context;
-        }
-
-        ensureMetadataLoaded();
-        Integer minDataScope = roleIds.stream()
-                .map(roleId -> resolveEffectiveDataScope(roleId, moduleCode))
-                .filter(Objects::nonNull)
-                .min(Integer::compareTo)
-                .orElse(DataScopeType.SELF.getCode());
-
-        Set<Long> customOrgIds = null;
-        if (DataScopeType.CUSTOM.getCode().equals(minDataScope)) {
-            customOrgIds = collectCustomOrgIds(roleIds);
         }
 
         DataScopeContext context = new DataScopeContext();
         context.setUserId(loginUser.getUserId());
         context.setTenantId(loginUser.getTenantId());
-        context.setRoleIds(roleIds);
         fillActiveOrgInfo(context, loginUser);
-        context.setMinDataScope(minDataScope);
-        context.setCustomOrgIds(customOrgIds);
         fillRegionInfo(context, loginUser);
+        if (loginUser.isAdmin() || loginUser.isTenantAdmin()) {
+            context.setMinDataScope((loginUser.isAdmin() ? DataScopeType.ALL : DataScopeType.TENANT_ALL).getCode());
+            addSource(sources, Kind.USER_TYPE);
+            return context;
+        }
 
+        List<Long> roleIds = loginUser.getRoleIds();
+        if (roleIds == null || roleIds.isEmpty()) {
+            context.setMinDataScope(DataScopeType.SELF.getCode());
+            addSource(sources, Kind.PERSONAL_FALLBACK);
+            return context;
+        }
+
+        ensureMetadataLoaded();
+        MetadataSnapshot snapshot = metadataSnapshot;
+        context.setRoleIds(roleIds);
+        resolveRoleScopes(context, moduleCode, snapshot, sources);
         return context;
+    }
+
+    private void resolveRoleScopes(DataScopeContext context, String moduleCode, MetadataSnapshot snapshot,
+                                   List<Source> sources) {
+        boolean combine = properties.getRoleMergeMode() == DataScopeProperties.RoleMergeMode.BY_DIMENSION;
+        List<Long> contributingRoles = RoleDataScopeSelection.resolve(context,
+                roleId -> resolveEffectiveDataScope(roleId, moduleCode, snapshot),
+                roleId -> snapshot.customOrgIdsByRoleId().getOrDefault(roleId, Set.of()), combine);
+        if (sources == null) {
+            return;
+        }
+        if (contributingRoles.isEmpty()) {
+            addSource(sources, Kind.PERSONAL_FALLBACK);
+            return;
+        }
+        contributingRoles.stream().map(roleId -> explainRoleScope(roleId, moduleCode, snapshot))
+                .forEach(sources::add);
+    }
+
+    private void addSource(List<Source> sources, Kind kind) {
+        if (sources != null) {
+            sources.add(new Source(kind));
+        }
+    }
+
+    private Source explainRoleScope(Long roleId, String moduleCode, MetadataSnapshot snapshot) {
+        if (moduleScope(roleId, moduleCode, snapshot) == null) {
+            return new Source(Kind.ROLE_DEFAULT, roleId, null);
+        }
+        DataScopeType roleDefault = DataScopeType.getByRoleDataScope(snapshot.roleDataScopeByRoleId().get(roleId));
+        return new Source(Kind.PAGE_OVERRIDE, roleId, roleDefault);
     }
 
     private void fillActiveOrgInfo(DataScopeContext context, LoginUser loginUser) {
@@ -178,17 +193,24 @@ public class DataScopeServiceImpl implements IDataScopeService {
         context.setRegionAncestors(loginUser.getRegionAncestors());
     }
 
-    private Integer resolveEffectiveDataScope(Long roleId, String moduleCode) {
-        if (roleId == null) {
+    private Integer resolveEffectiveDataScope(Long roleId, String moduleCode, MetadataSnapshot snapshot) {
+        if (roleId == null || !snapshot.roleDataScopeByRoleId().containsKey(roleId)) {
             return null;
         }
-        if (StrUtil.isNotBlank(moduleCode)) {
-            Map<String, Integer> moduleScopes = metadataSnapshot.roleModuleDataScopesByRoleId().get(roleId);
-            if (moduleScopes != null && moduleScopes.containsKey(moduleCode)) {
-                return moduleScopes.get(moduleCode);
-            }
+        Integer override = moduleScope(roleId, moduleCode, snapshot);
+        if (override != null) {
+            return override;
         }
-        return metadataSnapshot.roleDataScopeByRoleId().get(roleId);
+        Integer defaultScope = snapshot.roleDataScopeByRoleId().get(roleId);
+        DataScopeType type = DataScopeType.getByRoleDataScope(defaultScope);
+        return type == DataScopeType.ALL || type == DataScopeType.TENANT_ALL ? null : defaultScope;
+    }
+
+    private Integer moduleScope(Long roleId, String moduleCode, MetadataSnapshot snapshot) {
+        if (StrUtil.isBlank(moduleCode)) {
+            return null;
+        }
+        return snapshot.roleModuleDataScopesByRoleId().getOrDefault(roleId, Map.of()).get(moduleCode);
     }
 
     @Override
@@ -335,7 +357,7 @@ public class DataScopeServiceImpl implements IDataScopeService {
             return Collections.emptyMap();
         }
         for (DataScopeRoleInfo role : roles) {
-            if (role == null || role.getRoleId() == null || role.getDataScope() == null) {
+            if (role == null || role.getRoleId() == null) {
                 continue;
             }
             result.put(role.getRoleId(), role.getDataScope());
@@ -445,17 +467,6 @@ public class DataScopeServiceImpl implements IDataScopeService {
             }
         }
         return result;
-    }
-
-    private Set<Long> collectCustomOrgIds(List<Long> roleIds) {
-        Set<Long> result = new LinkedHashSet<>();
-        for (Long roleId : roleIds) {
-            Set<Long> orgIds = metadataSnapshot.customOrgIdsByRoleId().get(roleId);
-            if (orgIds != null) {
-                result.addAll(orgIds);
-            }
-        }
-        return result.isEmpty() ? Collections.emptySet() : Collections.unmodifiableSet(result);
     }
 
     private List<Long> parseAncestorIds(String ancestors) {

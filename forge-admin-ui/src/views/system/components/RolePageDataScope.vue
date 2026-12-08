@@ -1,14 +1,31 @@
 <script setup>
 import { NButton } from 'naive-ui'
+import { computed } from 'vue'
+import { isLegacyTenantScope, ROLE_DATA_SCOPE, roleDataScopeIcon, roleDataScopeLabel } from '../role-data-scope'
 
-defineProps({
+const props = defineProps({
   page: { type: Object, required: true },
   options: { type: Array, required: true },
-  selected: { type: Function, required: true },
-  icon: { type: Function, required: true },
-  flowRelated: { type: Boolean, default: false },
+  labels: { type: Array, required: true },
+  defaultScope: { type: [Number, String], default: null },
+  customOrganizationsConfigured: { type: Boolean, default: false },
 })
 const emit = defineEmits(['select', 'configure'])
+const configuredScope = computed(() => props.page.dataScopeModule?.dataScope ?? null)
+const effectiveScope = computed(() => configuredScope.value ?? props.defaultScope)
+const currentLabel = computed(() => roleDataScopeLabel(effectiveScope.value, props.labels))
+const scopeOptions = computed(() => [
+  { value: null, label: `继承角色默认（${roleDataScopeLabel(props.defaultScope, props.labels)}）` },
+  ...props.options
+    .filter(option => Number(option.value) !== ROLE_DATA_SCOPE.CUSTOM || props.customOrganizationsConfigured)
+    .map(option => ({ value: Number(option.value), label: `覆盖为${option.label}` })),
+])
+const flowRelated = computed(() => props.page.dataScopeModule?.flowRelatedVisible
+  && ![ROLE_DATA_SCOPE.ALL, ROLE_DATA_SCOPE.TENANT, ROLE_DATA_SCOPE.LEGACY_TENANT].includes(Number(effectiveScope.value)))
+
+function isSelected(value) {
+  return value == null ? configuredScope.value == null : Number(configuredScope.value) === value
+}
 </script>
 
 <template>
@@ -16,26 +33,33 @@ const emit = defineEmits(['select', 'configure'])
     <div class="scope-heading">
       <i class="i-lucide:database" aria-hidden="true" />
       <strong>可见记录</strong>
-      <small>设置角色在此页面能查看哪些记录</small>
+      <small v-if="page.dataScopeModule">页面覆盖优先于角色默认</small>
     </div>
 
+    <div v-if="page.dataScopeModule" class="scope-current" aria-live="polite">
+      <span>{{ configuredScope == null ? '继承角色默认' : '页面覆盖' }}</span>
+      <strong>{{ currentLabel }}</strong>
+    </div>
     <div v-if="page.dataScopeModule" class="scope-options" aria-label="页面数据范围">
       <button
-        v-for="option in options"
-        :key="option.value"
+        v-for="option in scopeOptions"
+        :key="option.value ?? 'inherit'"
         type="button"
         class="scope-option"
-        :aria-pressed="selected(page.dataScopeModule, option.value)"
+        :aria-pressed="isSelected(option.value)"
         @click="emit('select', option.value)"
       >
-        <i :class="icon(option.value)" aria-hidden="true" />
+        <i :class="roleDataScopeIcon(option.value)" aria-hidden="true" />
         {{ option.label }}
       </button>
     </div>
+    <p v-if="isLegacyTenantScope(configuredScope)" class="scope-note">
+      换用标准本租户范围后，多角色成员的可见记录可能变化。
+    </p>
     <p v-if="flowRelated" class="scope-note">
       还可查看本人发起、审批或被抄送的单据。经手记录可见，待办在流程工作台处理。
     </p>
-    <p v-else-if="page.dataScopeModule && Number(page.dataScopeModule.effectiveDataScope) === 7" class="scope-note">
+    <p v-else-if="page.dataScopeModule && Number(effectiveScope) === ROLE_DATA_SCOPE.REGION" class="scope-note">
       优先使用账号当前工作组织的区划，组织未设置时使用账号区划。具体匹配范围由此页面的接入规则决定。
     </p>
 
@@ -71,6 +95,21 @@ const emit = defineEmits(['select', 'configure'])
 .scope-note {
   color: var(--text-secondary);
   font-size: 12px;
+}
+
+.scope-current {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-bottom: 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.scope-current strong {
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 .scope-options {

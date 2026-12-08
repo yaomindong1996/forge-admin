@@ -1,11 +1,31 @@
 import { computed, h } from 'vue'
 import SystemTableCell from '@/components/common/SystemTableCell.vue'
+import { canBindRoleDataScope, roleAssignmentUserType, roleDataScopeBindingHint } from '@/views/system/role-data-scope'
 import { FORM_MAIN_ORG_ID_EXPR, FORM_TENANT_ID_EXPR, isSystemAdminUser, normalizeNumberList, normalizeSingleNumber, renderDictTag, resolveOptionLabel, resolveUserAccountLabel, resolveUserDisplayName, splitTableCellValues, USER_SEX_DICT, USER_STATUS_DICT, USER_TYPE_DICT } from './utils'
 
 // 共享状态由 Pinia 创建；跨领域调用通过同一工作台实例协调。
 export function createUserForm(state, runtime, workspace) {
   const { selectedOrgNode, editingUserTenantId, resetPwdModalVisible, resetPwdForm, searchRegionOptions, editRegionOptions } = state
   const { userStore, crudRef } = runtime
+
+  function userRoleOptions({ remoteOptions = [], formData }) {
+    const userType = roleAssignmentUserType(userStore, formData)
+    const selectedRoles = new Set(normalizeNumberList(formData?.roleIds))
+    return remoteOptions.map((option) => {
+      const dataScope = option.dataScope ?? option.data_scope
+      if (canBindRoleDataScope(dataScope, userType))
+        return option
+      // 保留已绑定角色的移除入口，避免切换用户类型时隐式清空授权。
+      const selected = selectedRoles.has(normalizeSingleNumber(option.value))
+      const hint = roleDataScopeBindingHint(dataScope)
+      return {
+        ...option,
+        disabled: option.disabled || !selected,
+        dataScopeHint: selected ? `请移除，${hint}` : hint,
+      }
+    })
+  }
+
   const searchSchema = computed(() => [
     {
       field: 'username',
@@ -352,6 +372,7 @@ export function createUserForm(state, runtime, workspace) {
           type: 'select',
           span: 8,
           labelTip: '不选组织时展示全部角色，选组织后会按主组织刷新',
+          options: userRoleOptions,
           optionSource: {
             api: 'get@/system/role/page',
             params: {
@@ -366,12 +387,14 @@ export function createUserForm(state, runtime, workspace) {
           },
           quickCreate: {
             preset: 'systemRole',
+            forUserAssignment: true,
           },
           props: {
             placeholder: '请选择角色',
             multiple: true,
             clearable: true,
             filterable: true,
+            renderLabel: option => option.dataScopeHint ? `${option.label}（${option.dataScopeHint}）` : option.label,
           },
         },
         {

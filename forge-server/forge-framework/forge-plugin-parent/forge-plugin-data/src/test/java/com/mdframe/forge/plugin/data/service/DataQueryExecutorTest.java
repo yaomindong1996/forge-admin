@@ -56,7 +56,7 @@ class DataQueryExecutorTest {
         when(dialect.quoteIdentifier(anyString())).thenAnswer(invocation -> "`" + invocation.getArgument(0) + "`");
         when(dialect.buildLimitSql(anyString(), anyInt())).thenAnswer(
                 invocation -> invocation.getArgument(0) + " LIMIT " + invocation.getArgument(1));
-        when(runtimeCache.get(any(), any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
+        when(runtimeCache.get(any(), any(), any(), anyInt(), anyInt(), any())).thenReturn(Optional.empty());
         DataDatasetRowScopeService rowScopeService = mock(DataDatasetRowScopeService.class);
         when(rowScopeService.buildCondition(any(), any())).thenReturn(DataDatasetRowScopeCondition.disabled());
 

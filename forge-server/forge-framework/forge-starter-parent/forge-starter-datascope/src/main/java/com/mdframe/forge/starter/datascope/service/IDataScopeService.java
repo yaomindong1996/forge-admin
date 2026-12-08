@@ -3,6 +3,7 @@ package com.mdframe.forge.starter.datascope.service;
 import com.mdframe.forge.starter.datascope.context.DataScopeContext;
 import com.mdframe.forge.starter.datascope.entity.SysDataScopeConfig;
 import com.mdframe.forge.starter.core.session.LoginUser;
+import com.mdframe.forge.starter.datascope.model.DataScopeResolution;
 
 import java.util.List;
 import java.util.Set;
@@ -31,6 +32,11 @@ public interface IDataScopeService {
 
     /** 基于已由服务端加载的用户身份计算模块范围，不修改当前会话。 */
     DataScopeContext resolveUserDataScope(LoginUser user, String moduleCode);
+
+    /** 使用当前生效规则解释范围来源。 */
+    default DataScopeResolution explainUserDataScope(LoginUser user, String moduleCode) {
+        return new DataScopeResolution(resolveUserDataScope(user, moduleCode), List.of());
+    }
     
     /**
      * 根据Mapper方法ID获取数据权限配置

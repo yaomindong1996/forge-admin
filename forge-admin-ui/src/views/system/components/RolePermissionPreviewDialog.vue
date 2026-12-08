@@ -19,6 +19,22 @@ const fieldLabels = {
   MASKED: '脱敏',
   HIDDEN: '隐藏',
 }
+const scopeSourceLabels = {
+  ROLE_DEFAULT: '角色默认',
+  PAGE_OVERRIDE: '页面覆盖',
+  USER_TYPE: '用户类型',
+  PERSONAL_FALLBACK: '个人数据兜底',
+  PAGE_POLICY: '页面运行策略',
+}
+const scopeTypeLabels = {
+  ALL: '全部数据',
+  SELF: '个人数据',
+  ORG: '本组织数据',
+  ORG_AND_CHILD: '本组织及子组织',
+  CUSTOM: '自定义组织',
+  TENANT_ALL: '本租户数据',
+  REGION: '本行政区划',
+}
 const subjectOptions = ref([])
 const selected = ref(null)
 const subjectsLoading = ref(false)
@@ -44,6 +60,7 @@ const sectionOptions = computed(() => sections.value.map(section => ({
 const activeSection = computed(() => sections.value.find(section => section.key === sectionKey.value)
   || sections.value[0]
   || preview.value)
+const scopeSources = computed(() => activeSection.value?.dataScope?.sources || [])
 const dialogTitle = computed(() => {
   const name = preview.value?.pageName || props.pageName
   return name ? `生效权限 · ${name}` : '生效权限'
@@ -183,10 +200,24 @@ onBeforeUnmount(() => {
               @update:value="sectionKey = $event"
             />
           </div>
-          <dl v-if="activeSection.dataScope.description !== preview.page.reason" class="role-preview__summary">
+          <dl v-if="scopeSources.length || activeSection.dataScope.description !== preview.page.reason" class="role-preview__summary">
             <div>
               <dt>数据范围</dt>
               <dd>{{ activeSection.dataScope.description }}</dd>
+            </div>
+            <div v-if="scopeSources.length">
+              <dt>范围来源</dt>
+              <dd>
+                <ul class="role-preview__sources">
+                  <li v-for="source in scopeSources" :key="`${source.kind}:${source.roleId ?? ''}`">
+                    {{ scopeSourceLabels[source.kind] || '数据范围规则' }}
+                    <span v-if="source.roleName"> · {{ source.roleName }}</span>
+                    <span v-if="source.kind === 'PAGE_OVERRIDE' && source.roleDefaultScope">
+                      （角色默认 {{ scopeTypeLabels[source.roleDefaultScope] }}）
+                    </span>
+                  </li>
+                </ul>
+              </dd>
             </div>
           </dl>
           <NAlert v-if="sharedActionRestriction" type="info" :show-icon="false">
@@ -278,6 +309,15 @@ onBeforeUnmount(() => {
 
 .role-preview__summary dd {
   margin: 0;
+}
+
+.role-preview__sources {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
 }
 
 .role-preview__actions {

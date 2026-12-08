@@ -9,17 +9,22 @@ import com.mdframe.forge.starter.core.exception.BusinessException;
 import com.mdframe.forge.starter.core.session.LoginUser;
 import com.mdframe.forge.starter.datascope.context.DataScopeContext;
 import com.mdframe.forge.starter.datascope.enums.DataScopeType;
+import com.mdframe.forge.starter.datascope.model.DataScopeComposition;
+import com.mdframe.forge.starter.datascope.model.DataScopeResolution;
+import com.mdframe.forge.starter.datascope.model.DataScopeResolution.Source;
 import com.mdframe.forge.starter.datascope.service.IDataScopeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
+
+import static com.mdframe.forge.plugin.generator.service.DynamicDataScopeConditions.qualify;
 
 /**
  * 动态低代码运行时的数据权限适配。
@@ -29,10 +34,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class DynamicDataScopeService {
 
-    private static final String DS_USER_ID = "__dsUserId";
-    private static final String DS_TENANT_ID = "__dsTenantId";
-    private static final String DS_ORG_IDS = "__dsOrgIds";
-    private static final String DS_REGION_CODE = "__dsRegionCode";
     private static final String DS_RELATED_IDS = "__dsRelatedIds";
 
     private final IDataScopeService dataScopeService;
@@ -75,20 +76,26 @@ public class DynamicDataScopeService {
             logSkip(config, tableName, "当前用户为全部数据权限");
             return null;
         }
-        DynamicCrudRepository.SqlCondition condition = switch (scopeType) {
-            case SELF -> buildSelfCondition(tableName, tableAlias, policies, context);
-            case ORG -> buildOrgCondition(tableName, tableAlias, policies, context.getOrgIds());
-            case ORG_AND_CHILD -> buildOrgAndChildCondition(tableName, tableAlias, policies, context);
-            case CUSTOM -> buildCustomOrgCondition(tableName, tableAlias, policies, context);
-            case TENANT_ALL -> buildTenantCondition(tableName, tableAlias, policies, context);
-            case REGION -> buildRegionCondition(tableName, tableAlias, policies, context);
-            default -> null;
-        };
-        if (includeRelatedRecords && scopeType != DataScopeType.TENANT_ALL) {
-            condition = appendRelatedRecords(config, tableName, tableAlias, policies, context, condition);
-        }
+        DynamicDataScopeConditions conditions = new DynamicDataScopeConditions(
+                dataScopeService, repository, tableName, tableAlias, policies, context);
+        UnaryOperator<DynamicCrudRepository.SqlCondition> withRelatedRecords = includeRelatedRecords
+                ? base -> appendRelatedRecords(config, tableAlias, policies, context, base)
+                : UnaryOperator.identity();
+        DynamicCrudRepository.SqlCondition condition = effectiveCondition(scopeType, context.getComposition(),
+                conditions, withRelatedRecords);
         logApplied(config, tableName, tableAlias, scopeType, policies, context, condition);
         return condition;
+    }
+
+    private DynamicCrudRepository.SqlCondition effectiveCondition(
+            DataScopeType scopeType, DataScopeComposition composition, DynamicDataScopeConditions conditions,
+            UnaryOperator<DynamicCrudRepository.SqlCondition> withRelatedRecords) {
+        if (composition != null) {
+            return composition.combine(conditions::build, DynamicDataScopeConditions::or,
+                    DynamicDataScopeConditions::and, withRelatedRecords);
+        }
+        DynamicCrudRepository.SqlCondition condition = conditions.build(scopeType);
+        return scopeType == DataScopeType.TENANT_ALL ? condition : withRelatedRecords.apply(condition);
     }
 
     public ReadScope previewReadScope(AiCrudConfig config, LoginUser subject) {
@@ -96,15 +103,44 @@ public class DynamicDataScopeService {
         if (policies == null) {
             return new ReadScope(null, false);
         }
-        DataScopeContext context = dataScopeService.resolveUserDataScope(subject, roleScopeModule(config));
+        DataScopeResolution resolution = dataScopeService.explainUserDataScope(subject, roleScopeModule(config));
+        DataScopeContext context = resolution.context();
         DataScopeType type = resolveScopeType(context);
-        boolean includeRelated = type != DataScopeType.ALL && type != DataScopeType.TENANT_ALL
+        DataScopeComposition composition = context.getComposition();
+        if (composition != null) {
+            String issue = composition.regionConfigurationIssue(context.getRegionCode(), policies.getRegionColumn());
+            if (issue != null) {
+                return new ReadScope(type, false, resolution.sources(), issue);
+            }
+        }
+        boolean allowsRelated = composition == null ? type != DataScopeType.ALL && type != DataScopeType.TENANT_ALL
+                : composition.allowsRelatedRecords();
+        boolean includeRelated = allowsRelated
                 && relatedRecordQuery != null && policyService.isFlowRelatedVisible(policies)
                 && StringUtils.isNotBlank(config.getObjectCode());
-        return new ReadScope(type, includeRelated);
+        return new ReadScope(type, includeRelated, resolution.sources(), describeComposition(composition, includeRelated));
     }
 
-    public record ReadScope(DataScopeType type, boolean includesRelatedRecords) {
+    private String describeComposition(DataScopeComposition composition, boolean includeRelated) {
+        if (composition == null) {
+            return null;
+        }
+        String description = composition.describe();
+        if (includeRelated) {
+            description += composition.regionRestricted() ? "，包含该区划内有权查看的流程经手记录"
+                    : "，同时包含有权查看的流程经手记录";
+        }
+        return description;
+    }
+
+    public record ReadScope(DataScopeType type, boolean includesRelatedRecords, List<Source> sources, String description) {
+        public ReadScope(DataScopeType type, boolean includesRelatedRecords) {
+            this(type, includesRelatedRecords, List.of());
+        }
+
+        public ReadScope(DataScopeType type, boolean includesRelatedRecords, List<Source> sources) {
+            this(type, includesRelatedRecords, sources, null);
+        }
     }
 
     private LowcodePolicySchema followSystemPolicies(AiCrudConfig config) {
@@ -117,12 +153,11 @@ public class DynamicDataScopeService {
         if (context == null || context.getUserId() == null) {
             throw new BusinessException("未获取到当前用户数据权限上下文");
         }
-        DataScopeType type = DataScopeType.getByRoleDataScope(context.getMinDataScope(),
-                context.getCustomOrgIds() != null && !context.getCustomOrgIds().isEmpty());
+        DataScopeType type = context.resolveScopeType();
         if (type == null) {
             throw new BusinessException("未知的数据权限范围: " + context.getMinDataScope());
         }
-        return type == DataScopeType.REGION && Integer.valueOf(1).equals(context.getRegionLevel())
+        return type == DataScopeType.REGION && context.isLegacyUnrestrictedProvince()
                 ? DataScopeType.ALL : type;
     }
 
@@ -148,9 +183,9 @@ public class DynamicDataScopeService {
         } catch (Exception ignored) {
             return;
         }
-        DataScopeType scopeType = DataScopeType.getByRoleDataScope(
-                context.getMinDataScope(),
-                context.getCustomOrgIds() != null && !context.getCustomOrgIds().isEmpty());
+        DataScopeComposition composition = context.getComposition();
+        Set<String> regionCodes = composition != null && composition.regionRestricted()
+                ? DynamicDataScopeConditions.regionCodes(dataScopeService, context.getRegionCode()) : Set.of();
         List<String> businessIds = rows.stream()
                 .map(row -> row == null ? null : row.get("id"))
                 .filter(java.util.Objects::nonNull)
@@ -162,19 +197,35 @@ public class DynamicDataScopeService {
         }
         Map<String, List<String>> relations = relatedRecordQuery.listRelationTypes(
                 context.getTenantId(), context.getUserId(), objectCode, businessIds);
-        String userField = StringUtils.defaultIfBlank(policies.getUserField(), "createBy");
         for (Map<String, Object> row : rows) {
-            if (row == null || row.get("id") == null) {
-                continue;
-            }
-            String businessId = String.valueOf(row.get("id"));
-            List<String> types = relations.getOrDefault(businessId, List.of());
-            Object owner = firstPresent(row, userField, policies.getUserColumn());
-            boolean own = owner != null && String.valueOf(context.getUserId()).equals(String.valueOf(owner));
-            boolean inBaseScope = matchesBaseScope(scopeType, policies, context, row, own);
-            row.put("_flowRelations", types);
-            row.put("_dataScopeAccess", inBaseScope ? "OWN" : "RELATED");
+            enrichRow(row, policies, context, relations, regionCodes);
         }
+    }
+
+    private void enrichRow(Map<String, Object> row, LowcodePolicySchema policies, DataScopeContext context,
+                           Map<String, List<String>> relations, Set<String> regionCodes) {
+        if (row == null || row.get("id") == null) {
+            return;
+        }
+        String userField = StringUtils.defaultIfBlank(policies.getUserField(), "createBy");
+        Object owner = firstPresent(row, userField, policies.getUserColumn());
+        boolean own = owner != null && String.valueOf(context.getUserId()).equals(String.valueOf(owner));
+        DataScopeComposition composition = context.getComposition();
+        boolean inBaseScope = composition == null
+                ? matchesBaseScope(context.resolveScopeType(), policies, context, row, own)
+                : matchesCombinedScope(composition, policies, context, row, own, regionCodes);
+        row.put("_flowRelations", relations.getOrDefault(String.valueOf(row.get("id")), List.of()));
+        row.put("_dataScopeAccess", inBaseScope ? "OWN" : "RELATED");
+    }
+
+    private boolean matchesCombinedScope(DataScopeComposition composition, LowcodePolicySchema policies,
+                                         DataScopeContext context, Map<String, Object> row, boolean own,
+                                         Set<String> regionCodes) {
+        Object region = firstPresent(row, policies.getRegionField(), policies.getRegionColumn());
+        return composition.combine(type -> type == DataScopeType.REGION
+                        ? region != null && regionCodes.contains(String.valueOf(region))
+                        : matchesBaseScope(type, policies, context, row, type == DataScopeType.SELF && own),
+                Boolean::logicalOr, Boolean::logicalAnd, UnaryOperator.identity());
     }
 
     private boolean matchesBaseScope(DataScopeType scopeType,
@@ -182,34 +233,35 @@ public class DynamicDataScopeService {
                                      DataScopeContext context,
                                      Map<String, Object> row,
                                      boolean own) {
-        if (scopeType == null || scopeType == DataScopeType.ALL || scopeType == DataScopeType.TENANT_ALL) {
+        if (scopeType == null) {
             return true;
         }
-        if (scopeType == DataScopeType.SELF) {
+        return switch (scopeType) {
+            case ALL, TENANT_ALL -> true;
+            case SELF, REGION -> own;
+            case ORG, ORG_AND_CHILD, CUSTOM -> matchesOrgScope(scopeType, policies, context, row, own);
+            case COMBINED -> throw new IllegalStateException("组合范围须逐项判断");
+        };
+    }
+
+    private boolean matchesOrgScope(DataScopeType scopeType, LowcodePolicySchema policies, DataScopeContext context,
+                                    Map<String, Object> row, boolean own) {
+        Object orgValue = firstPresent(row, policies.getOrgField(), policies.getOrgColumn());
+        Long orgId = orgValue == null ? null : parseLong(orgValue);
+        if (scopeType == DataScopeType.CUSTOM) {
+            return orgId != null && context.getCustomOrgIds() != null && context.getCustomOrgIds().contains(orgId);
+        }
+        if (orgId == null) {
             return own;
         }
-        if (scopeType == DataScopeType.ORG || scopeType == DataScopeType.ORG_AND_CHILD || scopeType == DataScopeType.CUSTOM) {
-            Object orgValue = firstPresent(row, policies.getOrgField(), policies.getOrgColumn());
-            if (orgValue == null) {
-                return own;
-            }
-            Long orgId = parseLong(orgValue);
-            if (orgId == null) {
-                return own;
-            }
-            if (scopeType == DataScopeType.CUSTOM) {
-                return context.getCustomOrgIds() != null && context.getCustomOrgIds().contains(orgId);
-            }
-            if (context.getOrgIds() != null && context.getOrgIds().contains(orgId)) {
-                return true;
-            }
-            if (scopeType == DataScopeType.ORG_AND_CHILD) {
-                Set<Long> childIds = dataScopeService.getOrgAndChildIds(context.getOrgIds());
-                return childIds != null && childIds.contains(orgId);
-            }
-            return false;
+        if (context.getOrgIds() != null && context.getOrgIds().contains(orgId)) {
+            return true;
         }
-        return own;
+        if (scopeType == DataScopeType.ORG_AND_CHILD) {
+            Set<Long> childIds = dataScopeService.getOrgAndChildIds(context.getOrgIds());
+            return childIds != null && childIds.contains(orgId);
+        }
+        return false;
     }
 
     private Object firstPresent(Map<String, Object> row, String field, String column) {
@@ -234,12 +286,11 @@ public class DynamicDataScopeService {
     }
 
     private DynamicCrudRepository.SqlCondition appendRelatedRecords(AiCrudConfig config,
-                                                                    String tableName,
                                                                     String tableAlias,
                                                                     LowcodePolicySchema policies,
                                                                     DataScopeContext context,
                                                                     DynamicCrudRepository.SqlCondition base) {
-        if (relatedRecordQuery == null || !policyService.isFlowRelatedVisible(policies) || context.getUserId() == null) {
+        if (relatedRecordQuery == null || !policyService.isFlowRelatedVisible(policies)) {
             return base;
         }
         String objectCode = config == null ? null : StringUtils.trimToNull(config.getObjectCode());
@@ -258,7 +309,7 @@ public class DynamicDataScopeService {
             return base;
         }
         String pkColumn = StringUtils.defaultIfBlank(policies.getPrimaryKeyField(), "id");
-        if ("id".equals(pkColumn) || "id".equalsIgnoreCase(pkColumn)) {
+        if ("id".equalsIgnoreCase(pkColumn)) {
             pkColumn = "id";
         }
         try {
@@ -276,100 +327,6 @@ public class DynamicDataScopeService {
             return new DynamicCrudRepository.SqlCondition(relatedSql, params);
         }
         return new DynamicCrudRepository.SqlCondition("(" + base.sql() + " OR " + relatedSql + ")", params);
-    }
-
-    private DynamicCrudRepository.SqlCondition buildSelfCondition(String tableName,
-                                                                  String tableAlias,
-                                                                  LowcodePolicySchema policies,
-                                                                  DataScopeContext context) {
-        String column = requireColumn(tableName, policies.getUserColumn(), "本人数据权限字段");
-        Map<String, Object> params = new LinkedHashMap<>();
-        params.put(DS_USER_ID, context.getUserId());
-        return new DynamicCrudRepository.SqlCondition(qualify(tableAlias, column) + " = :" + DS_USER_ID, params);
-    }
-
-    private DynamicCrudRepository.SqlCondition buildOrgCondition(String tableName,
-                                                                 String tableAlias,
-                                                                 LowcodePolicySchema policies,
-                                                                 List<Long> orgIds) {
-        return buildOrgInCondition(tableName, tableAlias, policies, orgIds);
-    }
-
-    private DynamicCrudRepository.SqlCondition buildOrgAndChildCondition(String tableName,
-                                                                         String tableAlias,
-                                                                         LowcodePolicySchema policies,
-                                                                         DataScopeContext context) {
-        Set<Long> orgIds = dataScopeService.getOrgAndChildIds(context.getOrgIds());
-        return buildOrgInCondition(tableName, tableAlias, policies,
-                orgIds == null ? List.of() : new ArrayList<>(orgIds));
-    }
-
-    private DynamicCrudRepository.SqlCondition buildCustomOrgCondition(String tableName,
-                                                                       String tableAlias,
-                                                                       LowcodePolicySchema policies,
-                                                                       DataScopeContext context) {
-        Set<Long> customOrgIds = context.getCustomOrgIds();
-        return buildOrgInCondition(tableName, tableAlias, policies,
-                customOrgIds == null ? List.of() : new ArrayList<>(customOrgIds));
-    }
-
-    private DynamicCrudRepository.SqlCondition buildOrgInCondition(String tableName,
-                                                                   String tableAlias,
-                                                                   LowcodePolicySchema policies,
-                                                                   List<Long> orgIds) {
-        String column = requireColumn(tableName, policies.getOrgColumn(), "组织数据权限字段");
-        if (orgIds == null || orgIds.isEmpty()) {
-            return denyAll();
-        }
-        Map<String, Object> params = new LinkedHashMap<>();
-        params.put(DS_ORG_IDS, orgIds);
-        return new DynamicCrudRepository.SqlCondition(qualify(tableAlias, column) + " IN (:" + DS_ORG_IDS + ")", params);
-    }
-
-    private DynamicCrudRepository.SqlCondition buildTenantCondition(String tableName,
-                                                                    String tableAlias,
-                                                                    LowcodePolicySchema policies,
-                                                                    DataScopeContext context) {
-        String column = requireColumn(tableName, policies.getTenantColumn(), "租户数据权限字段");
-        Map<String, Object> params = new LinkedHashMap<>();
-        params.put(DS_TENANT_ID, context.getTenantId());
-        return new DynamicCrudRepository.SqlCondition(qualify(tableAlias, column) + " = :" + DS_TENANT_ID, params);
-    }
-
-    private DynamicCrudRepository.SqlCondition buildRegionCondition(String tableName,
-                                                                    String tableAlias,
-                                                                    LowcodePolicySchema policies,
-                                                                    DataScopeContext context) {
-        if (StringUtils.isBlank(context.getRegionCode())) {
-            throw new BusinessException("当前用户缺少行政区划编码，无法执行行政区划数据权限");
-        }
-        String column = requireColumn(tableName, policies.getRegionColumn(), "行政区划数据权限字段");
-        Map<String, Object> params = new LinkedHashMap<>();
-        params.put(DS_REGION_CODE, context.getRegionCode());
-        String qualifiedColumn = qualify(tableAlias, column);
-        String sql = qualifiedColumn + " = :" + DS_REGION_CODE
-                + " OR " + qualifiedColumn
-                + " IN (SELECT code FROM sys_region_code WHERE parent_code = :" + DS_REGION_CODE + ")";
-        return new DynamicCrudRepository.SqlCondition(sql, params);
-    }
-
-    private DynamicCrudRepository.SqlCondition denyAll() {
-        return new DynamicCrudRepository.SqlCondition("1 = 0", Map.of());
-    }
-
-    private String requireColumn(String tableName, String columnName, String label) {
-        if (StringUtils.isBlank(columnName)) {
-            throw new BusinessException("FOLLOW_SYSTEM 策略缺少" + label + "映射");
-        }
-        repository.validateIdentifier(columnName);
-        if (!repository.getTableColumns(tableName).contains(columnName)) {
-            throw new BusinessException("FOLLOW_SYSTEM 策略" + label + "不存在: " + columnName);
-        }
-        return columnName;
-    }
-
-    private String qualify(String tableAlias, String columnName) {
-        return StringUtils.isBlank(tableAlias) ? columnName : tableAlias + "." + columnName;
     }
 
     private DataScopeContext resolveContext(AiCrudConfig config) {

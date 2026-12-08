@@ -3,8 +3,11 @@ package com.mdframe.forge.admin.fieldacl;
 import com.mdframe.forge.employee.EmployeeAccess;
 import com.mdframe.forge.employee.controller.EmployeeExportController;
 import com.mdframe.forge.plugin.system.controller.RolePermissionPreviewController;
+import com.mdframe.forge.plugin.system.controller.SysRegionController;
+import com.mdframe.forge.plugin.system.controller.SysRoleController;
 import com.mdframe.forge.plugin.system.entity.SysClient;
 import com.mdframe.forge.plugin.system.entity.SysOrg;
+import com.mdframe.forge.plugin.system.entity.SysRegion;
 import com.mdframe.forge.plugin.system.entity.SysTenant;
 import com.mdframe.forge.plugin.system.entity.SysUser;
 import com.mdframe.forge.plugin.system.mapper.RolePermissionPreviewMapper;
@@ -12,6 +15,7 @@ import com.mdframe.forge.plugin.system.mapper.SysOrgMapper;
 import com.mdframe.forge.plugin.system.mapper.SysRegionMapper;
 import com.mdframe.forge.plugin.system.mapper.SysResourceMapper;
 import com.mdframe.forge.plugin.system.mapper.SysRoleMapper;
+import com.mdframe.forge.plugin.system.mapper.SysRoleOrgMapper;
 import com.mdframe.forge.plugin.system.mapper.SysRoleResourceMapper;
 import com.mdframe.forge.plugin.system.mapper.SysTenantMapper;
 import com.mdframe.forge.plugin.system.mapper.SysUserMapper;
@@ -27,11 +31,14 @@ import com.mdframe.forge.plugin.system.service.IClientService;
 import com.mdframe.forge.plugin.system.service.ISysTenantPackageService;
 import com.mdframe.forge.plugin.system.service.impl.PermissionServiceImpl;
 import com.mdframe.forge.plugin.system.service.impl.SysResourceServiceImpl;
+import com.mdframe.forge.plugin.system.service.impl.SysRegionServiceImpl;
+import com.mdframe.forge.plugin.system.service.impl.SysRoleServiceImpl;
 import com.mdframe.forge.plugin.system.service.impl.UserLoadServiceImpl;
 import com.mdframe.forge.starter.apiconfig.service.IApiConfigManager;
 import com.mdframe.forge.starter.auth.interceptor.ApiPermissionInterceptor;
 import com.mdframe.forge.starter.auth.service.ICaptchaService;
 import com.mdframe.forge.starter.auth.service.ApiAccessEvaluator;
+import com.mdframe.forge.starter.cache.service.ICacheService;
 import com.mdframe.forge.starter.core.context.AuthProperties;
 import com.mdframe.forge.starter.datascope.config.DataScopeProperties;
 import com.mdframe.forge.starter.datascope.mapper.DataScopeOrgMapper;
@@ -43,6 +50,7 @@ import com.mdframe.forge.starter.datascope.mapper.SysRoleModuleDataScopeMapper;
 import com.mdframe.forge.starter.datascope.service.impl.DataScopeServiceImpl;
 import com.mdframe.forge.starter.plugin.feature.CommunityFeatureGate;
 import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -59,14 +67,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(DataScopeProperties.class)
 @Import({RoleFieldPermissionFixture.class, RolePermissionPreviewController.class, RolePermissionPreviewFacade.class,
         RolePermissionPreviewSubjects.class, EmployeeAccess.class, EmployeeExportController.class,
-        PermissionServiceImpl.class, PageOperationAccess.class, RegisteredPagePermissionPreview.class, ApiAccessEvaluator.class})
+        PermissionServiceImpl.class, PageOperationAccess.class, RegisteredPagePermissionPreview.class, ApiAccessEvaluator.class,
+        SysRoleController.class, SysRegionController.class})
 class RolePermissionPreviewFixture {
 
     static final List<String> MAPPER_FILES = List.of(
             "RolePermissionPreviewMapper", "SysUserOrgRoleMapper", "SysUserOrgMapper", "SysUserTenantMapper",
-            "SysRoleResourceMapper", "SysResourceMapper", "datascope/SysDataScopeConfigMapper",
+            "SysRoleResourceMapper", "SysResourceMapper", "SysOrgMapper", "SysRegionMapper", "datascope/SysDataScopeConfigMapper",
             "datascope/DataScopeRoleMapper", "datascope/DataScopeOrgMapper", "datascope/DataScopeRegionMapper",
             "datascope/SysRoleDataScopeMapper", "datascope/SysRoleModuleDataScopeMapper");
 
@@ -81,6 +91,26 @@ class RolePermissionPreviewFixture {
     }
 
     @Bean
+    SysRegionMapper regionMapper(SqlSessionTemplate session) {
+        return session.getMapper(SysRegionMapper.class);
+    }
+
+    @Bean
+    SysRegionServiceImpl regionDictionary(SysRegionMapper regions, DataScopeServiceImpl scopes) {
+        return new SysRegionServiceImpl(regions, mock(ICacheService.class), scopes);
+    }
+
+    @Bean
+    SysRoleServiceImpl roleSettings(SqlSessionTemplate session, SysRoleMapper roles, SysResourceMapper resources,
+                                    SysResourceServiceImpl resourceService, SysUserMapper users, DataScopeServiceImpl scopes) {
+        return new SysRoleServiceImpl(roles, mock(SysRoleOrgMapper.class), session.getMapper(SysRoleResourceMapper.class),
+                mock(SysTenantMapper.class), mock(SysUserRoleMapper.class), session.getMapper(SysUserOrgRoleMapper.class),
+                session.getMapper(SysOrgMapper.class), users, session.getMapper(SysUserTenantMapper.class), resources,
+                session.getMapper(SysDataScopeConfigMapper.class), session.getMapper(SysRoleDataScopeMapper.class),
+                session.getMapper(SysRoleModuleDataScopeMapper.class), scopes, resourceService);
+    }
+
+    @Bean
     SysResourceServiceImpl resources(SqlSessionTemplate session, SysResourceMapper mapper,
                                     PermissionServiceImpl permissions) {
         return new SysResourceServiceImpl(mapper, mock(SysUserRoleMapper.class),
@@ -89,11 +119,12 @@ class RolePermissionPreviewFixture {
     }
 
     @Bean
-    DataScopeServiceImpl dataScopes(SqlSessionTemplate session, ApplicationEventPublisher events) {
+    DataScopeServiceImpl dataScopes(SqlSessionTemplate session, DataScopeProperties properties,
+                                    ApplicationEventPublisher events) {
         return new DataScopeServiceImpl(session.getMapper(SysDataScopeConfigMapper.class),
                 session.getMapper(DataScopeRoleMapper.class), session.getMapper(DataScopeOrgMapper.class),
                 session.getMapper(SysRoleDataScopeMapper.class), session.getMapper(SysRoleModuleDataScopeMapper.class),
-                session.getMapper(DataScopeRegionMapper.class), new DataScopeProperties(), events);
+                session.getMapper(DataScopeRegionMapper.class), properties, events);
     }
 
     @Bean
@@ -107,12 +138,19 @@ class RolePermissionPreviewFixture {
             return tenant;
         });
         SysOrgMapper orgs = mock(SysOrgMapper.class);
-        when(orgs.selectById(73L)).thenReturn(org(73L, "研发部"));
+        SysOrg engineering = org(73L, "研发部");
+        engineering.setRegionCode("150000");
+        when(orgs.selectById(73L)).thenReturn(engineering);
         when(orgs.selectById(74L)).thenReturn(org(74L, "财务部"));
+        SysRegionMapper regions = mock(SysRegionMapper.class);
+        SysRegion province = new SysRegion();
+        province.setCode("150000");
+        province.setLevel(1);
+        when(regions.selectById(province.getCode())).thenReturn(province);
         return new UserLoadServiceImpl(users, mock(SysUserRoleMapper.class),
                 session.getMapper(SysUserOrgRoleMapper.class), roles, session.getMapper(SysUserOrgMapper.class),
                 session.getMapper(SysUserTenantMapper.class), tenants, session.getMapper(SysRoleResourceMapper.class),
-                resources, mock(ICaptchaService.class), orgs, mock(SysRegionMapper.class), new CommunityFeatureGate());
+                resources, mock(ICaptchaService.class), orgs, regions, new CommunityFeatureGate());
     }
 
     private static SysOrg org(long id, String name) {

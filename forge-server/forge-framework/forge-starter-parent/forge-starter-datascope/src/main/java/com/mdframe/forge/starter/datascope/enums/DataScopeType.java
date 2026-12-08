@@ -4,7 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * 数据权限范围枚举
+ * 数据权限范围。可配置类型的编码与角色字典一致。
  */
 @Getter
 @AllArgsConstructor
@@ -18,7 +18,7 @@ public enum DataScopeType {
     /**
      * 本人数据权限
      */
-    SELF(2, "本人数据权限"),
+    SELF(DataScopeType.ROLE_SELF_CODE, "本人数据权限"),
     
     /**
      * 本组织数据权限
@@ -31,14 +31,14 @@ public enum DataScopeType {
     ORG_AND_CHILD(4, "本组织及子组织数据权限"),
     
     /**
-     * 自定义数据权限
+     * 角色指定组织的数据权限。
      */
-    CUSTOM(5, "自定义数据权限"),
+    CUSTOM(8, "自定义组织数据权限"),
     
     /**
      * 租户全部数据权限
      */
-    TENANT_ALL(6, "租户全部数据权限"),
+    TENANT_ALL(2, "租户全部数据权限"),
 
     /**
      * 本行政区划数据权限
@@ -47,20 +47,27 @@ public enum DataScopeType {
      * - 市级及以下：匹配本级编码 + 其直接下级区划（由平台主库快照提前解析）
      * 支持可选的用户表 area_code 联合 OR 条件
      */
-    REGION(7, "本行政区划数据权限");
-    
+    REGION(7, "本行政区划数据权限"),
+
+    /** 多个实际范围的组合，仅用于运行时和生效预览。 */
+    COMBINED(null, "组合数据范围");
+
+    /** 角色字典中的个人数据编码。 */
+    public static final int ROLE_SELF_CODE = 5;
+    private static final int LEGACY_TENANT_ALL_CODE = 6;
+
     private final Integer code;
     private final String description;
     
     /**
-     * 根据code获取枚举
+     * 按标准角色字典编码获取类型。
      */
     public static DataScopeType getByCode(Integer code) {
         if (code == null) {
             return null;
         }
         for (DataScopeType type : values()) {
-            if (type.getCode().equals(code)) {
+            if (code.equals(type.getCode())) {
                 return type;
             }
         }
@@ -68,23 +75,18 @@ public enum DataScopeType {
     }
 
     /**
-     * 兼容角色数据范围的两套历史编码：
-     * 当前字典：1全部、2本租户、3本组织、4本组织及子组织、5个人、7行政区划；
-     * 旧后端枚举：1全部、2个人、3本组织、4本组织及子组织、5自定义、6本租户、7行政区划。
+     * 解释已选中的角色范围，兼容租户旧编码。
      */
-    public static DataScopeType getByRoleDataScope(Integer code, boolean hasCustomOrgIds) {
-        if (code == null) {
-            return null;
+    public static DataScopeType getByRoleDataScope(Integer code) {
+        if (Integer.valueOf(LEGACY_TENANT_ALL_CODE).equals(code)) {
+            return TENANT_ALL;
         }
-        return switch (code) {
-            case 1 -> ALL;
-            case 2 -> TENANT_ALL;
-            case 3 -> ORG;
-            case 4 -> ORG_AND_CHILD;
-            case 5 -> hasCustomOrgIds ? CUSTOM : SELF;
-            case 6 -> TENANT_ALL;
-            case 7 -> REGION;
-            default -> getByCode(code);
-        };
+        return getByCode(code);
+    }
+
+    /** @deprecated 使用 {@link #getByRoleDataScope(Integer)} 解析角色范围。 */
+    @Deprecated
+    public static DataScopeType getByRoleDataScope(Integer code, boolean hasCustomOrgIds) {
+        return getByRoleDataScope(code);
     }
 }

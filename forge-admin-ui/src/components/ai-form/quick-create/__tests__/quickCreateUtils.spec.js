@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import { buildSystemRoleEditSchema, createRoleKeyAutoCode } from '@/views/system/schemas/systemRoleEditSchema'
 import { hasQuickCreatePermission } from '../permissions'
-import { resolveDefaultsFromForm, resolveUserFormOrgId } from '../resolveDefaults'
-import { mergeQuickCreateSelection } from '../selectionBackfill'
 import {
   createDictDataQuickCreatePreset,
   isPlatformDictQuickCreateBlocked,
   isPlatformDictType,
 } from '../presets/dictData'
-import { buildSystemRoleEditSchema, createRoleKeyAutoCode } from '@/views/system/schemas/systemRoleEditSchema'
 import { resolveQuickCreateDefinition } from '../registry'
+import { resolveDefaultsFromForm, resolveUserFormOrgId } from '../resolveDefaults'
+import { mergeQuickCreateSelection } from '../selectionBackfill'
 
 describe('quickCreate permissions', () => {
   it('未命中权限时不展示入口', () => {
@@ -68,10 +68,37 @@ describe('quickCreate registry', () => {
     const def = resolveQuickCreateDefinition({ quickCreate: { preset: 'systemRole' } })
     expect(def?.permission).toBe('system:role:add')
     expect(def?.linkLabel).toBe('新增角色')
-    const schema = def?.buildSchema?.({ userStore: { isAdmin: true } }) || []
-    expect(schema.some(item => item.field === 'isSystem')).toBe(true)
-    expect(schema.some(item => item.field === 'roleName')).toBe(true)
-    expect(def?.formLayout?.labelPlacement).toBe('left')
+    const fields = def?.buildSchema?.({ userStore: { isAdmin: true } }).flatMap(card => card.children) || []
+    expect(fields.some(item => item.field === 'isSystem')).toBe(true)
+    expect(fields.some(item => item.field === 'roleName')).toBe(true)
+    expect(def?.formLayout?.labelPlacement).toBe('top')
+  })
+
+  it('为用户快捷新增角色时按目标用户类型限制范围并预填可用值', async () => {
+    const def = resolveQuickCreateDefinition({ quickCreate: { preset: 'systemRole', forUserAssignment: true } })
+    const ctx = {
+      config: def,
+      userStore: { isAdmin: true, tenantId: 9 },
+      dict: {
+        sys_role_data_scope: [
+          { label: '全部数据', value: '1' },
+          { label: '本租户数据', value: '2' },
+          { label: '本组织数据', value: '3' },
+          { label: '个人数据', value: '5' },
+          { label: '旧租户范围', value: '6' },
+        ],
+      },
+    }
+    const getScope = values => def.buildSchema(values).flatMap(card => card.children).find(field => field.field === 'dataScope')
+    const tenantAdmin = { ...ctx, parentFormData: { userType: 1 } }
+    const normalUser = { ...ctx, parentFormData: { userType: 2 } }
+    expect(getScope(tenantAdmin).props.options.map(option => option.value)).toEqual([2, 3, 5])
+    expect(getScope(normalUser).props.options.map(option => option.value)).toEqual([3, 5])
+    expect(def.buildInitialValues(tenantAdmin).dataScope).toBe(5)
+    expect(def.buildInitialValues(normalUser).dataScope).toBe(5)
+    expect(getScope({ ...ctx, config: {} }).props.options[0].label).toBe('全部数据（仅系统管理员可绑定）')
+    expect(getScope(tenantAdmin).props.fallbackOption(6)).toEqual({ value: 6, label: '本租户数据（历史配置）', disabled: true })
+    await expect(def.submit({ dataScope: 1 }, tenantAdmin)).rejects.toThrow('仅系统管理员可绑定')
   })
 
   it('岗位快捷 schema 岗位类型含字典选项', () => {
@@ -81,7 +108,7 @@ describe('quickCreate registry', () => {
         sys_post_type: [{ label: '管理', value: '1' }, { label: '业务', value: '2' }],
         sys_normal_disable: [{ label: '正常', value: '1' }],
       },
-    }) || []
+    }).flatMap(card => card.children) || []
     const postType = schema.find(item => item.field === 'postType')
     expect(postType?.type).toBe('radio')
     expect(postType?.props?.options?.length).toBeGreaterThan(0)
@@ -97,31 +124,32 @@ describe('quickCreate registry', () => {
       roleStatusOptions: [{ label: '正常', value: 1 }],
       yesNoOptions: [{ label: '否', value: 0 }],
     })
-    const fields = schema.filter(item => item.field).map(item => item.field)
-    expect(fields).toContain('dataScope')
-    expect(fields).toContain('isSystem')
-    expect(schema.find(item => item.field === 'roleStatus')?.type).toBe('radio')
+    const fields = schema.flatMap(card => card.children)
+    expect(fields.find(item => item.field === 'dataScope')?.description).toContain('租户管理员')
+    expect(fields.find(item => item.field === 'dataScope')?.defaultValue).toBe(5)
+    expect(fields.some(item => item.field === 'isSystem')).toBe(true)
+    expect(fields.find(item => item.field === 'roleStatus')?.type).toBe('radio')
   })
 
   it('角色正式页 withFieldQuickCreate 仅白名单字典字段有入口', () => {
     const roleKeyAutoCode = createRoleKeyAutoCode()
-    const schema = buildSystemRoleEditSchema({
+    const fields = buildSystemRoleEditSchema({
       roleKeyAutoCode,
       roleTypeOptions: [{ label: '普通', value: 1 }],
       manageableDataScopeOptions: [{ label: '本部门', value: 2 }],
       roleStatusOptions: [{ label: '正常', value: 1 }],
       yesNoOptions: [{ label: '否', value: 0 }],
       withFieldQuickCreate: true,
-    })
-    expect(schema.find(item => item.field === 'roleType')?.quickCreate).toEqual({
+    }).flatMap(card => card.children)
+    expect(fields.find(item => item.field === 'roleType')?.quickCreate).toEqual({
       preset: 'dictData',
       dictType: 'sys_role_type',
       linkLabel: '新增类型',
     })
-    expect(schema.find(item => item.field === 'dataScope')?.quickCreate).toBeUndefined()
-    expect(schema.find(item => item.field === 'roleStatus')?.quickCreate).toBeUndefined()
-    expect(schema.find(item => item.field === 'isSystem')?.quickCreate).toBeUndefined()
-    expect(resolveQuickCreateDefinition(schema.find(item => item.field === 'roleType'))?.permission)
+    expect(fields.find(item => item.field === 'dataScope')?.quickCreate).toBeUndefined()
+    expect(fields.find(item => item.field === 'roleStatus')?.quickCreate).toBeUndefined()
+    expect(fields.find(item => item.field === 'isSystem')?.quickCreate).toBeUndefined()
+    expect(resolveQuickCreateDefinition(fields.find(item => item.field === 'roleType'))?.permission)
       .toEqual(['system:dict:add', 'system:dict:edit', 'system:dict:remove'])
   })
 
@@ -207,7 +235,8 @@ describe('quickCreate registry', () => {
     expect(org?.permission).toBe('system:org:add')
     expect(org?.linkLabel).toBe('新增组织')
     expect(org?.editSchemaDictTypes).toContain('sys_org_type')
-    const orgSchema = org?.buildSchema?.({ dict: { sys_org_type: [{ label: '部门', value: '2' }], sys_normal_disable: [{ label: '正常', value: '1' }] } }) || []
+    const orgSchema = org?.buildSchema?.({ dict: { sys_org_type: [{ label: '部门', value: '2' }], sys_normal_disable: [{ label: '正常', value: '1' }] } })
+      .flatMap(card => card.children) || []
     expect(orgSchema.some(item => item.field === 'orgName')).toBe(true)
     expect(orgSchema.find(item => item.field === 'orgType')?.quickCreate).toBeUndefined()
 

@@ -1,7 +1,9 @@
 package com.mdframe.forge.starter.datascope.handler;
 
 import com.mdframe.forge.starter.datascope.config.DataScopeProperties;
+import com.mdframe.forge.starter.datascope.context.DataScopeContext;
 import com.mdframe.forge.starter.datascope.entity.SysDataScopeConfig;
+import com.mdframe.forge.starter.datascope.enums.DataScopeType;
 import com.mdframe.forge.starter.datascope.service.IDataScopeService;
 import org.apache.ibatis.executor.Executor;
 import org.apache.ibatis.mapping.BoundSql;
@@ -18,6 +20,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -70,10 +73,41 @@ class DataScopeFailClosedTest {
         assertThrows(SQLException.class, () -> fixture.invoke(interceptor));
     }
 
+    @Test
+    void shouldRestrictPersonalScopeToItsOwnerAndDenyQueryWhenOwnerColumnIsMissing() throws SQLException {
+        IDataScopeService service = mock(IDataScopeService.class);
+        String mapperId = "com.example.OrderMapper.selectVisible";
+        SysDataScopeConfig config = new SysDataScopeConfig();
+        config.setEnabled(1);
+        config.setResourceCode("business:orders");
+        config.setUserIdColumn("create_by");
+        DataScopeContext context = new DataScopeContext();
+        context.setUserId(70L);
+        context.setTenantId(9L);
+        context.setMinDataScope(DataScopeType.ROLE_SELF_CODE);
+        when(service.getDataScopeConfig(mapperId)).thenReturn(config);
+        when(service.getCurrentUserDataScope("business:orders")).thenReturn(context);
+        DataScopeInterceptor interceptor = new DataScopeInterceptor(service, new DataScopeProperties());
+
+        QueryFixture configured = queryFixture(mapperId);
+        configured.invoke(interceptor);
+        assertTrue(configured.boundSql().getSql().contains("create_by = 70"));
+
+        config.setUserIdColumn(" ");
+        QueryFixture missingColumn = queryFixture(mapperId + "_mpCount",
+                "SELECT id FROM sys_user WHERE status = 1 OR status = 2");
+        missingColumn.invoke(interceptor);
+        assertTrue(missingColumn.boundSql().getSql().contains("(status = 1 OR status = 2) AND (1 = 0)"));
+    }
+
     private QueryFixture queryFixture(String mapperId) {
+        return queryFixture(mapperId, "SELECT id FROM sys_user");
+    }
+
+    private QueryFixture queryFixture(String mapperId, String sql) {
         Configuration configuration = new Configuration();
         SqlSource sqlSource = parameterObject -> new BoundSql(configuration,
-                "SELECT id FROM sys_user", List.of(), parameterObject);
+                sql, List.of(), parameterObject);
         MappedStatement statement = new MappedStatement.Builder(configuration, mapperId, sqlSource,
                 SqlCommandType.SELECT).build();
         return new QueryFixture(statement, statement.getBoundSql(null));
