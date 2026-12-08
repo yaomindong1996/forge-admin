@@ -69,6 +69,28 @@ class DataScopeInterceptorTest {
         assertTrue(plainSelect.getWhere().toString().contains("u.username LIKE '%admin%'"));
     }
 
+    @Test
+    void tenantAllWithoutTenantColumnShouldNotForceEmptyResult() throws Exception {
+        DataScopeInterceptor interceptor = new DataScopeInterceptor(mock(com.mdframe.forge.starter.datascope.service.IDataScopeService.class),
+                new DataScopeProperties());
+        SysDataScopeConfig config = new SysDataScopeConfig();
+        config.setMapperMethod("com.mdframe.forge.plugin.system.mapper.SysRegionMapper.listSysRegion");
+        config.setRegionCodeColumn("code");
+        DataScopeContext context = buildTenantScopeContext();
+        String originalSql = """
+                SELECT code, name
+                FROM sys_region_code
+                ORDER BY code ASC
+                """;
+
+        String modifiedSql = invokeBuildDataScopeSql(interceptor, originalSql, config, context, DataScopeType.TENANT_ALL);
+
+        Select parsedSelect = (Select) CCJSqlParserUtil.parse(modifiedSql);
+        PlainSelect plainSelect = parsedSelect.getPlainSelect();
+        assertNull(plainSelect.getWhere(), "共享字典未配置 tenant 列时不应追加 1=0");
+        assertTrue(modifiedSql.toLowerCase().contains("sys_region_code"));
+    }
+
     private SysDataScopeConfig buildTenantScopeConfig() {
         SysDataScopeConfig config = new SysDataScopeConfig();
         config.setTableAlias("u");

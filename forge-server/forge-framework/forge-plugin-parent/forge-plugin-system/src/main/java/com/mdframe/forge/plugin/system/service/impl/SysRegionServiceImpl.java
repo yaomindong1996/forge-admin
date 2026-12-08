@@ -369,7 +369,8 @@ public class SysRegionServiceImpl extends ServiceImpl<SysRegionMapper, SysRegion
 
     private boolean isCurrentUserAdmin() {
         LoginUser loginUser = SessionHelper.getLoginUser();
-        return loginUser != null && loginUser.isAdmin();
+        // 行政区划是平台共享字典；租户管理员与超管一样需要完整树，不能走 TENANT_ALL 去过滤无 tenant_id 的 sys_region_code。
+        return loginUser != null && (loginUser.isAdmin() || loginUser.isTenantAdmin());
     }
 
     private String removeVirtualRegionSuffix(String regionCode) {

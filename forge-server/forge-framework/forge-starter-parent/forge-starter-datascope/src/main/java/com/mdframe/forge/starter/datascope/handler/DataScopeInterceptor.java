@@ -269,8 +269,10 @@ public class DataScopeInterceptor implements InnerInterceptor {
                 if (tenantIdColumn != null && !tenantIdColumn.isEmpty()) {
                     yield buildColumnCondition(tableAlias, tenantIdColumn, context, scopeType, null, null);
                 }
-                log.warn("数据权限拦截器：TENANT_ALL 未配置租户字段，强制无数据: mapper={}", config.getMapperMethod());
-                yield buildAlwaysFalse();
+                // 平台共享表（如 sys_region_code）本身没有 tenant_id，未配置租户列时不应改写成 1=0，
+                // 否则租户管理员查询字典会被误伤；有租户列的业务表仍按 tenantId 过滤。
+                log.debug("数据权限拦截器：TENANT_ALL 未配置租户字段，跳过租户条件: mapper={}", config.getMapperMethod());
+                yield null;
             }
             case REGION -> buildRegionCondition(config, context);
             default -> null;
