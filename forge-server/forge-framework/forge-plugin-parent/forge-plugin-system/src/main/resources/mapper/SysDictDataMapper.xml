@@ -31,6 +31,24 @@
         ORDER BY dict_sort ASC
     </select>
 
+    <select id="selectTemplateOptionsIfMissing" resultType="com.mdframe.forge.plugin.system.entity.SysDictData">
+        SELECT d.dict_code, d.dict_sort, d.dict_label, d.dict_value, d.dict_type,
+               d.css_class, d.list_class, d.is_default, d.dict_status
+        FROM sys_dict_data d
+        WHERE d.tenant_id = #{templateTenantId}
+          AND d.dict_type = #{dictType}
+          AND d.dict_status = 1
+          AND d.del_flag = 0
+          AND NOT EXISTS (
+              SELECT 1
+              FROM sys_dict_data own
+              WHERE own.tenant_id = #{tenantId}
+                AND own.dict_type = d.dict_type
+                AND own.del_flag = 0
+          )
+        ORDER BY d.dict_sort ASC
+    </select>
+
     <select id="countByDictTypeAndValue" resultType="int">
         SELECT COUNT(1)
         FROM sys_dict_data

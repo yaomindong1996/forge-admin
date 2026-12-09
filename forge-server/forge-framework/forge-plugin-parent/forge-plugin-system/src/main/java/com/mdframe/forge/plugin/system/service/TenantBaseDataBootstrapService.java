@@ -1,6 +1,7 @@
 package com.mdframe.forge.plugin.system.service;
 
 import com.mdframe.forge.plugin.system.constant.SystemConstants;
+import com.mdframe.forge.plugin.system.constant.WorkspaceDictTypes;
 import com.mdframe.forge.plugin.system.entity.SysConfig;
 import com.mdframe.forge.plugin.system.entity.SysDictData;
 import com.mdframe.forge.plugin.system.entity.SysDictType;
@@ -154,57 +155,10 @@ public class TenantBaseDataBootstrapService {
     }
 
     private void copyDictAndConfig(Long targetTenantId, Map<String, Integer> counts) {
-        boolean dictSkipped = bootstrapMapper.countActiveDictTypes(targetTenantId) > 0;
+        copyDictionaries(targetTenantId, counts);
+
         boolean configSkipped = bootstrapMapper.countActiveConfigs(targetTenantId) > 0;
-        counts.put("dictSkipped", dictSkipped ? 1 : 0);
-        counts.put("configSkipped", configSkipped ? 1 : 0);
-
-        int typesCopied = 0;
-        int dataCopied = 0;
         int configsCopied = 0;
-        Set<String> changedDictTypes = new HashSet<>();
-
-        if (!dictSkipped && bootstrapMapper.countActiveDictTypes(DEFAULT_TENANT_ID) > 0) {
-            List<SysDictType> sourceDictTypes = bootstrapMapper.selectActiveDictTypes(DEFAULT_TENANT_ID);
-            for (SysDictType source : sourceDictTypes) {
-                SysDictType copy = copyDictType(source, targetTenantId);
-                if (dictTypeMapper.insert(copy) > 0) {
-                    typesCopied++;
-                    if (copy.getDictType() != null) {
-                        changedDictTypes.add(copy.getDictType());
-                    }
-                }
-            }
-            List<SysDictData> sourceDictData = bootstrapMapper.selectActiveDictData(DEFAULT_TENANT_ID);
-            Map<Long, Long> dictCodeMap = new HashMap<>();
-            for (SysDictData source : sourceDictData) {
-                Long oldCode = source.getDictCode();
-                SysDictData copy = copyDictData(source, targetTenantId);
-                if (dictDataMapper.insert(copy) > 0) {
-                    dataCopied++;
-                    dictCodeMap.put(oldCode, copy.getDictCode());
-                    if (copy.getDictType() != null) {
-                        changedDictTypes.add(copy.getDictType());
-                    }
-                }
-            }
-            for (SysDictData source : sourceDictData) {
-                Long oldParent = source.getParentDictCode();
-                if (oldParent == null) {
-                    continue;
-                }
-                Long newCode = dictCodeMap.get(source.getDictCode());
-                Long newParent = dictCodeMap.get(oldParent);
-                if (newCode == null || newParent == null) {
-                    continue;
-                }
-                SysDictData patch = new SysDictData();
-                patch.setDictCode(newCode);
-                patch.setParentDictCode(newParent);
-                dictDataMapper.updateById(patch);
-            }
-        }
-
         if (!configSkipped) {
             for (SysConfig source : bootstrapMapper.selectActiveConfigs(DEFAULT_TENANT_ID)) {
                 if (configMapper.insert(copyConfig(source, targetTenantId)) > 0) {
@@ -212,13 +166,66 @@ public class TenantBaseDataBootstrapService {
                 }
             }
         }
+        counts.put("configSkipped", configSkipped ? 1 : 0);
+        counts.put("configs", configsCopied);
+    }
 
+    private void copyDictionaries(Long targetTenantId, Map<String, Integer> counts) {
+        Set<String> existingTypes = new HashSet<>();
+        bootstrapMapper.selectActiveDictTypes(targetTenantId)
+                .forEach(type -> existingTypes.add(type.getDictType()));
+        Set<String> typesWithOptions = new HashSet<>();
+        bootstrapMapper.selectActiveDictData(targetTenantId)
+                .forEach(option -> typesWithOptions.add(option.getDictType()));
+        Set<String> changedDictTypes = new HashSet<>();
+        Set<String> typesToPopulate = new HashSet<>();
+        for (SysDictType source : bootstrapMapper.selectActiveDictTypes(DEFAULT_TENANT_ID)) {
+            String code = source.getDictType();
+            if (!existingTypes.contains(code) && dictTypeMapper.insert(copyDictType(source, targetTenantId)) > 0) {
+                changedDictTypes.add(code);
+                if (!typesWithOptions.contains(code)) {
+                    typesToPopulate.add(code);
+                }
+            } else if (WorkspaceDictTypes.hasTemplateOptions(code) && !typesWithOptions.contains(code)) {
+                typesToPopulate.add(code);
+            }
+        }
+        int typesCopied = changedDictTypes.size();
+        int dataCopied = copyDictionaryOptions(targetTenantId, typesToPopulate, changedDictTypes);
         counts.put("dictTypes", typesCopied);
         counts.put("dictData", dataCopied);
-        counts.put("configs", configsCopied);
+        counts.put("dictSkipped", changedDictTypes.isEmpty() && !existingTypes.isEmpty() ? 1 : 0);
         if (!changedDictTypes.isEmpty()) {
-            eventPublisher.publishEvent(new DictChangeEvent(this, changedDictTypes));
+            eventPublisher.publishEvent(new DictChangeEvent(this, changedDictTypes, targetTenantId));
         }
+    }
+
+    private int copyDictionaryOptions(Long targetTenantId, Set<String> typesToPopulate, Set<String> changedDictTypes) {
+        if (typesToPopulate.isEmpty()) {
+            return 0;
+        }
+        List<SysDictData> sourceOptions = bootstrapMapper.selectActiveDictData(DEFAULT_TENANT_ID).stream()
+                .filter(source -> typesToPopulate.contains(source.getDictType()))
+                .toList();
+        Map<Long, Long> copiedCodes = new HashMap<>();
+        for (SysDictData source : sourceOptions) {
+            SysDictData copy = copyDictData(source, targetTenantId);
+            if (dictDataMapper.insert(copy) > 0) {
+                copiedCodes.put(source.getDictCode(), copy.getDictCode());
+                changedDictTypes.add(copy.getDictType());
+            }
+        }
+        for (SysDictData source : sourceOptions) {
+            Long newCode = copiedCodes.get(source.getDictCode());
+            Long newParent = copiedCodes.get(source.getParentDictCode());
+            if (newCode != null && newParent != null) {
+                SysDictData patch = new SysDictData();
+                patch.setDictCode(newCode);
+                patch.setParentDictCode(newParent);
+                dictDataMapper.updateById(patch);
+            }
+        }
+        return copiedCodes.size();
     }
 
     private int ensureRootOrg(Long targetTenantId, String orgName) {

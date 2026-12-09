@@ -332,11 +332,15 @@ export function createUserForm(state, runtime, workspace) {
           quickCreate: {
             preset: 'systemOrg',
           },
-          onChange: ({ value, context }) => {
+          onChange: ({ value, formData, context }) => {
             const orgIds = normalizeNumberList(value)
-            context?.patchFormData?.({
-              mainOrgId: orgIds[0] || null,
-            })
+            const previousMainOrgId = normalizeSingleNumber(formData?.mainOrgId)
+            const mainOrgId = orgIds.includes(previousMainOrgId) ? previousMainOrgId : (orgIds[0] || null)
+            // 主组织变更时，原组织的角色不能随表单复制到新组织。
+            const patch = formData?.id && mainOrgId !== previousMainOrgId
+              ? { mainOrgId, roleIds: null }
+              : { mainOrgId }
+            context?.patchFormData?.(patch)
           },
           optionSource: {
             type: 'tree',
@@ -371,7 +375,7 @@ export function createUserForm(state, runtime, workspace) {
           label: '角色',
           type: 'select',
           span: 8,
-          labelTip: '不选组织时展示全部角色，选组织后会按主组织刷新',
+          labelTip: '角色选项随主组织更新。编辑时在此维护主组织角色，其他组织可在关联管理中授权',
           options: userRoleOptions,
           optionSource: {
             api: 'get@/system/role/page',

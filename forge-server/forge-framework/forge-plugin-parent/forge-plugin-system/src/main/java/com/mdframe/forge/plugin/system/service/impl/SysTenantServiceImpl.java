@@ -146,8 +146,7 @@ public class SysTenantServiceImpl extends ServiceImpl<SysTenantMapper, SysTenant
     public IPage<SysUser> selectTenantUsers(Long tenantId, SysUserQuery query) {
         assertCanAccessTenant(tenantId);
         SysUserQuery userQuery = query == null ? new SysUserQuery() : query;
-        userQuery.setTenantId(tenantId);
-        return userService.selectUserPage(userQuery);
+        return userService.selectTenantUserPage(tenantId, userQuery);
     }
 
     @Override

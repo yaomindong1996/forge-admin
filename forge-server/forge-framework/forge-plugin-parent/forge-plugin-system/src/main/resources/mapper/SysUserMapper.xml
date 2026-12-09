@@ -37,26 +37,28 @@
         <result column="update_time" property="updateTime" />
     </resultMap>
 
+    <sql id="Effective_User_Type">
+        <choose>
+            <when test="query.tenantId != null">
+                CASE WHEN u.user_type = 0 THEN 0 WHEN sut_current.member_type = 1 THEN 1 ELSE 2 END
+            </when>
+            <otherwise>u.user_type</otherwise>
+        </choose>
+    </sql>
+
     <!-- 通用查询结果列 -->
     <sql id="Base_Column_List">
         u.id,
         <choose>
             <when test="query != null and query.tenantId != null">
-                #{query.tenantId} AS tenant_id,
+                sut_current.tenant_id AS tenant_id,
             </when>
             <otherwise>
                 u.tenant_id,
             </otherwise>
         </choose>
         u.username, u.real_name,
-        <choose>
-            <when test="query != null and query.tenantId != null">
-                CASE WHEN u.user_type = 0 THEN 0 WHEN sut_current.member_type = 1 THEN 1 ELSE 2 END AS user_type,
-            </when>
-            <otherwise>
-                u.user_type,
-            </otherwise>
-        </choose>
+        <include refid="Effective_User_Type" /> AS user_type,
         u.user_client, u.allowed_clients, u.email, u.phone,
         u.id_card, u.gender, u.password, u.salt, u.user_status, u.avatar, u.region_code,
         u.last_login_time, u.last_login_ip, u.login_count, u.force_password_change, u.remark, u.create_dept,
@@ -302,7 +304,7 @@
                  OR u.real_name LIKE CONCAT('%', #{query.keyword}, '%'))
         </if>
         <if test="query.userType != null">
-            AND u.user_type = #{query.userType}
+            AND <include refid="Effective_User_Type" /> = #{query.userType}
         </if>
         <if test="query.phone != null and query.phone != ''">
             AND u.phone = #{query.phone}
@@ -391,17 +393,7 @@
         <where>
             <include refid="queryCondition" />
         </where>
-        <choose>
-            <!-- 排序与显示口径对齐：租户视图下“租户管理员”来自 sut_current.member_type，
-                 直接按 u.user_type 排会出现显示与排序不一致 -->
-            <when test="query.tenantId != null">
-                ORDER BY CASE WHEN u.user_type = 0 THEN 0 WHEN sut_current.member_type = 1 THEN 1 ELSE 2 END,
-                    u.create_time DESC
-            </when>
-            <otherwise>
-                ORDER BY u.user_type, u.create_time DESC
-            </otherwise>
-        </choose>
+        ORDER BY <include refid="Effective_User_Type" />, u.create_time DESC
     </select>
 
     <!-- 导出查询用户列表（不分页） -->
@@ -420,17 +412,7 @@
         <where>
             <include refid="queryCondition" />
         </where>
-        <choose>
-            <!-- 排序与显示口径对齐：租户视图下“租户管理员”来自 sut_current.member_type，
-                 直接按 u.user_type 排会出现显示与排序不一致 -->
-            <when test="query.tenantId != null">
-                ORDER BY CASE WHEN u.user_type = 0 THEN 0 WHEN sut_current.member_type = 1 THEN 1 ELSE 2 END,
-                    u.create_time DESC
-            </when>
-            <otherwise>
-                ORDER BY u.user_type, u.create_time DESC
-            </otherwise>
-        </choose>
+        ORDER BY <include refid="Effective_User_Type" />, u.create_time DESC
     </select>
 
     <select id="selectUsersByUsernameForLogin" resultMap="BaseResultMap">

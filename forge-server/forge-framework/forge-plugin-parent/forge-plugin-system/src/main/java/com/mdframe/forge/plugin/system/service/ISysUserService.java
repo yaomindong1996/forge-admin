@@ -26,6 +26,9 @@ public interface ISysUserService extends IService<SysUser> {
      */
     IPage<SysUser> selectUserPage(SysUserQuery query);
 
+    /** 租户管理查看成员。仅超级管理员可查询当前工作区以外的租户。 */
+    IPage<SysUser> selectTenantUserPage(Long tenantId, SysUserQuery query);
+
     /**
      * 导出查询用户列表（不分页）
      *

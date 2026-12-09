@@ -39,10 +39,10 @@ class SysDictDataServiceImplTest {
         assertThat(config.localMaxSize()).isEqualTo(2000);
 
         Method read = SysDictDataServiceImpl.class.getDeclaredMethod("selectDictDataByType", String.class);
-        assertThat(read.getAnnotation(ForgeCacheable.class).key()).isEqualTo("#dictType");
-
         Method clearOne = SysDictDataServiceImpl.class.getDeclaredMethod("clearDictDataCache", String.class);
-        assertThat(clearOne.getAnnotation(ForgeCacheEvict.class).key()).isEqualTo("#dictType");
+        assertThat(read.getAnnotation(ForgeCacheable.class).key())
+                .isEqualTo(clearOne.getAnnotation(ForgeCacheEvict.class).key())
+                .contains("#dictType");
 
         Method clearAll = SysDictDataServiceImpl.class.getDeclaredMethod("clearDictDataCache");
         assertThat(clearAll.getAnnotation(ForgeCacheEvict.class).allEntries()).isTrue();

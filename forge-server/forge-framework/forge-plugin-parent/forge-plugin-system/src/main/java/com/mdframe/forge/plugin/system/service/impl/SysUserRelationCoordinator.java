@@ -94,9 +94,9 @@ final class SysUserRelationCoordinator {
         }
         accessPolicy.assertCanManageUser(userId);
         accessPolicy.assertNotSelfManagementUnlessAdmin(userId);
-        Long tenantId = accessPolicy.resolveTenantScopedOperationTenantId(userId, null);
+        Long tenantId = accessPolicy.resolveWriteTenantId(null);
 
-        userOrgRoleMapper.delete(new LambdaQueryWrapper<SysUserOrgRole>()
+        int orgDeleted = userOrgRoleMapper.delete(new LambdaQueryWrapper<SysUserOrgRole>()
             .eq(SysUserOrgRole::getUserId, userId)
             .eq(SysUserOrgRole::getTenantId, tenantId)
             .in(SysUserOrgRole::getRoleId, Arrays.asList(roleIds)));
@@ -104,10 +104,10 @@ final class SysUserRelationCoordinator {
             .eq(SysUserRole::getUserId, userId)
             .eq(SysUserRole::getTenantId, tenantId)
             .in(SysUserRole::getRoleId, Arrays.asList(roleIds))) > 0;
-        if (deleted) {
+        if (deleted || orgDeleted > 0) {
             sessionSynchronizer.accept(userId, tenantId);
         }
-        return deleted;
+        return deleted || orgDeleted > 0;
     }
 
     boolean bindUserOrg(Long userId, Long orgId, Integer isMain) {
@@ -228,7 +228,9 @@ final class SysUserRelationCoordinator {
         List<SysUserOrg> userOrgs = TenantContextHolder.executeIgnore(() ->
             userOrgMapper.selectList(new LambdaQueryWrapper<SysUserOrg>()
                 .eq(SysUserOrg::getUserId, userId)
-                .eq(SysUserOrg::getTenantId, operationTenantId)));
+                .eq(SysUserOrg::getTenantId, operationTenantId)
+                .orderByDesc(SysUserOrg::getIsMain)
+                .orderByAsc(SysUserOrg::getId)));
         if (userOrgs.isEmpty()) {
             return new ArrayList<>();
         }
@@ -241,7 +243,7 @@ final class SysUserRelationCoordinator {
         Map<Long, SysOrg> orgMap = orgs.stream()
             .collect(Collectors.toMap(SysOrg::getId, item -> item, (left, right) -> left));
 
-        return userOrgs.stream().map(userOrg -> {
+        return userOrgs.stream().filter(userOrg -> orgMap.containsKey(userOrg.getOrgId())).map(userOrg -> {
             SysOrg org = orgMap.get(userOrg.getOrgId());
             List<String> roleNames = userOrgRoleMapper.selectRoleNamesByUserOrg(
                 operationTenantId, userId, userOrg.getOrgId());
@@ -249,9 +251,9 @@ final class SysUserRelationCoordinator {
             vo.setTenantId(operationTenantId);
             vo.setUserId(userId);
             vo.setOrgId(userOrg.getOrgId());
-            vo.setOrgName(org == null ? null : org.getOrgName());
-            vo.setParentId(org == null ? null : org.getParentId());
-            vo.setAncestors(org == null ? null : org.getAncestors());
+            vo.setOrgName(org.getOrgName());
+            vo.setParentId(org.getParentId());
+            vo.setAncestors(org.getAncestors());
             vo.setIsMain(userOrg.getIsMain());
             vo.setRoleNames(roleNames);
             vo.setRoleCount(roleNames == null ? 0 : roleNames.size());
@@ -311,19 +313,39 @@ final class SysUserRelationCoordinator {
         if (!normalizedRoleIds.isEmpty()) {
             deleteWrapper.notIn(SysUserOrgRole::getRoleId, normalizedRoleIds);
         }
+        Set<Long> existingRoleIds = new HashSet<>(userOrgRoleMapper.selectUserOrgRoleIds(
+            operationTenantId, userId, orgId));
+        List<Long> removedRoleIds = existingRoleIds.stream()
+            .filter(roleId -> loginUser.isAdmin() || manageableRoleIds.contains(roleId))
+            .filter(roleId -> !normalizedRoleIds.contains(roleId))
+            .toList();
         userOrgRoleMapper.delete(deleteWrapper);
-
-        if (!normalizedRoleIds.isEmpty()) {
-            Set<Long> existingRoleIds = new HashSet<>(userOrgRoleMapper.selectUserOrgRoleIds(
-                operationTenantId, userId, orgId));
-            for (Long roleId : normalizedRoleIds) {
-                if (!existingRoleIds.contains(roleId)) {
-                    userOrgRoleMapper.insert(userOrgRole(operationTenantId, userId, orgId, roleId));
-                }
+        if (!removedRoleIds.isEmpty()) {
+            userRoleMapper.deleteLegacyRolesWithoutOrgBinding(operationTenantId, userId, removedRoleIds);
+        }
+        for (Long roleId : normalizedRoleIds) {
+            if (!existingRoleIds.contains(roleId)) {
+                userOrgRoleMapper.insert(userOrgRole(operationTenantId, userId, orgId, roleId));
             }
         }
         sessionSynchronizer.accept(userId, operationTenantId);
         return true;
+    }
+
+    void syncUserFormRoles(Long userId, List<Long> roleIds, Long tenantId) {
+        List<Long> orgIds = userOrgMapper.selectOrgIdsByUserTenant(tenantId, userId);
+        if (orgIds.isEmpty()) {
+            syncUserRoles(userId, roleIds, tenantId);
+            return;
+        }
+        Long mainOrgId = orgIds.get(0);
+        List<Long> requested = distinctIds(roleIds);
+        Set<Long> current = new HashSet<>(selectUserOrgRoleIds(userId, mainOrgId, tenantId));
+        if (current.equals(new HashSet<>(requested))) {
+            assignmentPolicy.validateRoleDataScopeForTarget(requested, userId, tenantId);
+            return;
+        }
+        bindUserOrgRoles(userId, mainOrgId, requested, tenantId);
     }
 
     List<SysUserTenantVO> selectUserTenants(Long userId) {

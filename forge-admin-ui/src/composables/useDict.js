@@ -120,15 +120,7 @@ async function getDictData(dictType, forceReload = false) {
  * @param {string} dictType - 字典类型，不传则清除所有
  */
 function clearDictCache(dictType) {
-  const { dictCache, dictPendingCache } = useDictStore()
-  if (dictType) {
-    dictCache.delete(dictType)
-    dictPendingCache.delete(dictType)
-  }
-  else {
-    dictCache.clear()
-    dictPendingCache.clear()
-  }
+  useDictStore().clear(dictType)
 }
 
 /**

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.mdframe.forge.plugin.system.mapper.SysUserRoleMapper">
+    <delete id="deleteLegacyRolesWithoutOrgBinding">
+        DELETE FROM sys_user_role
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          AND role_id IN
+          <foreach collection="roleIds" item="roleId" open="(" separator="," close=")">
+              #{roleId}
+          </foreach>
+          AND NOT EXISTS (
+              SELECT 1
+              FROM sys_user_org_role uor
+              WHERE uor.tenant_id = #{tenantId}
+                AND uor.user_id = #{userId}
+                AND uor.role_id = sys_user_role.role_id
+          )
+    </delete>
+</mapper>

@@ -4,12 +4,14 @@ import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.mdframe.forge.plugin.system.constant.WorkspaceDictTypes;
 import com.mdframe.forge.plugin.system.dto.SysDictDataDTO;
 import com.mdframe.forge.plugin.system.dto.SysDictDataQuery;
 import com.mdframe.forge.plugin.system.entity.SysDictData;
 import com.mdframe.forge.plugin.system.listener.DictChangeEvent;
 import com.mdframe.forge.plugin.system.mapper.SysDictDataMapper;
 import com.mdframe.forge.plugin.system.service.ISysDictDataService;
+import com.mdframe.forge.plugin.system.service.TenantBaseDataBootstrapService;
 import com.mdframe.forge.starter.cache.managed.annotation.ForgeCacheConfig;
 import com.mdframe.forge.starter.cache.managed.annotation.ForgeCacheEvict;
 import com.mdframe.forge.starter.cache.managed.annotation.ForgeCacheable;
@@ -17,6 +19,7 @@ import com.mdframe.forge.starter.cache.managed.enums.CacheMode;
 import com.mdframe.forge.starter.cache.managed.enums.CacheScope;
 import com.mdframe.forge.starter.core.domain.PageQuery;
 import com.mdframe.forge.starter.core.exception.BusinessException;
+import com.mdframe.forge.starter.tenant.context.TenantContextHolder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -46,6 +49,7 @@ import java.util.Set;
 public class SysDictDataServiceImpl extends ServiceImpl<SysDictDataMapper, SysDictData> implements ISysDictDataService {
 
     private static final String DICT_VALUE_DUPLICATED_MESSAGE = "同一字典下的字典键值不能重复";
+    private static final String OPTIONS_CACHE_KEY = "'options:' + #dictType";
     
     private final SysDictDataMapper dictDataMapper;
     private final ApplicationEventPublisher eventPublisher;
@@ -76,12 +80,20 @@ public class SysDictDataServiceImpl extends ServiceImpl<SysDictDataMapper, SysDi
     }
     
     @Override
-    @ForgeCacheable(cacheName = "system:dict-data", key = "#dictType")
+    @ForgeCacheable(cacheName = "system:dict-data", key = OPTIONS_CACHE_KEY)
     public List<SysDictData> selectDictDataByType(String dictType) {
         if (StringUtils.isBlank(dictType)) {
             return List.of();
         }
-        return List.copyOf(dictDataMapper.selectEnabledByType(dictType));
+        List<SysDictData> options = dictDataMapper.selectEnabledByType(dictType);
+        Long tenantId = TenantContextHolder.getTenantId();
+        Long templateTenantId = TenantBaseDataBootstrapService.DEFAULT_TENANT_ID;
+        if (options.isEmpty() && tenantId != null && !templateTenantId.equals(tenantId)
+                && WorkspaceDictTypes.hasTemplateOptions(dictType)) {
+            options = TenantContextHolder.executeIgnore(() ->
+                    dictDataMapper.selectTemplateOptionsIfMissing(dictType, tenantId, templateTenantId));
+        }
+        return List.copyOf(options);
     }
 
     @Override
@@ -91,7 +103,7 @@ public class SysDictDataServiceImpl extends ServiceImpl<SysDictDataMapper, SysDi
     }
 
     @Override
-    @ForgeCacheEvict(cacheName = "system:dict-data", key = "#dictType")
+    @ForgeCacheEvict(cacheName = "system:dict-data", key = OPTIONS_CACHE_KEY)
     public void clearDictDataCache(String dictType) {
         if (StringUtils.isBlank(dictType)) {
             return;

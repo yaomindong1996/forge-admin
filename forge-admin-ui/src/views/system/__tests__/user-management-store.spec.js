@@ -112,6 +112,16 @@ describe('用户管理拆分行为契约', () => {
     expect(store.userStatusOptions[0].value).toBe(0)
   })
 
+  it('保留仍选中的主组织，切换主组织时清除上一组织的角色表单值', () => {
+    const field = findSchemaField(store.editSchema, 'orgIds')
+    const patchFormData = vi.fn()
+    const formData = { id: 8, mainOrgId: 30, roleIds: [3] }
+    field.onChange({ value: [20, 30], formData, context: { patchFormData } })
+    expect(patchFormData).toHaveBeenLastCalledWith({ mainOrgId: 30 })
+    field.onChange({ value: [20], formData, context: { patchFormData } })
+    expect(patchFormData).toHaveBeenLastCalledWith({ mainOrgId: 20, roleIds: null })
+  })
+
   it('非管理员用户隐藏自己的敏感操作，批量操作同样保护', async () => {
     const actions = store.tableColumns.find(column => column.prop === 'action').actions
     for (const key of ['resetPwd', 'relation', 'disable', 'enable', 'delete']) {

@@ -93,6 +93,7 @@ class SysUserRelationCoordinatorTest {
 
     @Test
     void tenantRemovalDeletesUserAfterLastEnabledMembership() {
+        when(userMapper.selectById(7L)).thenReturn(user(7L, 10L));
         when(userTenantMapper.delete(any(LambdaQueryWrapper.class))).thenReturn(1);
         when(userTenantMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
         when(userMapper.deleteById(7L)).thenReturn(1);
