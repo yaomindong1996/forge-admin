@@ -941,6 +941,10 @@ public class DynamicCrudRepository {
         return sqlSupport().limit(sql, limit);
     }
 
+    String selectForUpdate(String selectSql) {
+        return sqlSupport().selectForUpdate(selectSql);
+    }
+
     void appendWhereCondition(StringBuilder whereClause, String condition) {
         sqlSupport().appendWhereCondition(whereClause, condition);
     }

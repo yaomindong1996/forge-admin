@@ -58,6 +58,30 @@ class DynamicCrudRecordQueryExecutorTest {
     }
 
     @Test
+    void selectByIdForUpdateUsesDialectLockInsteadOfAppendingForUpdate() {
+        DynamicCrudRepository support = mock(DynamicCrudRepository.class);
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        MapSqlParameterSource params = new MapSqlParameterSource().addValue("id", 7L);
+        StringBuilder where = new StringBuilder("id = :id");
+        when(support.buildIdWhereClause("biz_order", "id")).thenReturn(where);
+        when(support.buildIdQueryParams(7L)).thenReturn(params);
+        when(support.buildSelectSql(eq("SELECT *"), eq("biz_order"), eq(where)))
+                .thenReturn("SELECT * FROM biz_order WHERE id = :id");
+        when(support.selectForUpdate("SELECT * FROM biz_order WHERE id = :id"))
+                .thenReturn("SELECT * FROM biz_order WITH (UPDLOCK, ROWLOCK) WHERE id = :id");
+        when(support.jdbc()).thenReturn(jdbc);
+        when(jdbc.queryForList(anyString(), eq(params))).thenReturn(List.of(Map.of("id", 7L)));
+
+        Map<String, Object> row = new DynamicCrudRecordQueryExecutor(support)
+                .selectByIdForUpdate("biz_order", "id", 7L, null);
+
+        assertEquals(7L, row.get("id"));
+        verify(jdbc).queryForList(
+                "SELECT * FROM biz_order WITH (UPDLOCK, ROWLOCK) WHERE id = :id", params);
+        verify(support).selectForUpdate("SELECT * FROM biz_order WHERE id = :id");
+    }
+
+    @Test
     void emptyBatchIdQueryReturnsWithoutJdbcAccess() {
         DynamicCrudRepository support = mock(DynamicCrudRepository.class);
 

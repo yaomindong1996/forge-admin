@@ -41,6 +41,15 @@ public interface RuntimeDatabaseDialect {
     String paginate(String sql, long offset, long limit);
 
     /**
+     * 锁定本次查询命中的行，直到当前事务结束。
+     * <p>动态 CRUD 走 JDBC，不经过 MyBatis 的 SQL Server 改写。
+     * MySQL / PostgreSQL / Oracle 使用 {@code FOR UPDATE}；SQL Server 必须改成锁提示。
+     */
+    default String selectForUpdate(String selectSql) {
+        return selectSql + " FOR UPDATE";
+    }
+
+    /**
      * 将一对多子表的文本列聚合为单个展示值。
      * <p>仅供低代码动态 SQL 方言路径使用；静态 Mapper XML 禁止直接写 {@code GROUP_CONCAT}，
      * 应改为查明细后在 Java 侧拼接。
