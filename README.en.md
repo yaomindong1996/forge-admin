@@ -1,9 +1,9 @@
-# Forge Admin
+# Forge Admin — AI-Native & Agent-Ready Enterprise Application Platform
 
-Forge Admin is an enterprise-level mid-to-back-end management system built on Spring Boot and Vue 3, adopting a frontend-backend separation architecture. It provides comprehensive enterprise-grade features including user permission management, multi-tenancy, and system monitoring.
+Forge Admin is an AI-native, microkernel-based enterprise application and low-code platform built on **Spring Boot 4.1** and **Vue 3.5 (Naive UI)**. Beyond multi-tenancy, RBAC, and Flowable 8.0 workflows, it ships with a built-in **AI Agent Engine**, **AI Data Dashboard (Forge Report)**, and **13+ built-in `.agents/skills`** for AI coding assistants (Cursor, Claude Code, etc.).
 
 - Official website: [http://www.dlforgelab.com/](http://www.dlforgelab.com/)
-- Online demo (port `:8084`): see the Chinese README demo section
+- Online demo (port `:8084`): see the [Chinese README](README.md#-在线演示) demo section
 - Lightweight sibling: **[Forge Lite](https://gitee.com/ForgeLab/forge-lite)** — RuoYi-style basics only (no flow / AI / low-code / print / dashboard)
 
 ## Project Overview
@@ -265,4 +265,4 @@ Issues and Pull Requests are welcome.
 
 ## License
 
-This project is open-sourced under the [MIT](LICENSE) license.
+This project is open-sourced under the [Apache 2.0](LICENSE) license.
