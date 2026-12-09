@@ -132,16 +132,8 @@ function resolveLiveCrudBlockProps(block = {}) {
   const override = listDesignerStore.getBlockRowActionOverride?.(block?.id) || null
   const live = findBlockInTree(listDesignerStore.layout?.items || [], block?.id)
   const liveProps = live?.props && typeof live.props === 'object' ? live.props : {}
-  const builtins = (Array.isArray(override?.builtinRowActions) && override.builtinRowActions.length)
-    ? override.builtinRowActions
-    : (Array.isArray(localProps.builtinRowActions) && localProps.builtinRowActions.length)
-      ? localProps.builtinRowActions
-      : (Array.isArray(liveProps.builtinRowActions) ? liveProps.builtinRowActions : localProps.builtinRowActions)
-  const customs = (Array.isArray(override?.customActions) && override.customActions.length)
-    ? override.customActions
-    : (Array.isArray(localProps.customActions) && localProps.customActions.length)
-      ? localProps.customActions
-      : (Array.isArray(liveProps.customActions) ? liveProps.customActions : localProps.customActions)
+  const builtins = resolveLiveActions(override?.builtinRowActions, localProps.builtinRowActions, liveProps.builtinRowActions)
+  const customs = resolveLiveActions(override?.customActions, localProps.customActions, liveProps.customActions)
   if (builtins === localProps.builtinRowActions && customs === localProps.customActions)
     return localProps
   return {
@@ -150,6 +142,15 @@ function resolveLiveCrudBlockProps(block = {}) {
     ...(customs ? { customActions: customs } : {}),
   }
 }
+
+function resolveLiveActions(override, local, live) {
+  if (Array.isArray(override) && override.length)
+    return override
+  if (Array.isArray(local) && local.length)
+    return local
+  return Array.isArray(live) ? live : local
+}
+
 const isDataFieldBlock = computed(() => isDataFieldBlockType(props.block.blockType))
 const configuredFieldRefs = computed(() => Array.isArray(props.block.fieldRefs) ? props.block.fieldRefs.filter(Boolean) : [])
 const resolvedFields = computed(() => {

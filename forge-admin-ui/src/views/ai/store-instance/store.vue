@@ -1,5 +1,5 @@
 <template>
-  <div class="ai-store-page">
+  <div class="ai-store-page ai-resource-page">
     <div class="store-page-head">
       <div class="store-page-head__main">
         <div class="store-page-head__icon">
@@ -449,38 +449,9 @@ onMounted(() => {
 })
 </script>
 
+<style scoped src="../ai-resource-page.css"></style>
+
 <style scoped>
-.ai-store-page {
-  --page-bg: #f3f6fa;
-  --panel-bg: var(--bg-primary);
-  --panel-subtle: #f8fafc;
-  --panel-border: #dfe6ee;
-  --text-strong: #111827;
-  --text-body: #475569;
-  --text-muted: #64748b;
-  --accent: #0369a1;
-  --accent-soft: #eaf4fb;
-  --accent-border: #b9d9ec;
-  --shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-  min-height: 100%;
-  padding: 20px;
-  color: var(--text-body);
-  background: var(--page-bg);
-}
-
-:global(.dark) .ai-store-page {
-  --page-bg: #0d1420;
-  --panel-bg: #151f2d;
-  --panel-subtle: #111a27;
-  --panel-border: #2c3a4d;
-  --text-strong: #f1f5f9;
-  --text-body: #cbd5e1;
-  --text-muted: #94a3b8;
-  --accent: #38bdf8;
-  --accent-soft: rgba(14, 165, 233, 0.12);
-  --accent-border: rgba(56, 189, 248, 0.3);
-}
-
 .store-page-head {
   display: flex;
   align-items: center;

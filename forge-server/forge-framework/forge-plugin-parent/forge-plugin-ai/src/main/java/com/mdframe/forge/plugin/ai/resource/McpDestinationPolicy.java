@@ -92,6 +92,11 @@ public class McpDestinationPolicy {
                     ? "HTTP 或私网 MCP 地址需加入出站白名单（公网 HTTPS 通常无需配置；可在本页由超级管理员一键放行）"
                     : "此服务地址尚未加入出站白名单，请联系超级管理员在 MCP 页放行或配置精确源地址");
         }
+        verifyResolvedAddresses(uri, listed);
+        return uri;
+    }
+
+    private void verifyResolvedAddresses(URI uri, boolean listed) {
         try {
             InetAddress[] resolved = InetAddress.getAllByName(uri.getHost());
             boolean literal = uri.getHost().matches("[0-9.]+") || uri.getHost().contains(":");
@@ -106,7 +111,6 @@ public class McpDestinationPolicy {
                     throw new BusinessException("未加白的 MCP 地址仅支持 HTTPS 公网服务");
                 }
             }
-            return uri;
         }
         catch (UnknownHostException e) {
             throw new BusinessException("服务地址无法解析，请检查域名");

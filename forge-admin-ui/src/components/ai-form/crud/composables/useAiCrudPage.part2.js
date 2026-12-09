@@ -1,22 +1,10 @@
 /** AiCrudPage setup part 2. */
-import { NButton, NDropdown, NIcon, NProgress, NSwitch, NTag } from 'naive-ui'
-import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { crudConfigRender, customQueryExecute } from '@/api/ai'
-import { businessDocumentRuntimeBatch, businessFlowStartConfig, executeBusinessAction, resubmitBusinessDocumentFlow, withdrawBusinessDocumentFlow } from '@/api/business-app'
-import { businessProcessStartConfig, startBusinessProcess } from '@/api/business-process'
-import { dataAuditRemove } from '@/api/data-audit'
-import {
-  applyDataAuditRemove,
-  applyDataAuditSubmit,
-  isAuditReasonRequiredError,
-  isDataAuditHistoryAvailable,
-  promptAuditReason,
-  readDataAuditMeta,
-  resolveDataAuditRemovePlan,
-  shouldShowDataAuditHistory,
-} from '@/components/data-audit/data-audit-submit'
-import { useUserStore } from '@/store'
+import { NSwitch } from 'naive-ui'
+import { h, nextTick } from 'vue'
+import { crudConfigRender } from '@/api/ai'
+import { businessFlowStartConfig, executeBusinessAction, resubmitBusinessDocumentFlow, withdrawBusinessDocumentFlow } from '@/api/business-app'
+
+
 import { request } from '@/utils'
 import { postEncrypt } from '@/utils/encrypt-request'
 import { collectInitiatorSelectSelections } from '@/utils/initiatorSelect'
@@ -30,84 +18,78 @@ import {
   buildBusinessActionExecutePayload,
   buildBusinessActionInitialData,
   buildBusinessActionInputFormSchema,
-  buildChildRowActionContext,
   createBusinessActionIdempotencyKey,
-  isRuntimeActionForPosition,
-  matchesRuntimeDisplayCondition,
   resolveBusinessActionAttempt,
-  shouldHideProcessStartAction,
-  shouldShowDetailFlowHistory,
   unwrapBusinessActionResult,
 } from '../../business-action-runtime'
-import { flattenRuntimeFormFields, useCrudFormula } from './useCrudFormula'
-import { useCrudImportExport } from './useCrudImportExport'
-import { useCrudPageHeight } from './useCrudPageHeight'
-import { useFlowActionFeedback } from './useFlowActionFeedback'
-import { useRecordFormLoader } from './useRecordFormLoader'
-import { resolveFormInitRecordId } from '../../data-source-binding-runtime'
-import { normalizeExpandConfig, shouldExpandRow } from '../../expand-utils'
-import { isNumberFieldType } from '../../field-type-utils'
-import { resolveRuntimeDefaultValue } from '@/views/app-center/components/designer/forge-form-designer/field-default-value'
+import { flattenRuntimeFormFields } from './useCrudFormula'
 import { isImageFileName, resolveFileRenderItems } from '../../file-render-utils'
-import { buildFormRuntimeContext } from '../../form-runtime-context'
 import {
   createOfflineFormRuntime,
   createOfflinePublishedSnapshot,
 } from '../../offline-form-runtime'
-import {
-  Add,
-  ArrowBackOutline,
-  CloseOutline,
-  CloudUploadOutline,
-  DownloadOutline,
-  EllipsisVertical,
-  PrintOutline,
-  RefreshOutline,
-  TimeOutline,
-  TrashOutline,
-} from '@vicons/ionicons5'
+
+
 import AuthImage from '@/components/common/AuthImage.vue'
 import SystemTableCell from '@/components/common/SystemTableCell.vue'
 import DictTag from '@/components/DictTag.vue'
 import { flattenOptionNodes, isSameOptionValue } from '../../aiFormItemUtils'
-import AiCrudRowExpand from '../../AiCrudRowExpand.vue'
-import AiForm from '../../AiForm.vue'
 
 export function applyAiCrudPagePart2(props, emit, deps = {}) {
   const {
-    __impl, mut, isPrintRuntimeAction, resolveDetailActionIcon, renderActionColumn, mergeRuntimeActions, normalizeRuntimeAction, isStartFlowRuntimeHidden,
-    resolveRuntimeObjectCode, firstNonBlankText, sameAction, isActionDisabled, isFlowRelatedReadOnly, renderFlowRelationTags, actionDisabledReason, showActionDisabledMessage,
-    resolveActionDisplayLabel, resolveActionTextValue, handleCustomActionClick, hasRuntimePermission, matchDisplayCondition, resolveConditionValue, handleActionClick, handleConfiguredAction,
-    runBeforeRowAction, handleFormValueUpdate, isChildRowActionVisible, isChildRowActionLoading, handleChildRowAction, handleChildToolbarAction, submitChildToolbarAction, closeChildToolbarActionModal,
-    handleConfiguredActionSuccess, startProcessAction, loadList, enrichDocumentRuntimeRows, resolveDefaultRequestSortParams, applySearchTreeExpandedParams, handleSearch, handleReset,
-    handleRefresh, handleSearchToggle, handleApplyCustomQuery, handleClearCustomQuery, handleRenderModeChange, handlePageChange, handlePageSizeChange, normalizeEditData,
-    isMasterDetailPayload, resolveChildKey, buildInitialChildrenData, normalizeChildrenData, applyDetailData, buildMasterDetailSubmitData, cloneInlineFormValue, buildInlineRecordTabKey,
-    findReusableInlineFormTab, activateReusableInlineFormTab, buildInlineFormTabKey, openFormContainer, hydrateInlineFormTab, persistActiveInlineFormTab, markActiveInlineFormClean, handleInlineFormTabChange,
-    handleInlineWorkspaceListTab, inlineFormTabTitle, closeInlineFormTab, handleCloseActiveInlineFormTab, handleInlineFormCancel, handleInlineFormSubmitSuccess, handleAdd, handleAddChild,
-    resolveTreeParentField, resolveTreeParentValue, isPlainRecord, handleEdit, handleDetail, loadDetail, handleDelete, handleBatchDelete,
-    resolveBatchDeleteUrl, fetchDataAuditMetaForDelete, executePlainDelete, performDelete, handleModalConfirm, handleModalCancel, handleModalClose, resetFormOnly,
-    openFormOnlyWithRecordInit, resolveFormOnlyRecordInitId, loadRecordForm, loadDetailRuntime, applyApplicationProcessRuntimeSnapshot, applyDocumentRuntimeSnapshot, disposeFlowRuntimeRefresh, queueFlowRuntimeRefresh,
-    importModalVisible, hasImportTemplate, exportLoading, exportTaskDrawerVisible, exportTaskLoading, exportTasks, exportTaskDrawerWidth, showExportTaskEntry,
-    activeExportTask, exportTaskPaginationConfig, exportTaskColumns, handleShowImport, executeImport, handleImportSuccess, handleDownloadTemplate, handleExport,
-    handleOpenExportTasks, clearExportTaskPollTimer, isExportTaskRunning, resolveExportTaskStatusText, resolveExportTaskTagType, runtimeFormulaFields, runtimeFormulaCalculationEnabled, runtimeFormulaSignature,
-    scheduleRuntimeFormulaCalculation, refreshRuntimeFormulas, clearRuntimeFormulaTimers, crudRootRef, pageHeightStyle, router, route, userStore,
-    slots, searchRef, tableRef, formRef, childFormRef, commandActionFormRef, searchParams, dataSource,
-    tableLoading, selectedKeys, expandedRowKeys, customQueryPayload, customQueryFields, activeRenderMode, searchPanelVisible, pagination,
-    modalVisible, modalTitle, modalStatus, formData, childFormData, confirmLoading, currentRow, fieldEventLoadToken,
-    inlineFormTabs, activeInlineFormTabKey, INLINE_WORKSPACE_LIST_KEY, activeInlineWorkspaceKey, inlineFormHydrating, formOnlySubmitted, detailRuntime, detailRuntimeLoading,
-    detailActiveTab, actionLoadingKeys, flowActionPageLoading, flowActionPageLoadingText, flowStartApproverModalVisible, flowStartApproverSubmitting, flowStartApproverNodes, flowStartApproverSelections,
-    flowStartApproverLabels, flowStartApproverContext, commandActionModalVisible, commandActionSubmitting, commandActionFormData, commandActionContext, childToolbarActionModalVisible, childToolbarActionSubmitting,
-    childToolbarActionContext, childToolbarItemSelected, childToolbarQuantity, offlineFormRuntime, offlineDraftId, offlineBaseRecordVersion, offlineDraftNotice, offlineDraftHydrating,
-    offlineReplayLoading, commandActionTitle, commandActionFormSchema, commandActionFormContext, childToolbarActionTitle, childToolbarQuantityLabel, childToolbarItemOptions, childToolbarQuantityMax,
-    visibleToolbarActions, visibleDetailActions, visibleFormActions, maxActionButtons, rowKeyFn, tableRowKeyFn, resolvedCustomQueryConfigKey, toolbarOverflowOptions,
-    toolbarDropdownOptions, activeSourceColumns, formContext, normalizedExpandConfig, hasExpandConfig, resolvedResizable, inlineSwitchUpdatingMap, tableColumns,
-    paginationConfig, searchSlots, tableSlots, formSlots, isDetailMode, resolvedFormOpenMode, usesInlineFormWorkspace, isTabWorkspaceMode,
-    inlineWorkspaceVisible, showInlineListPane, showInlineFormWorkspacePane, tiledEditGridCols, activeInlineFormTab, activeInlineFormTitle, inlineFormModeLabel, showInlineFormModeTag,
-    resolvedTabWorkspace, activeModalWidth, detailFlowTimelineVisible, detailFlowDiagramVisible, showDetailFlowTabs, dataAuditMeta, showDataChangeLogTab, showDetailExtraTabs,
-    dataAuditObjectId, dataAuditRecordId, dataAuditEnabled, dataAuditHistoryAvailable, visibleChildrenConfig, hasChildrenConfig, bottomChildrenConfig, hasBottomChildrenConfig, showDefaultDetailContent, showDefaultDetailChildren,
-    normalizedDetailPanelConfig, showDetailPanels, detailPanelRowKeyValue, hasSearchSchema, hasActiveListFilters, resolvedEmptyTitle, resolvedEmptyDescription, normalizedSearchSchema,
-    modalFormSchema, offlineReplayAvailable, resolvedFormOnlyTitle, resolvedEditFormClass, DEFAULT_SELECTION_COLUMN_WIDTH, DEFAULT_EXPAND_COLUMN_WIDTH, DEFAULT_ACTION_COLUMN_WIDTH, DEFAULT_DATA_COLUMN_WIDTH,
-    TABLE_SCROLL_X_BUFFER, computedScrollX, computedMaxHeight,
+    __impl,
+    mut,
+    resolveRuntimeObjectCode,
+    resolveActionTextValue,
+    resolveConditionValue,
+    handleConfiguredActionSuccess,
+    loadList,
+    normalizeEditData,
+    isMasterDetailPayload,
+    normalizeChildrenData,
+    isPlainRecord,
+    handleBatchDelete,
+    loadDetailRuntime,
+    applyApplicationProcessRuntimeSnapshot,
+    applyDocumentRuntimeSnapshot,
+    queueFlowRuntimeRefresh,
+    handleShowImport,
+    handleExport,
+    handleOpenExportTasks,
+    router,
+    route,
+    userStore,
+    slots,
+    commandActionFormRef,
+    selectedKeys,
+    modalStatus,
+    formData,
+    childFormData,
+    currentRow,
+    inlineFormHydrating,
+    detailRuntime,
+    actionLoadingKeys,
+    flowActionPageLoading,
+    flowActionPageLoadingText,
+    flowStartApproverModalVisible,
+    flowStartApproverSubmitting,
+    flowStartApproverNodes,
+    flowStartApproverSelections,
+    flowStartApproverLabels,
+    flowStartApproverContext,
+    commandActionModalVisible,
+    commandActionSubmitting,
+    commandActionFormData,
+    commandActionContext,
+    offlineFormRuntime,
+    offlineDraftId,
+    offlineBaseRecordVersion,
+    offlineDraftNotice,
+    offlineDraftHydrating,
+    offlineReplayLoading,
+    rowKeyFn,
+    inlineSwitchUpdatingMap,
+    hasChildrenConfig,
   } = deps
 
   async function startFlowAction(action, row) {

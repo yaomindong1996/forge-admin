@@ -468,11 +468,13 @@ async function confirmSelection() {
     await formRef.value?.validate()
   else if (!String(form.pageName || '').trim())
     return formRef.value?.validate()
-  if (form.pageType !== 'custom' && selectedDatasourceIssue.value) {
+  const objectBacked = form.pageType !== 'custom'
+  const importsTable = objectBacked && form.dataSourceMode === PAGE_DATA_SOURCE_EXISTING_TABLE
+  if (objectBacked && selectedDatasourceIssue.value) {
     message.warning(`所选运行数据源${selectedDatasourceIssue.value}，请改选或先在应用数据源中开启`)
     return
   }
-  if (form.pageType !== 'custom' && form.dataSourceMode === PAGE_DATA_SOURCE_EXISTING_TABLE) {
+  if (importsTable) {
     if (fieldLoading.value) {
       message.warning('正在读取数据表字段，请稍候')
       return
@@ -486,16 +488,12 @@ async function confirmSelection() {
     ...form,
     pageName: String(form.pageName || '').trim(),
     objectName: String(form.objectName || '').trim(),
-    objectCode: form.pageType === 'custom' ? '' : normalizeObjectCode(form.objectCode, form.objectName),
-    dataSourceMode: form.pageType === 'custom' ? '' : form.dataSourceMode,
-    runtimeDatasourceId: form.pageType === 'custom' ? null : form.runtimeDatasourceId,
-    importTableName: form.pageType !== 'custom' && form.dataSourceMode === PAGE_DATA_SOURCE_EXISTING_TABLE
-      ? form.importTableName
-      : '',
-    fields: form.pageType !== 'custom' && form.dataSourceMode === PAGE_DATA_SOURCE_EXISTING_TABLE
-      ? importedFields.value
-      : [],
-    layoutPresetKey: form.pageType === 'custom' && form.layoutPresetKey !== 'blank'
+    objectCode: objectBacked ? normalizeObjectCode(form.objectCode, form.objectName) : '',
+    dataSourceMode: objectBacked ? form.dataSourceMode : '',
+    runtimeDatasourceId: objectBacked ? form.runtimeDatasourceId : null,
+    importTableName: importsTable ? form.importTableName : '',
+    fields: importsTable ? importedFields.value : [],
+    layoutPresetKey: !objectBacked && form.layoutPresetKey !== 'blank'
       ? form.layoutPresetKey
       : '',
   })

@@ -130,18 +130,7 @@ function writeNode(node) {
     case NODE_TYPE.CARBON_COPY: {
       const c = node.config || {}
       if (node.nodeType === NODE_TYPE.CARBON_COPY) {
-        const ccValues = normalizeCarbonCopyValues(c)
-        attrs.push('flowable:type="cc"')
-        attrs.push(`flowable:ccReceiverType="${escapeXmlAttr(ccValues.ccReceiverType)}"`)
-        attrs.push(`flowable:ccExpressionTarget="${escapeXmlAttr(ccValues.ccExpressionTarget)}"`)
-        if (ccValues.candidateUsers.length)
-          attrs.push(`flowable:candidateUsers="${escapeXmlAttr(ccValues.candidateUsers.join(','))}"`)
-        if (Array.isArray(c.candidateUserNames) && c.candidateUserNames.length)
-          attrs.push(`flowable:candidateUserNames="${escapeXmlAttr(c.candidateUserNames.join(','))}"`)
-        if (ccValues.candidateGroups.length)
-          attrs.push(`flowable:candidateGroups="${escapeXmlAttr(ccValues.candidateGroups.join(','))}"`)
-        if (Array.isArray(c.candidateGroupNames) && c.candidateGroupNames.length)
-          attrs.push(`flowable:candidateGroupNames="${escapeXmlAttr(c.candidateGroupNames.join(','))}"`)
+        writeCarbonCopyAttributes(c, attrs)
       }
       if (c.implementationType && c.implementation) {
         const t = c.implementationType
@@ -194,6 +183,21 @@ function writeNode(node) {
   if (children.length)
     return `<${tag} ${attrs.join(' ')}>${children.join('')}</${tag}>`
   return `<${tag} ${attrs.join(' ')}/>`
+}
+
+function writeCarbonCopyAttributes(c, attrs) {
+  const ccValues = normalizeCarbonCopyValues(c)
+  attrs.push('flowable:type="cc"')
+  attrs.push(`flowable:ccReceiverType="${escapeXmlAttr(ccValues.ccReceiverType)}"`)
+  attrs.push(`flowable:ccExpressionTarget="${escapeXmlAttr(ccValues.ccExpressionTarget)}"`)
+  if (ccValues.candidateUsers.length)
+    attrs.push(`flowable:candidateUsers="${escapeXmlAttr(ccValues.candidateUsers.join(','))}"`)
+  if (Array.isArray(c.candidateUserNames) && c.candidateUserNames.length)
+    attrs.push(`flowable:candidateUserNames="${escapeXmlAttr(c.candidateUserNames.join(','))}"`)
+  if (ccValues.candidateGroups.length)
+    attrs.push(`flowable:candidateGroups="${escapeXmlAttr(ccValues.candidateGroups.join(','))}"`)
+  if (Array.isArray(c.candidateGroupNames) && c.candidateGroupNames.length)
+    attrs.push(`flowable:candidateGroupNames="${escapeXmlAttr(c.candidateGroupNames.join(','))}"`)
 }
 
 function normalizeCarbonCopyValues(config = {}) {

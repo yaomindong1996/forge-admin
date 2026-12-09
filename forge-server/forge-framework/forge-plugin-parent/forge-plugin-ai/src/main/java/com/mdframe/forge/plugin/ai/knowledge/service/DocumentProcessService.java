@@ -1,7 +1,5 @@
 package com.mdframe.forge.plugin.ai.knowledge.service;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
 import com.mdframe.forge.plugin.ai.knowledge.chunker.ChunkerRegistry;
 import com.mdframe.forge.plugin.ai.knowledge.chunker.dto.ChunkResult;
 import com.mdframe.forge.plugin.ai.knowledge.domain.*;
@@ -26,7 +24,6 @@ import com.mdframe.forge.starter.file.core.FileManager;
 import com.mdframe.forge.starter.file.storage.FileStorage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

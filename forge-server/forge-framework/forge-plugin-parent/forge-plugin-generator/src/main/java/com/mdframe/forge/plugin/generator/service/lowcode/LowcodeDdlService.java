@@ -305,23 +305,7 @@ public class LowcodeDdlService {
         String expectedType = normalizeDataType(field);
         String actualType = StringUtils.defaultString(metadata == null ? null : metadata.columnType())
                 .trim().toLowerCase(Locale.ROOT);
-        String expectedAlias = SqlStoredDefaultNormalizer.normalizeTypeAlias(expectedType);
-        String actualAlias = SqlStoredDefaultNormalizer.normalizeTypeAlias(actualType);
-        boolean typeCompatible;
-        if (Set.of("varchar", "char").contains(expectedAlias)) {
-            int capacity = ddlRepository.characterCapacity(metadata);
-            int requiredCapacity = normalizeLength(field, "char".equals(expectedAlias) ? 1 : 255, 1, 2048);
-            typeCompatible = capacity == -1 || capacity >= requiredCapacity
-                    || SqlStoredDefaultNormalizer.sameTypeAlias(expectedAlias, actualAlias);
-        } else if (Set.of("text", "longtext").contains(expectedAlias)) {
-            typeCompatible = ddlRepository.characterCapacity(metadata) != 0
-                    || SqlStoredDefaultNormalizer.sameTypeAlias(expectedAlias, actualAlias);
-        } else {
-            typeCompatible = actualAlias.equals(expectedAlias)
-                    || actualType.startsWith(expectedType + "(")
-                    || actualType.equals(expectedType)
-                    || SqlStoredDefaultNormalizer.sameTypeAlias(expectedType, actualType);
-        }
+        boolean typeCompatible = isAdditiveColumnTypeCompatible(field, metadata, expectedType, actualType);
         boolean required = shouldUseNotNull(field, expectedType);
         boolean nullableCompatible = !required || "NO".equalsIgnoreCase(metadata == null ? null : metadata.isNullable());
         Object expectedDefault = required
@@ -335,6 +319,27 @@ public class LowcodeDdlService {
             throw new BusinessException("数据库列 " + field.getColumnName()
                     + " 与受管字段定义不兼容，请先确认字段类型、非空约束和默认值后重试");
         }
+    }
+
+    private boolean isAdditiveColumnTypeCompatible(LowcodeFieldSchema field,
+                                                    LowcodeDdlRepository.ColumnMetadata metadata,
+                                                    String expectedType, String actualType) {
+        String expectedAlias = SqlStoredDefaultNormalizer.normalizeTypeAlias(expectedType);
+        String actualAlias = SqlStoredDefaultNormalizer.normalizeTypeAlias(actualType);
+        if (Set.of("varchar", "char").contains(expectedAlias)) {
+            int capacity = ddlRepository.characterCapacity(metadata);
+            int requiredCapacity = normalizeLength(field, "char".equals(expectedAlias) ? 1 : 255, 1, 2048);
+            return capacity == -1 || capacity >= requiredCapacity
+                    || SqlStoredDefaultNormalizer.sameTypeAlias(expectedAlias, actualAlias);
+        }
+        if (Set.of("text", "longtext").contains(expectedAlias)) {
+            return ddlRepository.characterCapacity(metadata) != 0
+                    || SqlStoredDefaultNormalizer.sameTypeAlias(expectedAlias, actualAlias);
+        }
+        return actualAlias.equals(expectedAlias)
+                || actualType.startsWith(expectedType + "(")
+                || actualType.equals(expectedType)
+                || SqlStoredDefaultNormalizer.sameTypeAlias(expectedType, actualType);
     }
 
     /**

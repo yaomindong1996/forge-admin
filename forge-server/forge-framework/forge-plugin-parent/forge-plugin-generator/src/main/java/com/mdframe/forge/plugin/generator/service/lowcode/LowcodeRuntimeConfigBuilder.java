@@ -230,23 +230,8 @@ public class LowcodeRuntimeConfigBuilder {
                 text(crudBlockProps.get("editSize")))));
         options.put("editShowFeedback", booleanWithDefault(firstPresent(editProps.get("showFeedback"),
                 crudBlockProps.get("editShowFeedback")), true));
-        options.put("editEnableCollapse", booleanWithDefault(editProps.get("enableCollapse"), false));
-        Integer editMaxVisibleFields = integerValue(editProps.get("maxVisibleFields"));
-        if (editMaxVisibleFields != null && editMaxVisibleFields > 0) {
-            options.put("editMaxVisibleFields", editMaxVisibleFields);
-        }
-        copyOption(editProps, options, "editFormClass");
-        copyOption(editProps, options, "editFormStyle");
-        options.put("editXGap", intValue(editProps.get("columnGap"), 16));
-        options.put("editYGap", intValue(editProps.get("rowGap"), 16));
-        Object formLayout = editProps.get("formLayout");
-        if (formLayout instanceof List<?> layout && !layout.isEmpty()) {
-            options.put("editFormLayout", layout);
-        }
         Object formDesignerSchema = editProps.get("formDesignerSchema");
-        if (formDesignerSchema != null) {
-            options.put("formDesignerSchema", formDesignerSchema);
-        }
+        appendEditFormDesignOptions(options, editProps, formDesignerSchema);
 
         Map<String, Object> tableProps = resolveTableProps(pageSchema);
         if (!tableProps.isEmpty()) {
@@ -334,6 +319,26 @@ public class LowcodeRuntimeConfigBuilder {
             }
         }
         return options;
+    }
+
+    private void appendEditFormDesignOptions(Map<String, Object> options, Map<String, Object> editProps,
+                                             Object formDesignerSchema) {
+        options.put("editEnableCollapse", booleanWithDefault(editProps.get("enableCollapse"), false));
+        Integer editMaxVisibleFields = integerValue(editProps.get("maxVisibleFields"));
+        if (editMaxVisibleFields != null && editMaxVisibleFields > 0) {
+            options.put("editMaxVisibleFields", editMaxVisibleFields);
+        }
+        copyOption(editProps, options, "editFormClass");
+        copyOption(editProps, options, "editFormStyle");
+        options.put("editXGap", intValue(editProps.get("columnGap"), 16));
+        options.put("editYGap", intValue(editProps.get("rowGap"), 16));
+        Object formLayout = editProps.get("formLayout");
+        if (formLayout instanceof List<?> layout && !layout.isEmpty()) {
+            options.put("editFormLayout", layout);
+        }
+        if (formDesignerSchema != null) {
+            options.put("formDesignerSchema", formDesignerSchema);
+        }
     }
 
     private Set<String> resolveToolbarStandardActions(LowcodePageSchema pageSchema) {

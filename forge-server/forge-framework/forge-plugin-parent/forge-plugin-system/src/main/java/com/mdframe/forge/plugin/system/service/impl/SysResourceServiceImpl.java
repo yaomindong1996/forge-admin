@@ -455,15 +455,19 @@ public class SysResourceServiceImpl extends ServiceImpl<SysResourceMapper, SysRe
             }
             keep.addAll(collectDescendantIds(id, childrenMap));
         }
+        includeMenuAncestors(keep, byId);
+        return menuResources.stream()
+                .filter(item -> item.getId() != null && keep.contains(item.getId()))
+                .collect(Collectors.toList());
+    }
+
+    private void includeMenuAncestors(Set<Long> keep, Map<Long, SysResource> byId) {
         for (Long id : new HashSet<>(keep)) {
             Long parentId = byId.containsKey(id) ? byId.get(id).getParentId() : null;
             while (parentId != null && parentId != 0L && byId.containsKey(parentId) && keep.add(parentId)) {
                 parentId = byId.get(parentId).getParentId();
             }
         }
-        return menuResources.stream()
-                .filter(item -> item.getId() != null && keep.contains(item.getId()))
-                .collect(Collectors.toList());
     }
 
     @Override

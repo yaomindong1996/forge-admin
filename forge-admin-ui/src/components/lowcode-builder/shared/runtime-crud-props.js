@@ -16,6 +16,15 @@ import {
   resolveVisibleBuiltinRowActions,
 } from '../page/builtin-row-actions'
 
+function isActionColumn(column, includeInternalKey = false) {
+  const key = String(column?.prop || column?.key || column?.dataIndex || '').trim().toLowerCase()
+  const title = String(column?.label || column?.title || '').trim()
+  return ['action', 'actions', 'operation', 'operations'].includes(key)
+    || (includeInternalKey && key === '__actions')
+    || column?.type === 'action'
+    || title === '操作'
+}
+
 /**
  * 合成操作列：按 builtinRowActions 改名/隐藏，再并入自定义行按钮；
  * 若源 columns 根本没有操作列（设计器预览常见），则新建一列，避免回落到 AiCrudPage 硬编码「编辑/删除」。
@@ -23,14 +32,9 @@ import {
 export function composeActionColumns(columns = [], builtinRowActions = [], rowActions = [], options = {}) {
   const withBuiltins = applyBuiltinRowActionsToColumns(columns, builtinRowActions, options)
   const withCustoms = enrichActionColumnWithRowActions(withBuiltins, rowActions)
-  const hasActionColumn = (Array.isArray(withCustoms) ? withCustoms : []).some((column) => {
-    const key = String(column?.prop || column?.key || column?.dataIndex || '').trim().toLowerCase()
-    const title = String(column?.label || column?.title || '').trim()
-    const isAction = ['action', 'actions', 'operation', 'operations', '__actions'].includes(key)
-      || column?.type === 'action'
-      || title === '操作'
-    return isAction && (Array.isArray(column.actions) || typeof column.render === 'function')
-  })
+  const hasActionColumn = (Array.isArray(withCustoms) ? withCustoms : []).some(column =>
+    isActionColumn(column, true) && (Array.isArray(column.actions) || typeof column.render === 'function'),
+  )
   if (hasActionColumn)
     return withCustoms
 
@@ -68,7 +72,7 @@ export function composeActionColumns(columns = [], builtinRowActions = [], rowAc
     },
   ]
 }
-import { applyEmbeddedTreeTableRuntimeProps } from './runtime-tree-table'
+import { applyEmbeddedTreeTableRuntimeProps, isTreeEnabledFlag } from './runtime-tree-table'
 import { buildFormGovernanceHookProps } from './form-governance-runtime'
 
 export function buildRuntimeCrudProps(config = {}, { designPreview = false } = {}) {
@@ -164,18 +168,7 @@ export function buildRuntimeCrudProps(config = {}, { designPreview = false } = {
     enableCustomQuery: options.enableCustomQuery ?? config.enableCustomQuery ?? true,
     customQueryConfigKey: config.configKey || '',
     // 左树右表：右表未开嵌入式树时强制关闭「添加下级」；已启用则跟随 options
-    ...((() => {
-      const layoutType = String(config.layoutType || options.layoutType || '')
-      const embeddedOn = options.treeConfig?.enabled === true
-        || options.treeConfig?.enabled === 1
-        || options.treeConfig?.enabled === '1'
-        || options.treeConfig?.enabled === 'true'
-      if (layoutType === 'tree-crud' && !embeddedOn)
-        return { enableTreeAddChild: false }
-      return typeof options.enableTreeAddChild === 'boolean'
-        ? { enableTreeAddChild: options.enableTreeAddChild }
-        : {}
-    })()),
+    ...resolveTreeAddChildProps(config, options),
     treeConfig: options.treeConfig && typeof options.treeConfig === 'object' ? options.treeConfig : {},
     // 左树 / TreeCrudTemplate 从 publicParams 读 orderBy；把 options.defaultSort 一并灌入
     publicParams: {
@@ -200,10 +193,24 @@ export function buildRuntimeCrudProps(config = {}, { designPreview = false } = {
     uiDocument: uiDocument || null,
     protocolVersion: uiDocument ? UI_DOCUMENT_PROTOCOL_VERSION : null,
     // 列表自由布局 / 模型：门户与 GridBlockRenderer 据此决定是否改走 RuntimeListGridFlow
-    pageSchema: config.pageSchema && typeof config.pageSchema === 'object' ? config.pageSchema : null,
-    modelSchema: config.modelSchema && typeof config.modelSchema === 'object' ? config.modelSchema : null,
+    pageSchema: resolveConfigSchema(config.pageSchema),
+    modelSchema: resolveConfigSchema(config.modelSchema),
   }
   return applyEmbeddedTreeTableRuntimeProps(baseProps, config, { designPreview })
+}
+
+function resolveTreeAddChildProps(config, options) {
+  const layoutType = String(config.layoutType || options.layoutType || '')
+  if (layoutType === 'tree-crud' && !isTreeEnabledFlag(options.treeConfig?.enabled))
+    return { enableTreeAddChild: false }
+
+  return typeof options.enableTreeAddChild === 'boolean'
+    ? { enableTreeAddChild: options.enableTreeAddChild }
+    : {}
+}
+
+function resolveConfigSchema(schema) {
+  return schema && typeof schema === 'object' ? schema : null
 }
 
 /**
@@ -874,12 +881,7 @@ export function applyBuiltinRowActionsToColumns(columns = [], builtinRowActions 
   const visibleKeys = new Set(visibleBuiltins.map(item => String(item.key).toLowerCase()))
   const labelByKey = new Map(visibleBuiltins.map(item => [String(item.key).toLowerCase(), item]))
   return (Array.isArray(columns) ? columns : []).map((column) => {
-    const key = String(column?.prop || column?.key || column?.dataIndex || '').trim().toLowerCase()
-    const title = String(column?.label || column?.title || '').trim()
-    const isAction = ['action', 'actions', 'operation', 'operations'].includes(key)
-      || column?.type === 'action'
-      || title === '操作'
-    if (!isAction || !Array.isArray(column.actions))
+    if (!isActionColumn(column) || !Array.isArray(column.actions))
       return column
     const customs = column.actions.filter(action => !isBuiltinRowActionKey(action?.key))
     const builtins = visibleBuiltins.map((item) => {
@@ -948,12 +950,7 @@ export function enrichActionColumnWithRowActions(columns = [], rowActions = []) 
   if (!extras.length)
     return Array.isArray(columns) ? columns : []
   return (Array.isArray(columns) ? columns : []).map((column) => {
-    const key = String(column?.prop || column?.key || column?.dataIndex || '').trim().toLowerCase()
-    const title = String(column?.label || column?.title || '').trim()
-    const isAction = ['action', 'actions', 'operation', 'operations'].includes(key)
-      || column?.type === 'action'
-      || title === '操作'
-    if (!isAction)
+    if (!isActionColumn(column))
       return column
     const existing = Array.isArray(column.actions) ? column.actions : []
     const existingKeys = new Set(existing.map(item => String(item?.key || item?.actionCode || '').trim().toUpperCase()).filter(Boolean))
@@ -1304,37 +1301,16 @@ export function applyDesignerVisibilityToFields(fields = [], formDesignerSchema 
 
 function collectDesignerFieldVisibility(formDesignerSchema) {
   const map = new Map()
-  if (!formDesignerSchema || typeof formDesignerSchema !== 'object')
-    return map
-
-  let schema = formDesignerSchema
-  if (Array.isArray(formDesignerSchema.forms) && formDesignerSchema.forms.length) {
-    const defaultFormKey = formDesignerSchema.defaultFormKey
-      || formDesignerSchema.settings?.defaultFormKey
-    const form = formDesignerSchema.forms.find(item => item?.formKey === defaultFormKey)
-      || formDesignerSchema.forms[0]
-    schema = form?.schema || form || {}
-  }
-
-  const walk = (nodes = []) => {
-    ;(Array.isArray(nodes) ? nodes : []).forEach((component) => {
-      if (!component || typeof component !== 'object')
-        return
-      const code = String(component.fieldBinding?.fieldCode || component.field || component.fieldCode || '').trim()
-      const visibility = component.visibility && typeof component.visibility === 'object'
-        ? component.visibility
-        : null
-      if (code && visibility) {
-        map.set(code, {
-          hidden: visibility.hidden === true,
-          readonly: visibility.readonly === true,
-        })
-      }
-      if (Array.isArray(component.children) && component.children.length)
-        walk(component.children)
+  for (const component of flattenDesignerFieldComponents(formDesignerSchema)) {
+    const visibility = component.visibility
+    if (!visibility || typeof visibility !== 'object')
+      continue
+    const code = String(component.fieldBinding?.fieldCode || component.field || component.fieldCode || '').trim()
+    map.set(code, {
+      hidden: visibility.hidden === true,
+      readonly: visibility.readonly === true,
     })
   }
-  walk(schema.components || schema.settings?.components || [])
   return map
 }
 

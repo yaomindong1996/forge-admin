@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mdframe.forge.starter.core.exception.BusinessException;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 import org.springframework.stereotype.Component;
@@ -107,81 +108,103 @@ public class SkillPackageArchive {
         if (bytes == null || bytes.length == 0 || bytes.length > ZIP_LIMIT) {
             throw invalid("技能压缩包超过限制");
         }
-        var files = new TreeMap<String, FileContent>();
-        var paths = new HashSet<String>();
-        int total = 0;
-        int entries = 0;
         try (var channel = new SeekableInMemoryByteChannel(bytes);
              var zip = ZipFile.builder().setSeekableByteChannel(channel).setCharset(StandardCharsets.UTF_8).get()) {
-            var iterator = zip.getEntries();
-            while (iterator.hasMoreElements()) {
-                var entry = iterator.nextElement();
-                int kind = entry.getUnixMode() & 0170000;
-                if (++entries > MAX_ENTRIES
-                        || (kind != 0 && kind != 0100000 && kind != 0040000)
-                        || entry.isUnixSymlink()
-                        || !zip.canReadEntryData(entry)
-                        || entry.getGeneralPurposeBit().usesEncryption()) {
-                    throw invalid("技能包条目、链接或加密格式不可接受");
-                }
-                String rawName = StandardCharsets.UTF_8.newDecoder()
-                        .onMalformedInput(CodingErrorAction.REPORT)
-                        .onUnmappableCharacter(CodingErrorAction.REPORT)
-                        .decode(ByteBuffer.wrap(entry.getRawName()))
-                        .toString();
-                if (!rawName.equals(entry.getName())) {
-                    throw invalid("技能文件路径编码或规范化不一致");
-                }
-                String path = path(rawName, entry.isDirectory());
-                if (!paths.add(path.toLowerCase(Locale.ROOT))) {
-                    throw invalid("技能包存在重复文件或路径大小写冲突");
-                }
-                if (entry.isDirectory()) {
-                    continue;
-                }
-                if (files.size() >= MAX_FILES || entry.getSize() < 0 || entry.getSize() > FILE_LIMIT) {
-                    throw invalid("技能包文件过多或单文件过大");
-                }
-                if (!textPath(path)) {
-                    continue;
-                }
-                byte[] data;
-                try (var input = zip.getInputStream(entry)) {
-                    data = input.readNBytes(FILE_LIMIT + 1);
-                }
-                if (data.length > FILE_LIMIT || data.length != entry.getSize()
-                        || (total += data.length) > TOTAL_LIMIT
-                        || entry.getCompressedSize() < 0
-                        || data.length > Math.max(1, entry.getCompressedSize()) * 100L) {
-                    throw invalid("技能包展开大小或压缩比超限");
-                }
-                var crc = new CRC32();
-                crc.update(data);
-                if (crc.getValue() != entry.getCrc()) {
-                    throw invalid("技能文件校验失败");
-                }
-                String content;
-                try {
-                    content = StandardCharsets.UTF_8.newDecoder()
-                            .onMalformedInput(CodingErrorAction.REPORT)
-                            .onUnmappableCharacter(CodingErrorAction.REPORT)
-                            .decode(ByteBuffer.wrap(data))
-                            .toString();
-                } catch (CharacterCodingException ex) {
-                    continue;
-                }
-                if (content.indexOf('\0') >= 0
-                        || content.chars().anyMatch(c -> c < 32 && c != '\n' && c != '\r' && c != '\t')) {
-                    continue;
-                }
-                files.put(path, new FileContent(path, content, sha256(data), data.length));
-            }
-            return assemble(unwrapRoot(files), sha256(bytes), total);
+            ArchiveFiles archive = readEntries(zip);
+            return assemble(unwrapRoot(archive.files()), sha256(bytes), archive.totalBytes());
         } catch (BusinessException ex) {
             throw ex;
         } catch (Exception ex) {
             throw invalid("技能ZIP格式、校验或UTF8编码无效");
         }
+    }
+
+    private record ArchiveFiles(SortedMap<String, FileContent> files, int totalBytes) {}
+
+    private ArchiveFiles readEntries(ZipFile zip) throws IOException {
+        var files = new TreeMap<String, FileContent>();
+        var paths = new HashSet<String>();
+        int total = 0;
+        int entries = 0;
+        var iterator = zip.getEntries();
+        while (iterator.hasMoreElements()) {
+            var entry = iterator.nextElement();
+            validateZipEntry(zip, entry, ++entries);
+            String rawName = decodeUtf8(entry.getRawName());
+            if (!rawName.equals(entry.getName())) {
+                throw invalid("技能文件路径编码或规范化不一致");
+            }
+            String path = path(rawName, entry.isDirectory());
+            if (!paths.add(path.toLowerCase(Locale.ROOT))) {
+                throw invalid("技能包存在重复文件或路径大小写冲突");
+            }
+            if (entry.isDirectory()) {
+                continue;
+            }
+            if (files.size() >= MAX_FILES || entry.getSize() < 0 || entry.getSize() > FILE_LIMIT) {
+                throw invalid("技能包文件过多或单文件过大");
+            }
+            if (!textPath(path)) {
+                continue;
+            }
+            byte[] data = readEntryData(zip, entry, TOTAL_LIMIT - total);
+            total += data.length;
+            String content = readText(data);
+            if (content != null) {
+                files.put(path, new FileContent(path, content, sha256(data), data.length));
+            }
+        }
+        return new ArchiveFiles(files, total);
+    }
+
+    private void validateZipEntry(ZipFile zip, ZipArchiveEntry entry, int count) {
+        int kind = entry.getUnixMode() & 0170000;
+        if (count > MAX_ENTRIES
+                || (kind != 0 && kind != 0100000 && kind != 0040000)
+                || entry.isUnixSymlink()
+                || !zip.canReadEntryData(entry)
+                || entry.getGeneralPurposeBit().usesEncryption()) {
+            throw invalid("技能包条目、链接或加密格式不可接受");
+        }
+    }
+
+    private byte[] readEntryData(ZipFile zip, ZipArchiveEntry entry, int remainingBytes) throws IOException {
+        byte[] data;
+        try (var input = zip.getInputStream(entry)) {
+            data = input.readNBytes(FILE_LIMIT + 1);
+        }
+        if (data.length > FILE_LIMIT || data.length != entry.getSize()
+                || data.length > remainingBytes || entry.getCompressedSize() < 0
+                || data.length > Math.max(1, entry.getCompressedSize()) * 100L) {
+            throw invalid("技能包展开大小或压缩比超限");
+        }
+        var crc = new CRC32();
+        crc.update(data);
+        if (crc.getValue() != entry.getCrc()) {
+            throw invalid("技能文件校验失败");
+        }
+        return data;
+    }
+
+    private String readText(byte[] data) {
+        String content;
+        try {
+            content = decodeUtf8(data);
+        } catch (CharacterCodingException ex) {
+            return null;
+        }
+        if (content.indexOf('\0') >= 0
+                || content.chars().anyMatch(c -> c < 32 && c != '\n' && c != '\r' && c != '\t')) {
+            return null;
+        }
+        return content;
+    }
+
+    private String decodeUtf8(byte[] data) throws CharacterCodingException {
+        return StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(data)).toString();
     }
 
     public PackageContent stored(String manifestJson, List<FileContent> source) {
@@ -361,18 +384,29 @@ public class SkillPackageArchive {
     }
 
     private void validate(Manifest m) {
-        if (m.schemaVersion() != 1 || !code(m.code()) || m.name() == null || m.name().isBlank()
-                || m.name().length() > 80
-                || m.description() == null || m.description().length() > 1000
-                || !version(m.version()) || m.contractVersion() == null || m.contractVersion().length() > 32
-                || !"SKILL.md".equals(m.instructionsPath())
-                || m.runtimeKinds() == null || m.runtimeKinds().isEmpty() || m.runtimeKinds().size() > 3
-                || new HashSet<>(m.runtimeKinds()).size() != m.runtimeKinds().size()
-                || !Set.of("simple_chat", "agent_harness", "graph_workflow").containsAll(m.runtimeKinds())
+        if (!validManifestIdentity(m) || !validRuntimeKinds(m.runtimeKinds())
                 || m.dependencies() == null || m.dependencies().size() > 16
                 || m.nodes() == null || m.nodes().size() > 16) {
             throw invalid("技能清单字段、入口、版本或运行类型无效");
         }
+        validateDependencies(m);
+        validateNodeRequirements(m.nodes());
+    }
+
+    private boolean validManifestIdentity(Manifest m) {
+        return m.schemaVersion() == 1 && code(m.code()) && m.name() != null && !m.name().isBlank()
+                && m.name().length() <= 80 && m.description() != null && m.description().length() <= 1000
+                && version(m.version()) && m.contractVersion() != null && m.contractVersion().length() <= 32
+                && "SKILL.md".equals(m.instructionsPath());
+    }
+
+    private boolean validRuntimeKinds(List<String> runtimeKinds) {
+        return runtimeKinds != null && !runtimeKinds.isEmpty() && runtimeKinds.size() <= 3
+                && new HashSet<>(runtimeKinds).size() == runtimeKinds.size()
+                && Set.of("simple_chat", "agent_harness", "graph_workflow").containsAll(runtimeKinds);
+    }
+
+    private void validateDependencies(Manifest m) {
         var dependencies = new HashSet<String>();
         for (var d : m.dependencies()) {
             if (d == null || !code(d.code()) || !version(d.version())
@@ -381,8 +415,11 @@ public class SkillPackageArchive {
                 throw invalid("技能依赖须为不重复的精确版本和摘要");
             }
         }
+    }
+
+    private void validateNodeRequirements(List<NodeRequirement> requirements) {
         var nodes = new HashSet<String>();
-        for (var n : m.nodes()) {
+        for (var n : requirements) {
             if (n == null || n.type() == null || !n.type().matches("[A-Z][A-Z0-9_]{0,63}")
                     || n.version() == null || !n.version().matches("[0-9]{1,6}") || !nodes.add(n.type())) {
                 throw invalid("节点要求须为不重复的类型和精确版本");

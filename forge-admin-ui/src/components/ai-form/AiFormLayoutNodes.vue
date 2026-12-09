@@ -448,7 +448,7 @@ function isFieldNode(node = {}) {
 
 function resolveNodeSpan(node = {}) {
   const cols = Math.max(1, Number(props.gridCols) || 1)
-  if (isRowNode(node) || isCardNode(node) || isTabsNode(node) || isCollapseNode(node) || isCrudNode(node) || isSubTableNode(node) || isSectionTitleNode(node) || isGroupTitleNode(node))
+  if (isRowNode(node) || isCardNode(node) || isTabsNode(node) || isCollapseNode(node) || isFullWidthContentNode(node))
     return cols
   const raw = Number(node.layout?.span || node.props?.span || node.span)
   if (isTableNode(node))
@@ -477,6 +477,10 @@ function resolveNodeKey(node = {}) {
   // 设计器 schema 的组件 id 由 normalizeFormDesignerSchema 保证唯一；无 id 的手写 schema
   // 仍回退 field，与历史行为一致。
   return node.key || node.id || node.field || `${node.nodeType || node.type || 'node'}_${node.label || ''}`
+}
+
+function isFullWidthContentNode(node) {
+  return isCrudNode(node) || isSubTableNode(node) || isSectionTitleNode(node) || isGroupTitleNode(node)
 }
 
 function resolveGap(value, fallback) {

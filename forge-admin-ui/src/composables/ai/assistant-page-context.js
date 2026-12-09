@@ -51,6 +51,12 @@ export function hasApplicationPermission(user, permission, code) {
   return codes.has('**') || codes.has('*:*:*') || codes.has(code)
 }
 
+function isNavigableGuideMenu(item, path, routes) {
+  return item.type === 'menu' && routes.has(path) && isInternalGuidePath(item.path)
+    && !item.meta?.isExternal && Number(item.ssoEnabled) !== 1 && !item.meta?.ssoTargetClient
+    && !['_blank', 'blank'].includes(item.openTarget) && !/report/i.test(item.clientCode || '')
+}
+
 export function assistantPageDirectory(permission, user) {
   if (!user?.userId || !permission?.menuDataLoaded)
     return []
@@ -63,9 +69,7 @@ export function assistantPageDirectory(permission, user) {
       const trail = title ? [...parents, title] : parents
       const path = routePath(item.path)
       const id = String(item.key ?? item.id ?? '')
-      if (id && title && item.type === 'menu' && routes.has(path) && isInternalGuidePath(item.path)
-        && !item.meta?.isExternal && Number(item.ssoEnabled) !== 1 && !item.meta?.ssoTargetClient
-        && !['_blank', 'blank'].includes(item.openTarget) && !/report/i.test(item.clientCode || '')) {
+      if (id && title && isNavigableGuideMenu(item, path, routes)) {
         entries.push({ id, title, trail, path, menu: item })
       }
       visit(item.children, trail)
@@ -84,19 +88,23 @@ export function assistantPageDirectory(permission, user) {
   return entries
 }
 
+function resolveAssistantPageEntry(route, entries, path, applicationRuntime) {
+  const exact = entries.filter(entry => entry.path === path)
+  const menuKey = String(route.query?.menuKey ?? route.query?.menuResourceId ?? '')
+  return exact.find(entry => entry.id === menuKey) || (exact.length === 1 ? exact[0] : null)
+    || (applicationRuntime ? entries.find(entry => entry.id === menuKey && entry.path.startsWith('/app-center/app/')) : null)
+    || entries.find(entry => entry.id === String(route.meta?.parentKey))
+    || entries.filter(entry => path.startsWith(`${entry.path}/`)).sort((a, b) => b.path.length - a.path.length)[0]
+}
+
 export function currentAssistantPage(route, entries) {
   if (!route?.path || !isInternalGuidePath(route.path))
     return null
   const path = routePath(route.path)
   if (path === '/')
     return { path, scope: route.fullPath, title: '首页', trail: ['首页'] }
-  const exact = entries.filter(entry => entry.path === path)
-  const menuKey = String(route.query?.menuKey ?? route.query?.menuResourceId ?? '')
   const applicationRuntime = /^\/app-center\/application\/[^/]+\/runtime(?:\/|$)/.test(path)
-  const bound = exact.find(entry => entry.id === menuKey) || (exact.length === 1 ? exact[0] : null)
-    || (applicationRuntime ? entries.find(entry => entry.id === menuKey && entry.path.startsWith('/app-center/app/')) : null)
-    || entries.find(entry => entry.id === String(route.meta?.parentKey))
-    || entries.filter(entry => path.startsWith(`${entry.path}/`)).sort((a, b) => b.path.length - a.path.length)[0]
+  const bound = resolveAssistantPageEntry(route, entries, path, applicationRuntime)
   const menuBound = bound?.path === path || (applicationRuntime && bound?.path.startsWith('/app-center/app/'))
   const subpage = menuBound ? '' : displayLabel(route.meta?.title)
   const title = subpage || bound?.title

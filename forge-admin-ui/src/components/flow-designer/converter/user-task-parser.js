@@ -24,14 +24,6 @@ import {
   getTextContent,
 } from './xml-utils.js'
 
-const DOLLAR = '$'
-const STATIC_ASSIGNEES = new Set([
-  `${DOLLAR}{initiator}`,
-  `${DOLLAR}{initiatorLeader}`,
-  `${DOLLAR}{deptManager}`,
-  `${DOLLAR}{hr}`,
-])
-
 const DEFAULT_PERMISSIONS = Object.freeze({
   allowApprove: true,
   allowReject: true,
@@ -215,13 +207,7 @@ function applyAssignee(el, config) {
       config.assignee = 'custom'
       config.assigneeUserId = extractLegacyFixedAssigneeUserId(assignee)
     }
-    else if (STATIC_ASSIGNEES.has(assignee)) {
-      config.assignee = assignee
-    }
-    else if (isSimpleVariableExpression(assignee)) {
-      config.assignee = assignee
-    }
-    else if (assignee.startsWith('${') && assignee.endsWith('}')) {
+    else if (isComputedAssigneeExpression(assignee)) {
       config.assignee = 'spel'
       config.assigneeExpr = assignee
     }
@@ -250,6 +236,10 @@ function applyAssignee(el, config) {
 
   if (assigneeType === 'spel')
     config.spelTemplate = spelTemplate
+}
+
+function isComputedAssigneeExpression(value) {
+  return value.startsWith('${') && value.endsWith('}') && !isSimpleVariableExpression(value)
 }
 
 function isSimpleVariableExpression(s) {

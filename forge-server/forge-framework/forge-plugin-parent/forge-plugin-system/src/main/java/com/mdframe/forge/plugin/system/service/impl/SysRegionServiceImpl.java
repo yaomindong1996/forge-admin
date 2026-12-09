@@ -156,7 +156,30 @@ public class SysRegionServiceImpl extends ServiceImpl<SysRegionMapper, SysRegion
             throw new BusinessException("上级区域不能选择自身");
         }
 
-        Integer level = dto.getLevel();
+        Integer level = resolveRegionLevel(parentCode, dto.getLevel());
+        if (level < REGION_LEVEL_MIN || level > REGION_LEVEL_MAX) {
+            throw new BusinessException("行政级别必须在" + REGION_LEVEL_MIN + "-" + REGION_LEVEL_MAX + "之间");
+        }
+
+        SysRegion existing = regionMapper.selectById(code);
+        if (updating) {
+            if (existing == null) {
+                throw new BusinessException("行政区划不存在");
+            }
+        } else if (existing != null) {
+            throw new BusinessException("行政区划编码已存在");
+        }
+
+        SysRegion region = new SysRegion();
+        BeanUtil.copyProperties(dto, region);
+        region.setCode(code);
+        region.setParentCode(parentCode);
+        region.setLevel(level);
+        region.setName(StrUtil.trim(dto.getName()));
+        return region;
+    }
+
+    private Integer resolveRegionLevel(String parentCode, Integer level) {
         if (parentCode == null) {
             if (level == null) {
                 level = REGION_LEVEL_MIN;
@@ -179,26 +202,7 @@ public class SysRegionServiceImpl extends ServiceImpl<SysRegionMapper, SysRegion
                 throw new BusinessException("行政级别必须为上级级别+1（期望 " + expectedLevel + "）");
             }
         }
-        if (level < REGION_LEVEL_MIN || level > REGION_LEVEL_MAX) {
-            throw new BusinessException("行政级别必须在" + REGION_LEVEL_MIN + "-" + REGION_LEVEL_MAX + "之间");
-        }
-
-        SysRegion existing = regionMapper.selectById(code);
-        if (updating) {
-            if (existing == null) {
-                throw new BusinessException("行政区划不存在");
-            }
-        } else if (existing != null) {
-            throw new BusinessException("行政区划编码已存在");
-        }
-
-        SysRegion region = new SysRegion();
-        BeanUtil.copyProperties(dto, region);
-        region.setCode(code);
-        region.setParentCode(parentCode);
-        region.setLevel(level);
-        region.setName(StrUtil.trim(dto.getName()));
-        return region;
+        return level;
     }
 
     private void afterRegionChanged() {

@@ -1,51 +1,45 @@
 /** ai/agent setup part 2. */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import {
-  agentAdd,
-  agentDelete,
-  agentGetById,
-  agentPage,
-  agentToolAdd,
-  agentToolDelete,
-  agentToolPage,
   agentToolUpdate,
-  agentUpdate,
-  contextConfigAdd,
-  contextConfigDelete,
-  contextConfigList,
-  contextConfigUpdate,
   agentSkillPackages,
   knowledgePage,
-  modelListByProvider,
-  providerPage,
-  routePolicyPage,
   skillAddAgentSkill,
   skillDeleteAgentSkill,
   skillGetAgentSkills,
   skillPage,
   streamAgentChat,
 } from '@/api/ai'
-import { useDict } from '@/composables/useDict'
+import { appendPreviewToolResult, completePreviewToolCall, createPreviewToolCall } from '@/composables/ai/agent-preview-tool-results'
 import { generateUUID } from '@/utils'
-import AgentConfigForm from '../components/AgentConfigForm.vue'
 export function applyAgentPagePart2(deps = {}) {
   const {
-    __impl, mut, addContextConfig, addTool, backToMarket, buildBaseAgentPayload, createDefaultExtraConfig, createEmptyAgent,
-    findAgentByCode, formatRelativeTime, formatTime, getAgentGradient, getAgentInitial, getAgentTools, getContextPreview, getMcpToolLabel,
-    getProviderDefaultModel, goToChat, handleAgentPageSizeChange, handleCreateAgent, handleDeleteAgent, handleEditAgent, handleOpenDesigner, handleOpenWorkbenchBaseSettings,
-    handlePendingPublishAction, handlePublishAgent, handlePublishMenuUpdate, handleSaveBaseInfo, handleSaveDraft, handleTogglePublish, hydrateAgentForm, loadAgentContexts,
-    loadAgentTools, loadAgents, loadModels, loadProviders, loadRoutePolicies, mergeBaseAgentPayload, openBaseModal, openWorkbench,
-    parseExtraConfig, parseKnowledgeIds, removeContextConfig, removeTool, resetAgentForm, resetBaseForm, resetModelParams, saveAgent,
-    serializeAgent, syncContextConfigs, toIdString, toNullableInteger, toNullableNumber, validateContextConfigs, router, viewMode,
-    agentLoading, saveLoading, publishLoading, modelLoading, toolModalVisible, contextModalVisible, agentTools, showAddTool,
-    newTool, toolLoading, allSkills, boundSkillIds, skillLoading, skillSaveLoading, knowledgeOptions, knowledgeLoading,
-    baseModalVisible, publishMenuVisible, baseSaveLoading, agentFormRef, baseFormRef, messageListRef, agentList, providerList,
-    modelList, routePolicyList, contextConfigs, deletedContextIds, expandedContextNames, chatMessages, chatInput, chatSending,
-    chatStatusText, sessionId, pagination, filter, baseMode, baseEditingAgent, defaultPrompt, agentForm,
-    modelParamEnabled, baseForm, statusFilterOptions, contextTypeOptions, reservedMcpToolOptions, baseRules, agentRules, providerOptions,
-    modelOptions, modelSelectionModeOptions, routePolicyOptions, selectedProviderName, selectedModelLabel, pageCount, baseModalTitle, enabledContextCount,
-    selectedMcpToolLabels, boundToolCount, suggestedQuestionCount, publishTimeText, openingStatement, previewMessages, suggestedQuestionList, canSendChat,
+    __impl,
+    mut,
+    formatTime,
+    loadAgentTools,
+    loadAgents,
+    loadProviders,
+    loadRoutePolicies,
+    toIdString,
+    toNullableInteger,
+    toNullableNumber,
+    toolModalVisible,
+    allSkills,
+    boundSkillIds,
+    skillLoading,
+    skillSaveLoading,
+    knowledgeOptions,
+    knowledgeLoading,
+    messageListRef,
+    chatMessages,
+    chatInput,
+    chatSending,
+    chatStatusText,
+    sessionId,
+    agentForm,
+    modelParamEnabled,
+    canSendChat,
   } = deps
   const boundSkillPackageLabels = ref([])
   const boundKnowledgeLabels = computed(() => {
@@ -304,6 +298,11 @@ export function applyAgentPagePart2(deps = {}) {
     const event = payload?.event || 'message'
     const data = payload?.data || {}
 
+    if (typeof event === 'string' && event.startsWith('TOOL_')) {
+      applyPreviewToolEvent(event, data, assistantMessage)
+      return
+    }
+
     switch (event) {
       case 'THINKING_BLOCK_DELTA': {
         if (!streamState.isReasoning) {
@@ -323,42 +322,6 @@ export function applyAgentPagePart2(deps = {}) {
         assistantMessage.content += data.text || ''
         chatStatusText.value = '生成中'
         break
-      case 'TOOL_CALL_START':
-        if (!Array.isArray(assistantMessage.toolCalls))
-          assistantMessage.toolCalls = []
-        assistantMessage.toolCalls.push({
-          callId: data.toolCallId || '',
-          name: data.tool || '工具',
-          label: data.label || data.tool || '工具',
-          source: data.source || '',
-          args: data.args ?? '',
-          result: '',
-          status: 'running',
-          error: '',
-        })
-        chatStatusText.value = data.label || data.tool ? `调用工具 ${data.label || data.tool}` : '调用工具'
-        break
-      case 'TOOL_RESULT_END': {
-        const tools = assistantMessage.toolCalls || []
-        const item = [...tools].reverse().find((t) => {
-          if (data.toolCallId && t.callId)
-            return t.callId === data.toolCallId
-          return t.name === data.tool && t.status === 'running'
-        })
-        if (item) {
-          item.status = data.success === false ? 'error' : 'done'
-          item.error = data.success === false ? '工具执行失败' : ''
-        }
-        break
-      }
-      case 'TOOL_RESULT_TEXT_DELTA':
-      case 'TOOL_RESULT_DATA_DELTA': {
-        const tools = assistantMessage.toolCalls || []
-        const item = [...tools].reverse().find(t => t.status === 'running')
-        if (item)
-          item.result = `${item.result || ''}${data.content || ''}`
-        break
-      }
       case 'HINT_BLOCK':
         if (data.hint)
           window.$message.info(data.hint)
@@ -373,6 +336,26 @@ export function applyAgentPagePart2(deps = {}) {
         break
       default:
         // PERSIST_META / AGENT_START / MODEL_CALL_START / MODEL_CALL_END 等：预览无需处理
+        break
+    }
+  }
+
+  function applyPreviewToolEvent(event, data, message) {
+    switch (event) {
+      case 'TOOL_CALL_START':
+        if (!Array.isArray(message.toolCalls))
+          message.toolCalls = []
+        message.toolCalls.push(createPreviewToolCall(data))
+        chatStatusText.value = data.label || data.tool ? `调用工具 ${data.label || data.tool}` : '调用工具'
+        break
+      case 'TOOL_RESULT_END':
+        completePreviewToolCall(message.toolCalls || [], data)
+        break
+      case 'TOOL_RESULT_TEXT_DELTA':
+      case 'TOOL_RESULT_DATA_DELTA':
+        appendPreviewToolResult(message.toolCalls || [], data.content)
+        break
+      default:
         break
     }
   }

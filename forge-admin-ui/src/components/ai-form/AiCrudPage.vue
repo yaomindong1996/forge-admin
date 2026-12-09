@@ -70,24 +70,8 @@
           v-if="showDefaultDetailContent"
           ref="formRef"
           v-model:value="formData"
-          :class="resolvedEditFormClass"
-          :style="editFormStyle"
-          :schema="modalFormSchema"
+          v-bind="recordFormProps"
           :grid-cols="tiledEditGridCols"
-          :label-width="editLabelWidth"
-          :label-placement="editLabelPlacement"
-          :label-align="editLabelAlign"
-          :size="editSize"
-          :x-gap="editXGap"
-          :y-gap="editYGap"
-          :show-feedback="editShowFeedback"
-          :enable-collapse="editEnableCollapse"
-          :max-visible-fields="editMaxVisibleFields"
-          :hide-section-nav="hideFormSectionNav"
-          :show-actions="false"
-          :readonly="isDetailMode"
-          :context="formContext"
-          :form-assets="formAssets"
           @update:value="handleFormValueUpdate"
         >
           <template v-for="slotName in formSlots" #[slotName]="slotProps">
@@ -399,25 +383,9 @@
                     v-if="showDefaultDetailContent"
                     ref="formRef"
                     v-model:value="formData"
-                    :class="resolvedEditFormClass"
-                    :style="editFormStyle"
-                    :schema="modalFormSchema"
+                    v-bind="recordFormProps"
                     :grid-cols="tiledEditGridCols"
-                    :label-width="editLabelWidth"
-                    :label-placement="editLabelPlacement"
-                    :label-align="editLabelAlign"
-                    :size="editSize"
-                    :x-gap="editXGap"
-                    :y-gap="editYGap"
-                    :show-feedback="editShowFeedback"
-                    :enable-collapse="editEnableCollapse"
-                    :max-visible-fields="editMaxVisibleFields"
-                    :hide-section-nav="hideFormSectionNav"
-                    :show-actions="false"
-                    :readonly="isDetailMode"
                     :field-permissions="fieldPermissions"
-                    :context="formContext"
-                    :form-assets="formAssets"
                     @update:value="handleFormValueUpdate"
                   >
                     <template v-for="slotName in formSlots" #[slotName]="slotProps">
@@ -467,25 +435,9 @@
                 <AiForm
                   ref="formRef"
                   v-model:value="formData"
-                  :class="resolvedEditFormClass"
-                  :style="editFormStyle"
-                  :schema="modalFormSchema"
+                  v-bind="recordFormProps"
                   :grid-cols="tiledEditGridCols"
-                  :label-width="editLabelWidth"
-                  :label-placement="editLabelPlacement"
-                  :label-align="editLabelAlign"
-                  :size="editSize"
-                  :x-gap="editXGap"
-                  :y-gap="editYGap"
-                  :show-feedback="editShowFeedback"
-                  :enable-collapse="editEnableCollapse"
-                  :max-visible-fields="editMaxVisibleFields"
-                  :hide-section-nav="hideFormSectionNav"
-                  :show-actions="false"
-                  :readonly="isDetailMode"
                   :field-permissions="fieldPermissions"
-                  :context="formContext"
-                  :form-assets="formAssets"
                   @update:value="handleFormValueUpdate"
                 >
                   <template v-for="slotName in formSlots" #[slotName]="slotProps">
@@ -595,24 +547,8 @@
               v-if="showDefaultDetailContent"
               ref="formRef"
               v-model:value="formData"
-              :class="resolvedEditFormClass"
-              :style="editFormStyle"
-              :schema="modalFormSchema"
+              v-bind="recordFormProps"
               :grid-cols="editGridCols"
-              :label-width="editLabelWidth"
-              :label-placement="editLabelPlacement"
-              :label-align="editLabelAlign"
-              :size="editSize"
-              :x-gap="editXGap"
-              :y-gap="editYGap"
-              :show-feedback="editShowFeedback"
-              :enable-collapse="editEnableCollapse"
-              :max-visible-fields="editMaxVisibleFields"
-              :hide-section-nav="hideFormSectionNav"
-              :show-actions="false"
-              :readonly="isDetailMode"
-              :context="formContext"
-              :form-assets="formAssets"
               @update:value="handleFormValueUpdate"
             >
               <template v-for="slotName in formSlots" #[slotName]="slotProps">
@@ -662,25 +598,9 @@
           <AiForm
             ref="formRef"
             v-model:value="formData"
-            :class="resolvedEditFormClass"
-            :style="editFormStyle"
-            :schema="modalFormSchema"
+            v-bind="recordFormProps"
             :grid-cols="editGridCols"
-            :label-width="editLabelWidth"
-            :label-placement="editLabelPlacement"
-            :label-align="editLabelAlign"
-            :size="editSize"
-            :x-gap="editXGap"
-            :y-gap="editYGap"
-            :show-feedback="editShowFeedback"
-            :enable-collapse="editEnableCollapse"
-            :max-visible-fields="editMaxVisibleFields"
-            :hide-section-nav="hideFormSectionNav"
-            :show-actions="false"
-            :readonly="isDetailMode"
             :field-permissions="fieldPermissions"
-            :context="formContext"
-            :form-assets="formAssets"
             @update:value="handleFormValueUpdate"
           >
             <!-- 透传表单插槽 -->
@@ -779,25 +699,9 @@
           <AiForm
             ref="formRef"
             v-model:value="formData"
-            :class="resolvedEditFormClass"
-            :style="editFormStyle"
-            :schema="modalFormSchema"
+            v-bind="recordFormProps"
             :grid-cols="editGridCols"
-            :label-width="editLabelWidth"
-            :label-placement="editLabelPlacement"
-            :label-align="editLabelAlign"
-            :size="editSize"
-            :x-gap="editXGap"
-            :y-gap="editYGap"
-            :show-feedback="editShowFeedback"
-            :enable-collapse="editEnableCollapse"
-            :max-visible-fields="editMaxVisibleFields"
-            :hide-section-nav="hideFormSectionNav"
-            :show-actions="false"
-            :readonly="isDetailMode"
             :field-permissions="fieldPermissions"
-            :context="formContext"
-            :form-assets="formAssets"
             @update:value="handleFormValueUpdate"
           >
             <!-- 透传表单插槽 -->
@@ -1045,6 +949,25 @@ export default {
       expose(api.aiCrudPageExposeApi)
     return {
       ...api,
+      recordFormProps: computed(() => ({
+        class: api.resolvedEditFormClass.value,
+        style: props.editFormStyle,
+        schema: api.modalFormSchema.value,
+        labelWidth: props.editLabelWidth,
+        labelPlacement: props.editLabelPlacement,
+        labelAlign: props.editLabelAlign,
+        size: props.editSize,
+        xGap: props.editXGap,
+        yGap: props.editYGap,
+        showFeedback: props.editShowFeedback,
+        enableCollapse: props.editEnableCollapse,
+        maxVisibleFields: props.editMaxVisibleFields,
+        hideSectionNav: props.hideFormSectionNav,
+        showActions: false,
+        readonly: api.isDetailMode.value,
+        context: api.formContext.value,
+        formAssets: props.formAssets,
+      })),
       canCreateRuntimeRecord: computed(() => canCreateRuntimeRecord(props)),
       canSubmitRuntimeForm: computed(() => api.modalStatus.value === 'edit' ? canEditRuntimeRecord(props) : canCreateRuntimeRecord(props)),
     }

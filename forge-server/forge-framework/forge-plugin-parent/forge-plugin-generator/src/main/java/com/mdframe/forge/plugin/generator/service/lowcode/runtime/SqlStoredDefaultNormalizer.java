@@ -20,8 +20,11 @@ public final class SqlStoredDefaultNormalizer {
     private static final Pattern MYSQL_BIT = Pattern.compile("^b'([01])'$", Pattern.CASE_INSENSITIVE);
     private static final Pattern QUOTED = Pattern.compile("^'(.*)'$|^\"(.*)\"$", Pattern.DOTALL);
     private static final Pattern NUMERIC = Pattern.compile("^-?\\d+(\\.\\d+)?$");
-    private static final Set<String> NUMERIC_TYPES = Set.of(
-            "tinyint", "smallint", "int", "integer", "bigint", "decimal", "numeric", "double", "float", "real", "number"
+    private static final Pattern TIMESTAMP_PRECISION = Pattern.compile("CURRENT_TIMESTAMP\\(\\d+\\)");
+    private static final Set<String> DEFAULT_EXPRESSIONS = Set.of(
+            "CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP()", "CURRENT_DATE", "CURRENT_DATE()",
+            "CURRENT_TIME", "CURRENT_TIME()", "NOW()", "LOCALTIMESTAMP", "LOCALTIMESTAMP()",
+            "SYSDATE", "SYSTIMESTAMP", "GETDATE()", "SYSDATETIME()"
     );
 
     private SqlStoredDefaultNormalizer() {
@@ -104,10 +107,6 @@ public final class SqlStoredDefaultNormalizer {
      * DDL 写出前准备：布尔→0/1，去掉库侧装饰；表达式原样返回；数字尽量转 Number。
      */
     public static Object prepareForDdl(Object raw) {
-        return prepareForDdl(raw, null);
-    }
-
-    public static Object prepareForDdl(Object raw, String sqlType) {
         if (raw == null) {
             return null;
         }
@@ -137,44 +136,32 @@ public final class SqlStoredDefaultNormalizer {
         if ("false".equalsIgnoreCase(stripped)) {
             return 0;
         }
-        if (isNumericSqlType(sqlType) || NUMERIC.matcher(stripped).matches()) {
-            if (NUMERIC.matcher(stripped).matches()) {
-                if (stripped.contains(".")) {
-                    return new BigDecimal(stripped);
-                }
-                try {
-                    long number = Long.parseLong(stripped);
-                    if (number >= Integer.MIN_VALUE && number <= Integer.MAX_VALUE) {
-                        return (int) number;
-                    }
-                    return number;
-                } catch (NumberFormatException ignored) {
-                    return stripped;
-                }
-            }
+        return NUMERIC.matcher(stripped).matches() ? parseNumericLiteral(stripped) : stripped;
+    }
+
+    public static Object prepareForDdl(Object raw, String sqlType) {
+        return prepareForDdl(raw);
+    }
+
+    private static Object parseNumericLiteral(String stripped) {
+        if (stripped.contains(".")) {
+            return new BigDecimal(stripped);
         }
-        return stripped;
+        try {
+            long number = Long.parseLong(stripped);
+            if (number >= Integer.MIN_VALUE && number <= Integer.MAX_VALUE) {
+                return (int) number;
+            }
+            return number;
+        } catch (NumberFormatException ignored) {
+            return stripped;
+        }
     }
 
     public static boolean isExpressionDefault(String value) {
         String normalized = StringUtils.defaultString(value).trim().toUpperCase(Locale.ROOT);
-        if (normalized.isEmpty()) {
-            return false;
-        }
-        return normalized.equals("CURRENT_TIMESTAMP")
-                || normalized.equals("CURRENT_TIMESTAMP()")
-                || normalized.matches("CURRENT_TIMESTAMP\\(\\d+\\)")
-                || normalized.equals("CURRENT_DATE")
-                || normalized.equals("CURRENT_DATE()")
-                || normalized.equals("CURRENT_TIME")
-                || normalized.equals("CURRENT_TIME()")
-                || normalized.equals("NOW()")
-                || normalized.equals("LOCALTIMESTAMP")
-                || normalized.equals("LOCALTIMESTAMP()")
-                || normalized.equals("SYSDATE")
-                || normalized.equals("SYSTIMESTAMP")
-                || normalized.equals("GETDATE()")
-                || normalized.equals("SYSDATETIME()")
+        return DEFAULT_EXPRESSIONS.contains(normalized)
+                || TIMESTAMP_PRECISION.matcher(normalized).matches()
                 || normalized.startsWith("NEXTVAL(")
                 || normalized.startsWith("B'")
                 || normalized.startsWith("X'");
@@ -206,11 +193,6 @@ public final class SqlStoredDefaultNormalizer {
 
     public static boolean sameTypeAlias(String expected, String actual) {
         return normalizeTypeAlias(expected).equals(normalizeTypeAlias(actual));
-    }
-
-    private static boolean isNumericSqlType(String sqlType) {
-        String alias = normalizeTypeAlias(sqlType);
-        return NUMERIC_TYPES.contains(alias) || alias.startsWith("decimal") || alias.startsWith("numeric");
     }
 
     private static String canonicalizeExpression(String value) {

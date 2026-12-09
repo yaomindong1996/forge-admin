@@ -20,10 +20,7 @@ public class SkillRuntimeFiles {
     private final AgentToolPermissionService permissions;
 
     public String read(ToolContext ctx, String code, String requestedPath) {
-        if (ctx == null || ctx.getTenantId() == null || ctx.getTenantId() <= 0
-                || ctx.getAgentId() == null || ctx.getAgentId() <= 0) {
-            throw new BusinessException("读取技能缺少可信执行身份");
-        }
+        validateRuntimeIdentity(ctx);
         if (!SkillPackageArchive.code(code)) {
             throw new BusinessException("请提供有效的技能编码");
         }
@@ -37,5 +34,12 @@ public class SkillRuntimeFiles {
             throw new BusinessException("此智能体已被禁止读取技能资料");
         }
         return packages.readRuntimeFile(ctx.getTenantId(), ctx.getAgentId(), code, path);
+    }
+
+    private void validateRuntimeIdentity(ToolContext ctx) {
+        if (ctx == null || ctx.getTenantId() == null || ctx.getTenantId() <= 0
+                || ctx.getAgentId() == null || ctx.getAgentId() <= 0) {
+            throw new BusinessException("读取技能缺少可信执行身份");
+        }
     }
 }

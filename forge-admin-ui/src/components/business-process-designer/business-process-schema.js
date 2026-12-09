@@ -221,21 +221,8 @@ export function validateBusinessProcessGraph(input) {
       validateConditionNode(node, issues)
     if (node.type === BUSINESS_PROCESS_NODE_TYPE.ACTION)
       validateActionNode(node, issues)
-    if (node.type === BUSINESS_PROCESS_NODE_TYPE.APPROVAL) {
-      const formMode = String(node.config?.formAsset?.formMode || node.config?.formAsset?.type || '').toUpperCase()
-      const statusField = String(node.config?.statusField || '')
-      if (formMode === 'BUSINESS_OBJECT_FORM' && !['flowStatus', 'flow_status'].includes(statusField)) {
-        // 降级为 WARNING：flowStatus 会在保存时由前后端自动补齐，不再阻塞编辑
-        const flowStatusWarning = issue(
-          'APPROVAL_FLOW_STATUS_REQUIRED',
-          '低代码审批需要绑定独立流程状态字段 flowStatus（保存时将自动创建）',
-          node.id,
-          `nodes.${node.id}.config.statusField`,
-        )
-        flowStatusWarning.level = 'WARNING'
-        issues.push(flowStatusWarning)
-      }
-    }
+    if (node.type === BUSINESS_PROCESS_NODE_TYPE.APPROVAL)
+      validateApprovalNode(node, issues)
     if (isBusinessProcessStartType(node.type))
       startNodes.push(node)
     if (node.type === BUSINESS_PROCESS_NODE_TYPE.END)
@@ -587,6 +574,22 @@ function validateActionNode(node, issues) {
       node.id,
       `nodes.${node.id}.config.fieldMappings`,
     ))
+  }
+}
+
+function validateApprovalNode(node, issues) {
+  const formMode = String(node.config?.formAsset?.formMode || node.config?.formAsset?.type || '').toUpperCase()
+  const statusField = String(node.config?.statusField || '')
+  if (formMode === 'BUSINESS_OBJECT_FORM' && !['flowStatus', 'flow_status'].includes(statusField)) {
+    // 降级为 WARNING：flowStatus 会在保存时由前后端自动补齐，不再阻塞编辑
+    const flowStatusWarning = issue(
+      'APPROVAL_FLOW_STATUS_REQUIRED',
+      '低代码审批需要绑定独立流程状态字段 flowStatus（保存时将自动创建）',
+      node.id,
+      `nodes.${node.id}.config.statusField`,
+    )
+    flowStatusWarning.level = 'WARNING'
+    issues.push(flowStatusWarning)
   }
 }
 

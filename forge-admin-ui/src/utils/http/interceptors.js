@@ -1,6 +1,7 @@
 import { nextTick } from 'vue'
 import { attachRequestGlobalLoading, finishRequestGlobalLoading } from '@/composables/useGlobalLoading'
 import { useAuthStore, usePermissionStore, useTabStore, useTenantStore } from '@/store'
+import { isSameRoutePath, normalizeRoutePath } from '@/utils/menu-route-path'
 import { cryptoConfig, decryptResponse, encryptRequest, matchPath, shouldEncrypt } from '@/utils/crypto'
 import { loadRuntimeCryptoConfig } from '@/utils/crypto/crypto-config'
 import { getSessionKey, initKeyExchange, resetKeyExchange } from '@/utils/crypto/key-exchange'
@@ -110,38 +111,6 @@ function normalizePageTitle(title = '') {
   if (!text)
     return ''
   return text.split('|')[0]?.trim() || text
-}
-
-function normalizeRoutePath(path) {
-  const value = String(path || '').trim()
-  const [pathWithoutHash] = value.split('#')
-  const [pathname] = pathWithoutHash.split('?')
-  const normalized = String(pathname || '').replace(/\/+/g, '/')
-  if (!normalized || normalized === '/')
-    return normalized
-  return normalized.startsWith('/') ? normalized : `/${normalized}`
-}
-
-/** 按路径段匹配，支持菜单里的 :param；不用动态 RegExp。 */
-function isSameRoutePath(menuPath, targetPath) {
-  const normalizedMenuPath = normalizeRoutePath(menuPath)
-  const normalizedTargetPath = normalizeRoutePath(targetPath)
-  if (!normalizedMenuPath || !normalizedTargetPath)
-    return false
-  if (normalizedMenuPath === normalizedTargetPath)
-    return true
-  if (!normalizedMenuPath.includes(':'))
-    return false
-  const menuSegments = normalizedMenuPath.split('/')
-  const targetSegments = normalizedTargetPath.split('/')
-  if (menuSegments.length !== targetSegments.length)
-    return false
-  return menuSegments.every((segment, index) => {
-    const targetSegment = targetSegments[index]
-    if (segment.startsWith(':'))
-      return Boolean(targetSegment)
-    return segment === targetSegment
-  })
 }
 
 function resolveCurrentPagePath() {
@@ -531,6 +500,29 @@ async function ensureEncryptionSession(config, axiosInstance, authStore) {
   }
 }
 
+function attachReplayHeaders(config) {
+  // 添加防重放参数
+  const enableReplay = cryptoConfig.enabled !== false && cryptoConfig?.enableReplay !== false
+  if (enableReplay && config.replay !== false) {
+    const url = config.url || ''
+    const path = url.split('?')[0]
+    const excludePaths = cryptoConfig?.replayExcludePaths || ['/auth/captcha', '/auth/captcha/**', '/auth/loginConfig', '/crypto/public-key']
+
+    let excluded = false
+    for (const pattern of excludePaths) {
+      if (matchPath(path, pattern)) {
+        excluded = true
+        break
+      }
+    }
+
+    if (!excluded) {
+      config.headers['X-Timestamp'] = Date.now().toString()
+      config.headers['X-Nonce'] = generateUUID()
+    }
+  }
+}
+
 /**
  * 请求拦截器
  */
@@ -568,26 +560,7 @@ async function reqResolve(config, axiosInstance) {
     // 显式加密的敏感请求在提交前重新同步，避免把加密信封绑定成空业务 DTO。
     await syncRuntimeCryptoConfigForExplicitRequest(config)
 
-    // 添加防重放参数
-    const enableReplay = cryptoConfig.enabled !== false && cryptoConfig?.enableReplay !== false
-    if (enableReplay && config.replay !== false) {
-      const url = config.url || ''
-      const path = url.split('?')[0]
-      const excludePaths = cryptoConfig?.replayExcludePaths || ['/auth/captcha', '/auth/captcha/**', '/auth/loginConfig', '/crypto/public-key']
-
-      let excluded = false
-      for (const pattern of excludePaths) {
-        if (matchPath(path, pattern)) {
-          excluded = true
-          break
-        }
-      }
-
-      if (!excluded) {
-        config.headers['X-Timestamp'] = Date.now().toString()
-        config.headers['X-Nonce'] = generateUUID()
-      }
-    }
+    attachReplayHeaders(config)
 
     // 显式加密接口必须先完成会话密钥协商，禁止在无密钥时降级成明文请求
     await ensureEncryptionSession(config, axiosInstance, authStore)

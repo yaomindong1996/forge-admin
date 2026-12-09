@@ -76,13 +76,7 @@ public class McpResourceManager {
     public ResourceViews.Connection save(McpConnectionSaveDTO dto) {
         Long tenant = tenant();
         McpDestinationPolicy.parse(dto.endpoint());
-        if (dto.bearerToken() != null
-                && (dto.bearerToken().chars().anyMatch(c -> c < 33 || c > 126) || dto.bearerToken().contains("****"))) {
-            throw new BusinessException("令牌包含无效字符，请粘贴原始令牌或留空保留原值");
-        }
-        if (dto.clearSecret() && dto.bearerToken() != null && !dto.bearerToken().isBlank()) {
-            throw new BusinessException("请勿同时填写和清除令牌");
-        }
+        validateCredentialUpdate(dto);
         McpConnection row;
         if (dto.id() == null) {
             if (dto.expectedRowVersion() != 0) {
@@ -131,6 +125,16 @@ public class McpResourceManager {
             row.setRowVersion(dto.expectedRowVersion() + 1);
         }
         return view(row, List.of());
+    }
+
+    private void validateCredentialUpdate(McpConnectionSaveDTO dto) {
+        if (dto.bearerToken() != null
+                && (dto.bearerToken().chars().anyMatch(c -> c < 33 || c > 126) || dto.bearerToken().contains("****"))) {
+            throw new BusinessException("令牌包含无效字符，请粘贴原始令牌或留空保留原值");
+        }
+        if (dto.clearSecret() && dto.bearerToken() != null && !dto.bearerToken().isBlank()) {
+            throw new BusinessException("请勿同时填写和清除令牌");
+        }
     }
 
     public McpConnection require(Long id) {

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Self-test for the quality gate. Proves, against the installed configuration:
-#   1. unchanged legacy debt passes          (clean tree, real baseline copy)
-#   2. new / worsened debt fails             (synthetic fixture over the threshold)
-#   3. stale baseline entries are removed    (injected entry -> check fails -> prune -> passes)
+#   1. existing debt passes the full regression check with a frozen baseline
+#   2. new debt fails even in frozen-baseline mode
+#   3. strict check detects a specific stale entry and passes after pruning the copy
 #
 # Works on a temporary copy of the baseline so the real one is never touched.
 # The copy is marked reviewed: the real baseline's review state is enforced by
@@ -62,16 +62,25 @@ ok()   { echo "  ✓ $1"; pass=$((pass+1)); }
 bad()  { echo "  ✗ $1"; fail=$((fail+1)); }
 
 echo "quality-gate self-test"
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p test_quality_gate_adapter.py
 
-# 1. legacy debt passes
-if run_gate check >/dev/null 2>&1; then ok "clean tree passes with the current baseline"; else bad "clean tree should pass (is the baseline reviewed and pruned?)"; fi
+# 1. Compare the whole tree with the current baseline. Test stale entries separately.
+if out="$(run_gate check --allow-stale 2>&1)"; then
+  ok "full regression check passes with the current baseline"
+else
+  printf '%s\n' "$out"
+  bad "full regression check should pass"
+fi
 
 # 2. new debt fails
 printf '%s\n' "$FIXTURE_BODY" > "$FIXTURE_PATH"
-if out="$(run_gate check 2>&1)"; then
+if out="$(run_gate check --allow-stale 2>&1)"; then
   bad "synthetic debt at $FIXTURE_PATH should fail check"
+elif [[ "$out" == *"$FIXTURE_PATH:"* ]]; then
+  ok "new debt fails and names $FIXTURE_PATH"
 else
-  if grep -q "$FIXTURE_PATH" <<<"$out"; then ok "new debt fails and names $FIXTURE_PATH"; else bad "check failed but did not name the fixture file"; fi
+  printf '%s\n' "$out"
+  bad "check failed without reporting the fixture"
 fi
 rm -f "$FIXTURE_PATH"
 
@@ -83,14 +92,31 @@ d["entries"]["deadbeefdeadbeef"] = {"check": "complexity", "rule": "complexity",
                                     "count": 1, "metric": 42, "sample": "stale fixture", "added_at": "1970-01-01T00:00:00+00:00", "reason": "self-test"}
 json.dump(d, open(p, "w"), indent=2)
 PY
-if run_gate check >/dev/null 2>&1; then bad "stale entry should fail check"; else ok "stale entry fails check"; fi
-run_gate baseline --prune >/dev/null 2>&1 || true
+if out="$(run_gate check 2>&1)"; then
+  bad "stale entry should fail strict check"
+elif [[ "$out" == *"src/__no_such_file__:"* && "$out" == *"stale baseline entr"* ]]; then
+  ok "strict check reports the stale fixture"
+else
+  printf '%s\n' "$out"
+  bad "strict check failed without reporting the stale fixture"
+fi
+if ! out="$(run_gate baseline --prune 2>&1)"; then
+  printf '%s\n' "$out"
+  bad "pruning the temporary baseline failed"
+  exit 1
+fi
+printf '  %s\n' "$out"
 if python3 -c 'import json,sys; sys.exit(0 if "deadbeefdeadbeef" not in json.load(open(sys.argv[1]))["entries"] else 1)' "$TMP_BASELINE"; then
   ok "prune removed the stale entry"
 else
   bad "prune did not remove the stale entry"
 fi
-if run_gate check >/dev/null 2>&1; then ok "check passes after prune"; else bad "check should pass after prune"; fi
+if out="$(run_gate check 2>&1)"; then
+  ok "full strict check passes with the pruned baseline copy"
+else
+  printf '%s\n' "$out"
+  bad "full strict check should pass after pruning the copy"
+fi
 
 echo "quality-gate self-test: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

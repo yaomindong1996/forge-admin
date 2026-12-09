@@ -75,45 +75,30 @@ const aliases = {
   bigmodel: 'zhipu',
 }
 
+const brandPatterns = [
+  ['deepseek', /deepseek/],
+  ['zhipu', /zhipu|智谱|chatglm|bigmodel/],
+  ['alibaba', /alibaba|dashscope|百炼|通义/],
+  ['openai', /openai/],
+  ['anthropic', /anthropic|claude/],
+  ['moonshot', /moonshot|kimi/],
+  ['minimax', /minimax/],
+  ['volcengine', /volc|火山|方舟/],
+  ['siliconflow', /silicon|硅基/],
+  ['baidu', /baidu|千帆|文心/],
+  ['tencent', /tencent|混元|hunyuan/],
+  ['xunfei', /xunfei|讯飞|spark|星火/],
+  ['google', /gemini|google/],
+  ['ollama', /ollama/],
+  ['vllm', /vllm/],
+  ['xinference', /xinference/],
+  ['azure', /azure/],
+  ['localai', /localai|local_ai|本地/],
+]
+
 function inferType(provider) {
   const raw = `${provider?.providerType || ''} ${provider?.templateKey || ''} ${provider?.name || ''} ${provider?.providerName || ''}`.toLowerCase()
-  if (/deepseek/.test(raw))
-    return 'deepseek'
-  if (/zhipu|智谱|chatglm|bigmodel/.test(raw))
-    return 'zhipu'
-  if (/alibaba|dashscope|百炼|通义/.test(raw))
-    return 'alibaba'
-  if (/openai/.test(raw))
-    return 'openai'
-  if (/anthropic|claude/.test(raw))
-    return 'anthropic'
-  if (/moonshot|kimi/.test(raw))
-    return 'moonshot'
-  if (/minimax/.test(raw))
-    return 'minimax'
-  if (/volc|火山|方舟/.test(raw))
-    return 'volcengine'
-  if (/silicon|硅基/.test(raw))
-    return 'siliconflow'
-  if (/baidu|千帆|文心/.test(raw))
-    return 'baidu'
-  if (/tencent|混元|hunyuan/.test(raw))
-    return 'tencent'
-  if (/xunfei|讯飞|spark|星火/.test(raw))
-    return 'xunfei'
-  if (/gemini|google/.test(raw))
-    return 'google'
-  if (/ollama/.test(raw))
-    return 'ollama'
-  if (/vllm/.test(raw))
-    return 'vllm'
-  if (/xinference/.test(raw))
-    return 'xinference'
-  if (/azure/.test(raw))
-    return 'azure'
-  if (/localai|local_ai|本地/.test(raw))
-    return 'localai'
-  return provider?.providerType || 'custom'
+  return brandPatterns.find(([, pattern]) => pattern.test(raw))?.[0] || provider?.providerType || 'custom'
 }
 
 const brand = computed(() => {

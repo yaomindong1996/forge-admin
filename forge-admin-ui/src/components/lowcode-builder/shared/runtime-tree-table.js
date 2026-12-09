@@ -21,7 +21,7 @@ export function isEmbeddedTreeTableRuntime(config = {}) {
   return true
 }
 
-function isTreeEnabledFlag(value) {
+export function isTreeEnabledFlag(value) {
   return value === true || value === 1 || value === '1' || value === 'true'
 }
 

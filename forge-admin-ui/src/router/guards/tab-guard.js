@@ -1,6 +1,7 @@
 import { usePermissionStore, useTabStore } from '@/store'
 import { isFlowTaskListPath } from '@/utils/flow-task-layout'
 import { isHomeTabPath } from '@/utils/home-path'
+import { isSameRoutePath, normalizeRoutePath } from '@/utils/menu-route-path'
 import { confirmDirtyTabs } from '@/utils/tab-interactions'
 
 export const EXCLUDE_TAB = ['/404', '/403', '/login', '/login/callback', '/mcp-authorize', '/']
@@ -24,38 +25,6 @@ function findTitleFromAllMenus(allMenus, targetPath, menuKey) {
   return found?.label || found?.name || null
 }
 
-function normalizeRoutePath(path) {
-  const value = String(path || '').trim()
-  const [pathWithoutHash] = value.split('#')
-  const [pathname] = pathWithoutHash.split('?')
-  const normalized = String(pathname || '').replace(/\/+/g, '/')
-  if (!normalized || normalized === '/')
-    return normalized
-  return normalized.startsWith('/') ? normalized : `/${normalized}`
-}
-
-/** 按路径段匹配，支持菜单里的 :param；不用动态 RegExp。 */
-function isSameRoutePath(menuPath, targetPath) {
-  const normalizedMenuPath = normalizeRoutePath(menuPath)
-  const normalizedTargetPath = normalizeRoutePath(targetPath)
-  if (!normalizedMenuPath || !normalizedTargetPath)
-    return false
-  if (normalizedMenuPath === normalizedTargetPath)
-    return true
-  if (!normalizedMenuPath.includes(':'))
-    return false
-  const menuSegments = normalizedMenuPath.split('/')
-  const targetSegments = normalizedTargetPath.split('/')
-  if (menuSegments.length !== targetSegments.length)
-    return false
-  return menuSegments.every((segment, index) => {
-    const targetSegment = targetSegments[index]
-    if (segment.startsWith(':'))
-      return Boolean(targetSegment)
-    return segment === targetSegment
-  })
-}
-
 function isGenericRuntimeTitle(title, path) {
   return path?.startsWith('/ai/crud-page/') && (!title || title === '业务页面')
 }
@@ -70,6 +39,38 @@ function shouldUpdateExistingTitle(existingTitle, nextTitle, path) {
   if (isBusinessRuntimePath(path))
     return isGenericRuntimeTitle(existingTitle, path) && !isGenericRuntimeTitle(nextTitle, path)
   return true
+}
+
+function resolveTabTitle(to, allMenus) {
+  // 1. 优先使用 route.meta.title（由 permission-guard 注册路由时设置）
+  let title = to.meta?.title
+  if (isBusinessRuntimePath(to.path) && to.query?.title)
+    title = String(to.query.title)
+  if (isGenericRuntimeTitle(title, to.path) && allMenus?.length) {
+    title = findTitleFromAllMenus(allMenus, to.path, to.query?.menuKey || to.query?.menuResourceId) || title
+  }
+
+  if (to.path === '/home' || isHomeTabPath(to.path)) {
+    title = '首页'
+  }
+
+  // 2. 从所有菜单（包括隐藏的）中查找中文名
+  if (!title && allMenus?.length) {
+    title = findTitleFromAllMenus(allMenus, to.path, to.query?.menuKey || to.query?.menuResourceId)
+  }
+  return title
+}
+
+async function resolveComponentTitle(component) {
+  if (!component)
+    return undefined
+  try {
+    const resolved = typeof component === 'function' ? await component() : component
+    return resolved?.default?.title || resolved?.title
+  }
+  catch (error) {
+    console.warn('无法读取组件 title:', error)
+  }
 }
 
 export function createTabGuard(router) {
@@ -104,42 +105,14 @@ export function createTabGuard(router) {
     const reuseByPathname = !!to.meta?.preserveOnQuery || isFlowTaskListPath(to.path)
     const identityKey = reuseByPathname ? to.path : path
 
-    // 1. 优先使用 route.meta.title（由 permission-guard 注册路由时设置）
-    let title = to.meta?.title
-    if (isBusinessRuntimePath(to.path) && to.query?.title)
-      title = String(to.query.title)
-    if (isGenericRuntimeTitle(title, to.path) && permissionStore.allMenus?.length) {
-      title = findTitleFromAllMenus(permissionStore.allMenus, to.path, to.query?.menuKey || to.query?.menuResourceId) || title
-    }
-
-    if (to.path === '/home' || isHomeTabPath(to.path)) {
-      title = '首页'
-    }
-
-    // 2. 从所有菜单（包括隐藏的）中查找中文名
-    if (!title && permissionStore.allMenus?.length) {
-      title = findTitleFromAllMenus(permissionStore.allMenus, to.path, to.query?.menuKey || to.query?.menuResourceId)
-    }
-
-    const icon = to.meta?.icon
-    const keepAlive = to.meta?.keepAlive
-
-    // 3. 尝试从组件中读取 title
+    let title = resolveTabTitle(to, permissionStore.allMenus)
     if (!title && to.matched.length > 0) {
       const component = to.matched[to.matched.length - 1].components?.default
-      if (component) {
-        try {
-          const resolvedComponent = typeof component === 'function' ? await component() : component
-          const componentTitle = resolvedComponent?.default?.title || resolvedComponent?.title
-          if (componentTitle) {
-            title = componentTitle
-          }
-        }
-        catch (e) {
-          console.warn('无法读取组件 title:', e)
-        }
-      }
+      if (component)
+        title = await resolveComponentTitle(component)
     }
+    const icon = to.meta?.icon
+    const keepAlive = to.meta?.keepAlive
 
     // 检查是否已存在相同 path 的 tab；首页 `/` 与 `/home` 视为同一页，避免品牌点击重复开 Tab
     const existingTab = tabStore.tabs.find(item => item.key === identityKey || item.path === path)

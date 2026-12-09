@@ -22,6 +22,19 @@ import { useModelImport } from '@/composables/ai/useModelImport'
 import { useDict } from '@/composables/useDict'
 import { useAuthStore, useUserStore } from '@/store'
 
+function unwrapResourcePage(response, errorMessage) {
+  if (response.code !== 200 || !response.data)
+    throw new Error(response.msg || errorMessage)
+  return response.data
+}
+
+function buildProviderSavePayload(form, isEdit) {
+  const payload = { ...form }
+  if (isEdit && !payload.apiKey?.trim())
+    delete payload.apiKey
+  return payload
+}
+
 export const useModelResourceStore = defineStore('useModelResourceStore', () => {
   const auth = useAuthStore()
   const user = useUserStore()
@@ -318,22 +331,12 @@ export const useModelResourceStore = defineStore('useModelResourceStore', () => 
       })
       if (requestId !== providerRequestId)
         return
-      if (res.code !== 200 || !res.data)
-        throw new Error(res.msg || '加载供应商失败')
-      providerList.value = res.data.records || []
+      const page = unwrapResourcePage(res, '加载供应商失败')
+      providerList.value = page.records || []
       for (const provider of providerList.value)
         providerNames.value[String(provider.id)] = provider.providerName
-      providerPagination.itemCount = Number(res.data.total || 0)
-      if (selectedProvider.value) {
-        const current = providerList.value.find(p => String(p.id) === String(selectedProvider.value.id))
-        if (current)
-          selectedProvider.value = current
-      }
-      if (selectedTemplate.value && !providerList.value.some(p => String(p.id) === String(selectedProvider.value?.id))) {
-        selectedProvider.value = providerList.value[0] || null
-        if (selectedProvider.value)
-          await loadModels()
-      }
+      providerPagination.itemCount = Number(page.total || 0)
+      await restoreProviderSelection()
     }
     catch (error) {
       if (requestId === providerRequestId)
@@ -342,6 +345,17 @@ export const useModelResourceStore = defineStore('useModelResourceStore', () => 
     finally {
       if (requestId === providerRequestId)
         providerLoading.value = false
+    }
+  }
+
+  async function restoreProviderSelection() {
+    const current = providerList.value.find(provider => String(provider.id) === String(selectedProvider.value?.id))
+    if (selectedProvider.value && current)
+      selectedProvider.value = current
+    if (selectedTemplate.value && !current) {
+      selectedProvider.value = providerList.value[0] || null
+      if (selectedProvider.value)
+        await loadModels()
     }
   }
 
@@ -361,11 +375,10 @@ export const useModelResourceStore = defineStore('useModelResourceStore', () => 
       const res = await fetchModelPage(query)
       if (requestId !== modelRequestId)
         return
-      if (res.code !== 200 || !res.data)
-        throw new Error(res.msg || '加载模型失败')
-      modelList.value = res.data.records || []
+      const page = unwrapResourcePage(res, '加载模型失败')
+      modelList.value = page.records || []
       Object.assign(appliedModelSearch, { modelType: query.modelType || null, modelName: query.modelName || '' })
-      modelPagination.itemCount = Number(res.data.total || 0)
+      modelPagination.itemCount = Number(page.total || 0)
       await hydrateProviderNames(modelList.value, requestId)
     }
     catch (error) {
@@ -566,10 +579,8 @@ export const useModelResourceStore = defineStore('useModelResourceStore', () => 
     providerModal.saving = true
     try {
       const isEdit = providerModal.isEdit
-      const payload = { ...providerModal.form }
+      const payload = buildProviderSavePayload(providerModal.form, isEdit)
       const wantDefault = payload.isDefault === '1'
-      if (isEdit && !payload.apiKey?.trim())
-        delete payload.apiKey
       const res = isEdit ? await providerUpdate(payload) : await providerAdd(payload)
       if (epoch !== expected)
         return
@@ -582,14 +593,7 @@ export const useModelResourceStore = defineStore('useModelResourceStore', () => 
       }
       window.$message.success(isEdit ? '更新成功' : '新增成功')
       forms.closeProvider()
-      await loadTemplates()
-      if (epoch !== expected)
-        return
-      const template = providerTemplates.value.find(t => t.featured && matchesProviderTemplate(t, payload.providerType))
-      if (!isEdit && template)
-        await handleSelectTemplate(template)
-      else
-        await loadProviders()
+      await refreshProviderCatalog(expected, isEdit, payload.providerType)
     }
     catch (e) {
       if (epoch === expected)
@@ -599,6 +603,17 @@ export const useModelResourceStore = defineStore('useModelResourceStore', () => 
       if (epoch === expected)
         providerModal.saving = false
     }
+  }
+
+  async function refreshProviderCatalog(expected, isEdit, providerType) {
+    await loadTemplates()
+    if (epoch !== expected)
+      return
+    const template = providerTemplates.value.find(t => t.featured && matchesProviderTemplate(t, providerType))
+    if (!isEdit && template)
+      await handleSelectTemplate(template)
+    else
+      await loadProviders()
   }
 
   async function handleDeleteProvider(id) {

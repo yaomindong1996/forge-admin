@@ -24,6 +24,33 @@ import {
   UI_DOCUMENT_UI_TYPES,
 } from '@/protocols/ui-document'
 import { normalizeMultiFormDesignerSchema } from '@/views/app-center/components/designer/form-first/formDesignerSchema'
+
+function normalizeNumberOption(value, fallback) {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : fallback
+}
+
+function resolveEditPresentation(designerLayout, options, cfg) {
+  const displayValue = (layoutKey, key, fallback) => designerLayout[layoutKey] || options[key] || cfg[key] || fallback
+  const configuredValue = (layoutKey, key) => designerLayout[layoutKey] ?? options[key] ?? cfg[key]
+  return {
+    detailModalWidth: displayValue('detailModalWidth', 'detailModalWidth', 'min(1080px, 92vw)'),
+    drawerPlacement: displayValue('drawerPlacement', 'drawerPlacement', 'right'),
+    editGridCols: displayValue('gridColumns', 'editGridCols', 1),
+    editLabelWidth: displayValue('labelWidth', 'editLabelWidth', 'auto'),
+    editLabelPlacement: displayValue('labelPlacement', 'editLabelPlacement', 'left'),
+    editLabelAlign: displayValue('labelAlign', 'editLabelAlign', 'right'),
+    editSize: displayValue('size', 'editSize', 'medium'),
+    editEnableCollapse: configuredValue('enableCollapse', 'editEnableCollapse') ?? false,
+    editMaxVisibleFields: normalizeNumberOption(configuredValue('maxVisibleFields', 'editMaxVisibleFields'), 6),
+    editShowFeedback: configuredValue('showFeedback', 'editShowFeedback') ?? true,
+    editFormClass: displayValue('formClass', 'editFormClass', ''),
+    editFormStyle: designerLayout.formStyle || options.editFormStyle || cfg.editFormStyle,
+    editXGap: normalizeNumberOption(configuredValue('columnGap', 'editXGap'), 12),
+    editYGap: normalizeNumberOption(configuredValue('rowGap', 'editYGap'), 8),
+  }
+}
+
 export function applyCrudPageViewPart2(props, emit, deps = {}) {
   const {
     __impl, mut, applyRuntimeColumnPresentation, applyRuntimeFieldGovernance, applyRuntimeFieldLength, applyRuntimeFieldValidation, applyRuntimeFormGovernance, buildRuntimeColumnRoute,
@@ -110,25 +137,12 @@ export function applyCrudPageViewPart2(props, emit, deps = {}) {
       tabWorkspace: options.tabWorkspace || cfg.tabWorkspace || {},
       modalType: resolveRuntimeModalType(formOpenMode, options, cfg, designerLayout),
       modalWidth: resolveRuntimeModalWidth(options, cfg, activeRuntimeFormProfile.value),
-      detailModalWidth: designerLayout.detailModalWidth || options.detailModalWidth || cfg.detailModalWidth || 'min(1080px, 92vw)',
-      drawerPlacement: designerLayout.drawerPlacement || options.drawerPlacement || cfg.drawerPlacement || 'right',
-      editGridCols: designerLayout.gridColumns || options.editGridCols || cfg.editGridCols || 1,
-      editLabelWidth: designerLayout.labelWidth || options.editLabelWidth || cfg.editLabelWidth || 'auto',
-      editLabelPlacement: designerLayout.labelPlacement || options.editLabelPlacement || cfg.editLabelPlacement || 'left',
-      editLabelAlign: designerLayout.labelAlign || options.editLabelAlign || cfg.editLabelAlign || 'right',
-      editSize: designerLayout.size || options.editSize || cfg.editSize || 'medium',
-      editEnableCollapse: designerLayout.enableCollapse ?? options.editEnableCollapse ?? cfg.editEnableCollapse ?? false,
-      editMaxVisibleFields: normalizeNumberOption(designerLayout.maxVisibleFields ?? options.editMaxVisibleFields ?? cfg.editMaxVisibleFields, 6),
-      editShowFeedback: designerLayout.showFeedback ?? options.editShowFeedback ?? cfg.editShowFeedback ?? true,
-      editFormClass: designerLayout.formClass || options.editFormClass || cfg.editFormClass || '',
-      editFormStyle: designerLayout.formStyle || options.editFormStyle || cfg.editFormStyle,
+      ...resolveEditPresentation(designerLayout, options, cfg),
       formAssets: activeRuntimeFormProfile.value.formAssets || options.formAssets || cfg.formAssets || [],
       fieldEvents: activeRuntimeFormProfile.value.governance?.fieldEvents || [],
       formInit: activeRuntimeFormProfile.value.governance?.formInit || {},
       offlineDraft: buildOfflineDraftConfig(cfg, options, activeRuntimeFormProfile.value),
       formRuntimeContext: buildFormRuntimeContext(),
-      editXGap: normalizeNumberOption(designerLayout.columnGap ?? options.editXGap ?? cfg.editXGap, 12),
-      editYGap: normalizeNumberOption(designerLayout.rowGap ?? options.editYGap ?? cfg.editYGap, 8),
       loadDetailOnEdit: options.loadDetailOnEdit ?? cfg.loadDetailOnEdit ?? true,
       searchGridCols: options.searchGridCols || cfg.searchGridCols || 4,
       hideAdd: !!options.hideAdd,
@@ -264,11 +278,6 @@ export function applyCrudPageViewPart2(props, emit, deps = {}) {
     if (typeof formulaConfig === 'string')
       return formulaConfig.trim().length > 0
     return typeof formulaConfig === 'object' && Object.keys(formulaConfig).length > 0
-  }
-
-  function normalizeNumberOption(value, fallback) {
-    const number = Number(value)
-    return Number.isFinite(number) ? number : fallback
   }
 
   function buildCrudHookHandlers(rules = {}) {

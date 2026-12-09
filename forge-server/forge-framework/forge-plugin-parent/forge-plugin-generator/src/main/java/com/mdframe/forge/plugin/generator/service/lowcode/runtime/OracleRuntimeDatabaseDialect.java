@@ -7,13 +7,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.stream.Collectors;
 
 /**
  * Oracle 运行时方言。
  */
 @Component
-public class OracleRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
+public class OracleRuntimeDatabaseDialect extends AbstractRuntimeDatabaseDialect {
 
     @Override
     public String dbType() {
@@ -173,57 +172,8 @@ public class OracleRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
     }
 
     @Override
-    public String primaryKeyConstraint(String tableName, String columnName) {
-        return "CONSTRAINT " + ddlIdentifier(normalizeObjectName("pk_" + tableName))
-            + " PRIMARY KEY (" + ddlIdentifier(columnName) + ")";
-    }
-
-    @Override
-    public String inlineIndexDefinition(IndexDefinition index) {
-        return null;
-    }
-
-    @Override
-    public String createTableSql(String tableName, List<String> definitions, String tableComment) {
-        return "CREATE TABLE " + ddlIdentifier(tableName) + " (\n  "
-            + String.join(",\n  ", definitions)
-            + "\n)";
-    }
-
-    @Override
-    public List<String> afterCreateTableSql(String tableName,
-                                            String tableComment,
-                                            List<DdlColumn> columns,
-                                            List<IndexDefinition> indexes) {
-        List<String> statements = new ArrayList<>();
-        if (StringUtils.isNotBlank(tableComment)) {
-            statements.add("COMMENT ON TABLE " + ddlIdentifier(tableName)
-                + " IS '" + escapeSqlComment(tableComment) + "'");
-        }
-        for (DdlColumn column : columns) {
-            if (StringUtils.isNotBlank(column.comment())) {
-                statements.add("COMMENT ON COLUMN " + ddlIdentifier(tableName) + "."
-                    + ddlIdentifier(column.columnName()) + " IS '" + escapeSqlComment(column.comment()) + "'");
-            }
-        }
-        for (IndexDefinition index : indexes) {
-            statements.add(addIndexSql(tableName, index));
-        }
-        return statements;
-    }
-
-    @Override
     public String addColumnSql(String tableName, DdlColumn column) {
         return "ALTER TABLE " + ddlIdentifier(tableName) + " ADD (" + columnDefinition(column) + ")";
-    }
-
-    @Override
-    public List<String> afterAddColumnSql(String tableName, DdlColumn column) {
-        if (StringUtils.isBlank(column.comment())) {
-            return List.of();
-        }
-        return List.of("COMMENT ON COLUMN " + ddlIdentifier(tableName) + "."
-            + ddlIdentifier(column.columnName()) + " IS '" + escapeSqlComment(column.comment()) + "'");
     }
 
     @Override
@@ -235,16 +185,6 @@ public class OracleRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
                 + ddlIdentifier(column.columnName()) + " IS '" + escapeSqlComment(column.comment()) + "'");
         }
         return statements;
-    }
-
-    @Override
-    public String addIndexSql(String tableName, IndexDefinition index) {
-        String columns = index.columns().stream()
-            .map(this::ddlIdentifier)
-            .collect(Collectors.joining(", "));
-        return "CREATE " + (index.unique() ? "UNIQUE " : "") + "INDEX "
-            + ddlIdentifier(normalizeObjectName(index.indexName())) + " ON "
-            + ddlIdentifier(tableName) + " (" + columns + ")";
     }
 
     @Override
@@ -364,7 +304,8 @@ public class OracleRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
         return "CLOB".equalsIgnoreCase(StringUtils.defaultString(sqlType).trim());
     }
 
-    private String normalizeObjectName(String value) {
+    @Override
+    protected String normalizeObjectName(String value) {
         String normalized = StringUtils.defaultString(value)
             .replaceAll("[^a-zA-Z0-9_]", "_")
             .replaceAll("_+", "_")
@@ -393,9 +334,5 @@ public class OracleRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
             return "TIMESTAMP";
         }
         return normalized;
-    }
-
-    private String escapeSqlComment(String value) {
-        return StringUtils.defaultString(value).replace("'", "''");
     }
 }

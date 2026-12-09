@@ -152,22 +152,35 @@ public class AiKnowledgeResourceProfiles {
         AiModel rerank = knowledge.getRerankModelId() == null
                 ? null : model(knowledge.getRerankModelId(), AiModelType.RERANK, tenant);
         AiProvider rerankProvider = rerank == null ? null : provider(rerank, tenant);
-        AiStoreInstance store = knowledge.getVectorStoreInstanceId() == null
-                ? null : stores.selectById(knowledge.getVectorStoreInstanceId());
+        AiStoreInstance store = requireVectorStore(knowledge.getVectorStoreInstanceId(), tenant);
+        validateDimension(knowledge.getDimensionOfVectorModel(), store);
+        validateChunkConfig(knowledge.getChunkConfigJson(), embedding);
+        return new Resources(embedding, embeddingProvider, rerank, rerankProvider, store);
+    }
+
+    private AiStoreInstance requireVectorStore(Long storeId, Long tenant) {
+        AiStoreInstance store = storeId == null
+                ? null : stores.selectById(storeId);
         if (store == null || !Objects.equals(tenant, store.getTenantId())
                 || !AiConstants.STATUS_NORMAL.equals(store.getStatus())
                 || (store.getDelFlag() != null && store.getDelFlag() != 0L)
                 || !STORE_CATEGORY_VECTOR.equals(store.getCategory())) {
             throw new BusinessException("向量存储不存在、已停用或不属于当前租户");
         }
-        Integer dimension = knowledge.getDimensionOfVectorModel();
+        return store;
+    }
+
+    private void validateDimension(Integer dimension, AiStoreInstance store) {
         if (dimension != null && (dimension < 1 || dimension > 65536
                 || (STORE_TYPE_PG_VECTOR.equals(store.getStoreType()) && dimension > 2000))) {
             throw new BusinessException("向量维度超出当前存储支持范围");
         }
+    }
+
+    private void validateChunkConfig(String chunkConfig, AiModel embedding) {
         JSONObject config;
         try {
-            config = JSON.parseObject(knowledge.getChunkConfigJson());
+            config = JSON.parseObject(chunkConfig);
         } catch (RuntimeException invalid) {
             throw new BusinessException("分段设置须为有效对象");
         }
@@ -181,7 +194,6 @@ public class AiKnowledgeResourceProfiles {
                 throw new BusinessException("分段字符上限或重叠长度超出范围；请减小分段，实际模型还会校验token限制");
             }
         }
-        return new Resources(embedding, embeddingProvider, rerank, rerankProvider, store);
     }
 
     private AiModel model(Long id, AiModelType expectedType, Long tenant) {

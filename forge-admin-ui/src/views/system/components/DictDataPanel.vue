@@ -93,6 +93,7 @@
 </template>
 
 <script setup>
+import { buildDictValueFields } from '@/utils/dict-value-fields'
 import { NTag } from 'naive-ui'
 import { computed, h, nextTick, onMounted, ref, watch } from 'vue'
 import { AiCrudPage } from '@/components/ai-form'
@@ -341,27 +342,7 @@ const editSchema = computed(() => buildSystemEditCards([
           readonly: true,
         },
       },
-      {
-        field: 'dictLabel',
-        label: '字典标签',
-        type: 'input',
-        rules: [{ required: true, message: '请输入字典标签', trigger: 'blur' }],
-        props: { placeholder: '请输入字典标签' },
-      },
-      {
-        field: 'dictValue',
-        label: '字典键值',
-        type: 'input',
-        rules: [{ required: true, message: '请输入字典键值', trigger: 'blur' }],
-        props: { placeholder: '请输入字典键值' },
-      },
-      {
-        field: 'dictSort',
-        label: '排序',
-        type: 'number',
-        defaultValue: 0,
-        props: { placeholder: '排序值', min: 0 },
-      },
+      ...buildDictValueFields(),
       {
         field: 'dictStatus',
         label: '状态',

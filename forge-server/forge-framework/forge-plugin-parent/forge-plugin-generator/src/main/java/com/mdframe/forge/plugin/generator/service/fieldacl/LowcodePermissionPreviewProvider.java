@@ -129,20 +129,11 @@ public class LowcodePermissionPreviewProvider implements RuntimePagePermissionPr
         String detailsReason = mode == PageMode.DETAIL || mode == PageMode.EDIT ? null
                 : StringUtils.firstNonBlank(entryReason,
                         mount.mobile() ? null : rowRestriction(options, "detail", "查看详情"));
-        String createReason = mode == PageMode.CREATE ? null : entryReason;
-        if (mode == PageMode.LIST && !mount.mobile()
-                && (options.path("hideAdd").asBoolean() || options.path("hideToolbar").asBoolean())) {
-            createReason = "页面未开启新增入口";
-        }
-        String editReason = mode == PageMode.DETAIL || mode == PageMode.EDIT ? null : entryReason;
-        if (editReason == null && !mount.mobile()) {
-            editReason = rowRestriction(options, "edit", "编辑");
-        }
+        String createReason = createRestriction(mode, mount.mobile(), options);
+        String editReason = editRestriction(mode, mount.mobile(), options);
         String removeReason = mount.mobile() ? "移动端页面未提供内置删除入口"
                 : StringUtils.firstNonBlank(entryReason, rowRestriction(options, "delete", "删除"));
-        String batchReason = mount.mobile() ? removeReason : StringUtils.firstNonBlank(entryReason,
-                options.path("hideBatchDelete").asBoolean() || options.path("hideToolbar").asBoolean()
-                        ? "页面未开启批量删除入口" : null);
+        String batchReason = mount.mobile() ? removeReason : batchDeleteRestriction(entryReason, options);
         List<Endpoint> editPrerequisites = mount.mobile() || options.path("loadDetailOnEdit").asBoolean(true)
                 ? List.of(DETAIL.endpoint(mount.configKey())) : List.of();
         String editCondition = mount.mobile() && mode == PageMode.LIST
@@ -160,6 +151,25 @@ public class LowcodePermissionPreviewProvider implements RuntimePagePermissionPr
                 AUDIT_REMOVE.describe(mount.configKey(), api,
                         StringUtils.firstNonBlank(removeReason, writeRestriction,
                                 options.path("dataAuditObjectId").asText().isBlank() ? "页面未配置删除审计" : null)));
+    }
+
+    private String createRestriction(PageMode mode, boolean mobile, JsonNode options) {
+        if (mode == PageMode.LIST && !mobile
+                && (options.path("hideAdd").asBoolean() || options.path("hideToolbar").asBoolean())) {
+            return "页面未开启新增入口";
+        }
+        return mode == PageMode.CREATE ? null : mode.nonListReason;
+    }
+
+    private String editRestriction(PageMode mode, boolean mobile, JsonNode options) {
+        String entryReason = mode == PageMode.DETAIL || mode == PageMode.EDIT ? null : mode.nonListReason;
+        return entryReason == null && !mobile ? rowRestriction(options, "edit", "编辑") : entryReason;
+    }
+
+    private String batchDeleteRestriction(String entryReason, JsonNode options) {
+        return StringUtils.firstNonBlank(entryReason,
+                options.path("hideBatchDelete").asBoolean() || options.path("hideToolbar").asBoolean()
+                        ? "页面未开启批量删除入口" : null);
     }
 
     private boolean formOnly(Mount mount, JsonNode options) {
@@ -239,11 +249,7 @@ public class LowcodePermissionPreviewProvider implements RuntimePagePermissionPr
         }
         var desktop = DESKTOP_PATH.matcher(route.getPath());
         if ("pc".equals(client) && desktop.matches()) {
-            String mode = route.getQueryParams().getFirst("runtimeOpenMode");
-            String pageKey = StringUtils.trimToNull(route.getQueryParams().getFirst("pageKey"));
-            PageMode pageMode = "CREATE_FORM".equalsIgnoreCase(mode) ? PageMode.CREATE
-                    : !StringUtils.defaultIfBlank(pageKey, "list").equals("list") ? PageMode.CUSTOM : PageMode.LIST;
-            return mount(route, desktop.group(1), false, pageMode);
+            return desktopMount(route, desktop.group(1));
         }
         String key = StringUtils.firstNonBlank(route.getQueryParams().getFirst("configKey"),
                 route.getQueryParams().getFirst("runtimeConfigKey"), route.getQueryParams().getFirst("pageConfigKey"));
@@ -255,6 +261,14 @@ public class LowcodePermissionPreviewProvider implements RuntimePagePermissionPr
             return mount(route, desktop.group(1), true, PageMode.LIST);
         }
         return null;
+    }
+
+    private Mount desktopMount(UriComponents route, String key) {
+        String mode = route.getQueryParams().getFirst("runtimeOpenMode");
+        String pageKey = StringUtils.trimToNull(route.getQueryParams().getFirst("pageKey"));
+        PageMode pageMode = "CREATE_FORM".equalsIgnoreCase(mode) ? PageMode.CREATE
+                : !StringUtils.defaultIfBlank(pageKey, "list").equals("list") ? PageMode.CUSTOM : PageMode.LIST;
+        return mount(route, key, false, pageMode);
     }
 
     private Mount mobileMount(UriComponents route, String key) {

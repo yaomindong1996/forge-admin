@@ -1,120 +1,116 @@
 /** AiCrudPage setup part 3. */
-import { NButton, NDropdown, NIcon, NProgress, NSwitch, NTag } from 'naive-ui'
-import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { crudConfigRender, customQueryExecute } from '@/api/ai'
-import { businessDocumentRuntimeBatch, businessFlowStartConfig, executeBusinessAction, resubmitBusinessDocumentFlow, withdrawBusinessDocumentFlow } from '@/api/business-app'
-import { businessProcessStartConfig, startBusinessProcess } from '@/api/business-process'
+import { nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
+import { customQueryExecute } from '@/api/ai'
+import { businessDocumentRuntimeBatch } from '@/api/business-app'
 import { dataAuditRemove } from '@/api/data-audit'
 import {
   applyDataAuditRemove,
   applyDataAuditSubmit,
   isAuditReasonRequiredError,
-  isDataAuditHistoryAvailable,
   promptAuditReason,
   readDataAuditMeta,
   resolveDataAuditRemovePlan,
-  shouldShowDataAuditHistory,
 } from '@/components/data-audit/data-audit-submit'
-import { useUserStore } from '@/store'
 import { request } from '@/utils'
 import { postEncrypt } from '@/utils/encrypt-request'
-import { collectInitiatorSelectSelections } from '@/utils/initiatorSelect'
-import {
-  isSwitchColumnConfig,
-  normalizeSwitchCellValue,
-  resolveSwitchColumnTexts,
-  resolveSwitchColumnValuePair,
-} from '../column-switch'
-import {
-  buildBusinessActionExecutePayload,
-  buildBusinessActionInitialData,
-  buildBusinessActionInputFormSchema,
-  buildChildRowActionContext,
-  createBusinessActionIdempotencyKey,
-  isRuntimeActionForPosition,
-  matchesRuntimeDisplayCondition,
-  resolveBusinessActionAttempt,
-  shouldHideProcessStartAction,
-  shouldShowDetailFlowHistory,
-  unwrapBusinessActionResult,
-} from '../../business-action-runtime'
-import { flattenRuntimeFormFields, useCrudFormula } from './useCrudFormula'
-import { useCrudImportExport } from './useCrudImportExport'
-import { useCrudPageHeight } from './useCrudPageHeight'
-import { useFlowActionFeedback } from './useFlowActionFeedback'
-import { useRecordFormLoader } from './useRecordFormLoader'
+
+
+
+
 import { canCreateRuntimeRecord, canDeleteRuntimeRecord, canEditRuntimeRecord } from '../runtime-operation-access'
 import { resolveFormInitRecordId } from '../../data-source-binding-runtime'
-import { normalizeExpandConfig, shouldExpandRow } from '../../expand-utils'
 import { isNumberFieldType } from '../../field-type-utils'
 import { resolveRuntimeDefaultValue } from '@/views/app-center/components/designer/forge-form-designer/field-default-value'
-import { isImageFileName, resolveFileRenderItems } from '../../file-render-utils'
-import { buildFormRuntimeContext } from '../../form-runtime-context'
-import {
-  createOfflineFormRuntime,
-  createOfflinePublishedSnapshot,
-} from '../../offline-form-runtime'
-import {
-  Add,
-  ArrowBackOutline,
-  CloseOutline,
-  CloudUploadOutline,
-  DownloadOutline,
-  EllipsisVertical,
-  PrintOutline,
-  RefreshOutline,
-  TimeOutline,
-  TrashOutline,
-} from '@vicons/ionicons5'
-import AuthImage from '@/components/common/AuthImage.vue'
-import SystemTableCell from '@/components/common/SystemTableCell.vue'
-import DictTag from '@/components/DictTag.vue'
-import AiCrudRowExpand from '../../AiCrudRowExpand.vue'
-import AiForm from '../../AiForm.vue'
+
+
+
+
 
 export function applyAiCrudPagePart3(props, emit, deps = {}) {
   const {
-    __impl, mut, isPrintRuntimeAction, resolveDetailActionIcon, renderActionColumn, mergeRuntimeActions, normalizeRuntimeAction, isStartFlowRuntimeHidden,
-    resolveRuntimeObjectCode, firstNonBlankText, sameAction, isActionDisabled, isFlowRelatedReadOnly, renderFlowRelationTags, actionDisabledReason, showActionDisabledMessage,
-    resolveActionDisplayLabel, resolveActionTextValue, handleCustomActionClick, hasRuntimePermission, matchDisplayCondition, resolveConditionValue, handleActionClick, handleConfiguredAction,
-    runBeforeRowAction, handleFormValueUpdate, isChildRowActionVisible, isChildRowActionLoading, handleChildRowAction, handleChildToolbarAction, submitChildToolbarAction, closeChildToolbarActionModal,
-    handleConfiguredActionSuccess, startProcessAction, startFlowAction, resolveDocumentRuntime, resolveMyTask, resubmitFlowAction, handleTaskAction, withdrawFlowAction,
-    submitFlowStartWithApprovers, submitFlowStartRequest, refreshCurrentDetailRuntime, callConfiguredApiAction, handleCommandAction, submitCommandAction, closeCommandActionModal, executeCommandAction,
-    normalizeCommandActionRuntimeConfig, buildCommandActionInitialData, parseActionConfig, sendConfiguredApiRequest, compactRequestOptions, buildConfiguredApiRequest, normalizeConfiguredApiConfig, parseConfiguredApiValue,
-    normalizeConfiguredApiMethod, normalizeConfiguredApiParam, resolveApiParamTarget, resolveActionParamRawValue, resolveObjectPathValue, replaceApiPathParam, setApiObjectValue, isEmptyApiParamValue,
-    isFalseLike, confirmConfiguredAction, getActionLoadingKey, isActionLoading, setActionLoading, setFlowActionPageLoading, buildActionTarget, resolveActionParamValue,
-    resolveSystemParamValue, resolveActionText, resolveTemplatePlaceholder, resolveButtonType, uniqueMainRecords, isUsableKeyValue, readBoolean, resolveRowKeyValue,
-    mergeHookRowWithOriginal, resolveFormDefaultValues, resolveSubmitDefaultParams, handleToolbarOverflowSelect, getColumnKey, isActionColumnConfig, shouldDefaultActionFixedRight, collectExpandSlots,
-    normalizeRowActions, findEditSchemaField, resolveColumnCompanionTextField, hasDynamicOptionSourceForColumn, resolveRowCompanionText, snakeToCamelKey, camelToSnakeKey, resolveColumnRender,
-    inlineSwitchUpdateKey, isInlineSwitchUpdating, setInlineSwitchUpdating, canInlineSwitchUpdate, renderInlineSwitchColumn, handleInlineSwitchUpdate, splitTableCellValues, buildDetailFallbackSchema,
-    toReadonlyField, refreshOfflineFormRuntime, resolveOfflineRecordId, readOfflineRecordVersion, resolveOfflineRecordVersion, offlineDraftPayload, saveOfflineDraft, scheduleOfflineDraftSave,
-    flushOfflineDraftSave, resetOfflineDraftSession, restoreOfflineDraft, isBrowserOffline, createOfflineReplayKey, appendOfflineSubmitIntent, confirmOfflineReplay, replayOfflineDraft,
-    loadOfflineCurrent, loadOfflinePublishedSnapshot, clearOfflineDraftAfterSubmit, handleBrowserOnline, resolveColumnWidth, callHook, resolveRuntimeConfigKey, parseApiConfig,
-    extractApiUrl, normalizeUrlParams, resolveUrlParamValues, stableSerialize, hasFilledSearchParams, getNestedValue, toFiniteNumber, extractListRows,
-    extractListTotal, loadRecordForm, loadDetailRuntime, applyApplicationProcessRuntimeSnapshot, applyDocumentRuntimeSnapshot, disposeFlowRuntimeRefresh, queueFlowRuntimeRefresh, importModalVisible,
-    hasImportTemplate, exportLoading, exportTaskDrawerVisible, exportTaskLoading, exportTasks, exportTaskDrawerWidth, showExportTaskEntry, activeExportTask,
-    exportTaskPaginationConfig, exportTaskColumns, handleShowImport, executeImport, handleImportSuccess, handleDownloadTemplate, handleExport, handleOpenExportTasks,
-    clearExportTaskPollTimer, isExportTaskRunning, resolveExportTaskStatusText, resolveExportTaskTagType, runtimeFormulaFields, runtimeFormulaCalculationEnabled, runtimeFormulaSignature, scheduleRuntimeFormulaCalculation,
-    refreshRuntimeFormulas, clearRuntimeFormulaTimers, crudRootRef, pageHeightStyle, router, route, userStore, slots,
-    searchRef, tableRef, formRef, childFormRef, commandActionFormRef, searchParams, dataSource, tableLoading,
-    selectedKeys, expandedRowKeys, customQueryPayload, customQueryFields, activeRenderMode, searchPanelVisible, pagination, modalVisible,
-    modalTitle, modalStatus, formData, childFormData, confirmLoading, currentRow, fieldEventLoadToken, inlineFormTabs,
-    activeInlineFormTabKey, INLINE_WORKSPACE_LIST_KEY, activeInlineWorkspaceKey, inlineFormHydrating, formOnlySubmitted, detailRuntime, detailRuntimeLoading, detailActiveTab,
-    actionLoadingKeys, flowActionPageLoading, flowActionPageLoadingText, flowStartApproverModalVisible, flowStartApproverSubmitting, flowStartApproverNodes, flowStartApproverSelections, flowStartApproverLabels,
-    flowStartApproverContext, commandActionModalVisible, commandActionSubmitting, commandActionFormData, commandActionContext, childToolbarActionModalVisible, childToolbarActionSubmitting, childToolbarActionContext,
-    childToolbarItemSelected, childToolbarQuantity, offlineFormRuntime, offlineDraftId, offlineBaseRecordVersion, offlineDraftNotice, offlineDraftHydrating, offlineReplayLoading,
-    commandActionTitle, commandActionFormSchema, commandActionFormContext, childToolbarActionTitle, childToolbarQuantityLabel, childToolbarItemOptions, childToolbarQuantityMax, visibleToolbarActions,
-    visibleDetailActions, visibleFormActions, maxActionButtons, rowKeyFn, tableRowKeyFn, resolvedCustomQueryConfigKey, toolbarOverflowOptions, toolbarDropdownOptions,
-    activeSourceColumns, formContext, normalizedExpandConfig, hasExpandConfig, resolvedResizable, inlineSwitchUpdatingMap, tableColumns,
-    isEmbeddedTreeTable, effectiveShowPagination, effectiveTableProps, collectEmbeddedTreeExpandKeys, paginationConfig,
-    searchSlots, tableSlots, formSlots, isDetailMode, resolvedFormOpenMode, usesInlineFormWorkspace, isTabWorkspaceMode, inlineWorkspaceVisible,
-    showInlineListPane, showInlineFormWorkspacePane, tiledEditGridCols, activeInlineFormTab, activeInlineFormTitle, inlineFormModeLabel, showInlineFormModeTag, resolvedTabWorkspace,
-    activeModalWidth, detailFlowTimelineVisible, detailFlowDiagramVisible, showDetailFlowTabs, dataAuditMeta, showDataChangeLogTab, showDetailExtraTabs, dataAuditObjectId,
-    dataAuditRecordId, dataAuditEnabled, dataAuditHistoryAvailable, visibleChildrenConfig, hasChildrenConfig, bottomChildrenConfig, hasBottomChildrenConfig, showDefaultDetailContent, showDefaultDetailChildren, normalizedDetailPanelConfig,
-    showDetailPanels, detailPanelRowKeyValue, hasSearchSchema, hasActiveListFilters, resolvedEmptyTitle, resolvedEmptyDescription, normalizedSearchSchema, modalFormSchema,
-    offlineReplayAvailable, resolvedFormOnlyTitle, resolvedEditFormClass, DEFAULT_SELECTION_COLUMN_WIDTH, DEFAULT_EXPAND_COLUMN_WIDTH, DEFAULT_ACTION_COLUMN_WIDTH, DEFAULT_DATA_COLUMN_WIDTH, TABLE_SCROLL_X_BUFFER,
-    computedScrollX, computedMaxHeight,
+    __impl,
+    mut,
+    handleConfiguredAction,
+    uniqueMainRecords,
+    isUsableKeyValue,
+    resolveRowKeyValue,
+    mergeHookRowWithOriginal,
+    resolveFormDefaultValues,
+    resolveSubmitDefaultParams,
+    refreshOfflineFormRuntime,
+    readOfflineRecordVersion,
+    saveOfflineDraft,
+    scheduleOfflineDraftSave,
+    flushOfflineDraftSave,
+    resetOfflineDraftSession,
+    restoreOfflineDraft,
+    isBrowserOffline,
+    appendOfflineSubmitIntent,
+    clearOfflineDraftAfterSubmit,
+    handleBrowserOnline,
+    callHook,
+    resolveRuntimeConfigKey,
+    parseApiConfig,
+    stableSerialize,
+    extractListRows,
+    extractListTotal,
+    loadRecordForm,
+    disposeFlowRuntimeRefresh,
+    clearExportTaskPollTimer,
+    runtimeFormulaFields,
+    runtimeFormulaCalculationEnabled,
+    runtimeFormulaSignature,
+    scheduleRuntimeFormulaCalculation,
+    refreshRuntimeFormulas,
+    clearRuntimeFormulaTimers,
+    route,
+    userStore,
+    searchRef,
+    tableRef,
+    formRef,
+    childFormRef,
+    searchParams,
+    dataSource,
+    tableLoading,
+    selectedKeys,
+    expandedRowKeys,
+    customQueryPayload,
+    customQueryFields,
+    activeRenderMode,
+    searchPanelVisible,
+    pagination,
+    modalVisible,
+    modalTitle,
+    modalStatus,
+    formData,
+    childFormData,
+    confirmLoading,
+    currentRow,
+    fieldEventLoadToken,
+    inlineFormTabs,
+    activeInlineFormTabKey,
+    INLINE_WORKSPACE_LIST_KEY,
+    activeInlineWorkspaceKey,
+    inlineFormHydrating,
+    formOnlySubmitted,
+    detailRuntime,
+    detailActiveTab,
+    offlineFormRuntime,
+    offlineDraftId,
+    offlineBaseRecordVersion,
+    offlineDraftNotice,
+    resolvedCustomQueryConfigKey,
+    isEmbeddedTreeTable,
+    effectiveShowPagination,
+    effectiveTableProps,
+    collectEmbeddedTreeExpandKeys,
+    isDetailMode,
+    usesInlineFormWorkspace,
+    isTabWorkspaceMode,
+    activeInlineFormTab,
+    resolvedTabWorkspace,
+    visibleChildrenConfig,
+    hasChildrenConfig,
   } = deps
 
   /**
@@ -991,20 +987,15 @@ export function applyAiCrudPagePart3(props, emit, deps = {}) {
     const formDataFromHook = await callHook('beforeRenderForm', null, data => data)
 
     // 合并默认值和钩子返回的数据
-    if (formDataFromHook && typeof formDataFromHook === 'object') {
-      if (hasChildrenConfig.value && isMasterDetailPayload(formDataFromHook)) {
-        formData.value = { ...initialData, ...resolveFormDefaultValues(), ...(formDataFromHook.main || {}), ...(presetValues || {}) }
-        childFormData.value = normalizeChildrenData(formDataFromHook.children)
-      }
-      else {
-        formData.value = { ...initialData, ...resolveFormDefaultValues(), ...formDataFromHook, ...(presetValues || {}) }
-        childFormData.value = buildInitialChildrenData()
-      }
+    const hookValues = formDataFromHook && typeof formDataFromHook === 'object' ? formDataFromHook : {}
+    const hasHookChildren = hasChildrenConfig.value && isMasterDetailPayload(hookValues)
+    formData.value = {
+      ...initialData,
+      ...resolveFormDefaultValues(),
+      ...(hasHookChildren ? hookValues.main : hookValues),
+      ...presetValues,
     }
-    else {
-      formData.value = { ...initialData, ...resolveFormDefaultValues(), ...(presetValues || {}) }
-      childFormData.value = buildInitialChildrenData()
-    }
+    childFormData.value = hasHookChildren ? normalizeChildrenData(hookValues.children) : buildInitialChildrenData()
 
     if (!presetValues)
       await restoreOfflineDraft('')
@@ -1515,18 +1506,7 @@ export function applyAiCrudPagePart3(props, emit, deps = {}) {
       const isEdit = modalStatus.value === 'edit'
 
       // 新增优先 create，兼容旧配置 add；二者都无时不要默认 add（会落到空 props.api → /dev-api 404）
-      let createKey = 'create'
-      if (!isEdit) {
-        if (props.apiConfig?.create) {
-          createKey = 'create'
-        }
-        else if (props.apiConfig?.add) {
-          createKey = 'add'
-        }
-        else {
-          createKey = 'create'
-        }
-      }
+      const createKey = !isEdit && !props.apiConfig?.create && props.apiConfig?.add ? 'add' : 'create'
 
       const idValue = isEdit ? resolveRowKeyValue(currentRow.value) : null
       if (isEdit && !isUsableKeyValue(idValue)) {
@@ -1560,27 +1540,9 @@ export function applyAiCrudPagePart3(props, emit, deps = {}) {
         return
       }
 
-      // 确定使用哪种请求方法
-      let requestMethod = method
-      // 如果方法明确指定为 postEncrypt，则使用加密请求，不管 isEncrypt 属性
-      const useEncrypt = method === 'postEncrypt' || (props.isEncrypt && method !== 'get')
-      if (useEncrypt) {
-        requestMethod = method === 'postEncrypt' ? 'postEncrypt' : method.toLowerCase()
-      }
-      else {
-        requestMethod = method.toLowerCase()
-      }
-
-      // 发送请求
-      let response
-      if (useEncrypt && requestMethod === 'postEncrypt') {
-        // 使用加密请求
-        response = await postEncrypt(url, data)
-      }
-      else {
-        // 使用普通请求
-        response = await request({ method: requestMethod, url, data })
-      }
+      const response = method === 'postEncrypt'
+        ? await postEncrypt(url, data)
+        : await request({ method: method.toLowerCase(), url, data })
 
       clearOfflineDraftAfterSubmit()
       window.$message.success(`${isEdit ? '编辑' : '新增'}成功`)

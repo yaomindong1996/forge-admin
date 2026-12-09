@@ -1,32 +1,11 @@
 /** BusinessListDesigner.vue setup part 2. */
-import {
-  AddOutline,
-  ArrowRedoOutline,
-  ArrowUndoOutline,
-  ChevronDownOutline,
-  CloseCircleOutline,
-  CopyOutline,
-  DocumentTextOutline,
-  EllipsisHorizontalOutline,
-  FunnelOutline,
-  GridOutline,
-  LayersOutline,
-  ListOutline,
-  PrintOutline,
-  RefreshOutline,
-  SparklesOutline,
-  TrashOutline,
-} from '@vicons/ionicons5'
-import { NIcon as NaiveIcon, useMessage } from 'naive-ui'
-import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { saveBusinessObjectActions, saveBusinessObjectDesigner, saveBusinessObjectListLayout } from '@/api/business-app'
+
+
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { cloneSchema, isSameSchema } from '@/components/lowcode-builder/model/model-schema'
-import {
-  applyCrudHookRules,
-  CRUD_HOOK_RULE_TARGETS,
-  normalizeCrudHookRules,
-} from '@/components/lowcode-builder/page/crud-hook-rules'
-import ListPageGridDesigner from '@/components/lowcode-builder/page/ListPageGridDesigner.vue'
+import { findFirstCrudBlock, isCrudLayoutBlock } from '@/components/lowcode-builder/page/blockTree'
+
+
 import {
   isRichListGridLayout,
   resolveRuntimeListGridModel,
@@ -34,26 +13,18 @@ import {
 import { useListDesignerStore } from '@/store'
 import {
   applyGridLayoutToZones,
-  bootstrapGridLayoutFromZones,
   buildPageDesignModelSchema,
   createDefaultListGridLayout,
   createDefaultPageSchema,
   createPageModelRef,
-  isPageFieldVisible,
   LIST_PAGE_DESIGN_WIDTH,
-  LIST_PAGE_GRID_BASE_COL_WIDTH,
-  LIST_PAGE_GRID_GAP,
   resolveDefaultTreeConfig,
   resolveListFieldTitle,
   syncGridLayoutWithModel,
   syncPageSchemaWithModel,
 } from '@/components/lowcode-builder/page/page-schema'
-import {
-  appendDesignPreviewToApiConfig,
-  appendDesignPreviewToApiValue,
-} from '@/components/lowcode-builder/shared/runtime-crud-props'
-import { applyEmbeddedTreeTableRuntimeProps } from '@/components/lowcode-builder/shared/runtime-tree-table'
-import { createViewSchemaFromPageSchema } from '../form-first/viewSchema'
+
+
 import {
   designerActionTypeToListType as bridgeDesignerActionTypeToListType,
   listActionTypeToDesignerType as bridgeListActionTypeToDesignerType,
@@ -63,18 +34,35 @@ import {
 } from './listActionTypeBridge'
 export function applyBusinessListDesignerPart2(props, emit, expose, deps = {}) {
   const {
-    __impl, mut, addActivePageParam, addDesignerPage, buildCurrentViewSchema, buildDesignerActionsForSave, buildDesignerCrudHookHandlers, buildDesignerRuntimeCrudProps,
-    clearActivePageLayout, clearEmbeddedTreeForLeftTreeLayout, clearTreeAddChildOnListBlocks, createCleanTemplateGridLayout, createUniquePageKey, duplicateActivePage, filterDesignerGridBlocks, handleGridLayoutUpdate,
-    handleGridModelSchemaUpdate, handleListCustomActionsUpdate, handleBuiltinRowActionsUpdate, handleListMoreSelect, handlePageActionSelect, isChildRowDesignerAction, isProtectedPage, mergeUnmanagedChildRowActions, normalizeDesignerActionsForList,
-    normalizeDesignerPageType, normalizePageKey, normalizePageParamName, openPrintPreview, pageTypeText, patchActivePage, patchPageWatermark, removeActivePage, removeActivePageParam,
-    renderMenuIcon, resetActivePageLayout, resetListSchema, resetZoneFields, resolveDesignerFormOpenMode, resolveDesignerModalType, resolveTemplateSelectValue, rewriteBlocksPageEventTargets,
-    rewriteGridLayoutPageEventTargets, rewritePageEventTargets, saveLayout, switchActivePage, syncSchemaCustomActions, updateActivePageKey, updateActivePageParam, updateListTemplate,
-    updateTreeLayoutEnabled, message, saving, undoStack, redoStack, listGridDesignerRef, activePageKey, pageSettingsExpanded,
-    HISTORY_LIMIT, VALID_PAGE_TYPES, baseModelSchema, localSchema, pendingModelSchema, workingModelSchema, effectiveModelSchema, designFields,
-    layoutModeLabel, canUndo, canRedo, listPreviewVisible, listPreviewLayout, listPreviewLayoutKey, listPreviewRuntimeCrudProps, previewRuntimeCrudProps, templateSelectValue, listCustomActions, pageTypeOptions, listTemplateOptions,
-    activeTemplateLabel, listMoreOptions, pageActionOptions, designerPages, actionPageOptions, activeDesignerPage, currentPageGridLayout, previewGridLayout, designerGridLayout,
-    designerPreviewGridLayout, listDesignerPage, listPreviewPageName, pageWatermark, pageWatermarkContent,
-    listPreviewWatermark, listPreviewWatermarkContent, visibleListCustomActions, designerRuntimeCrudProps,
+    __impl,
+    mut,
+    buildCurrentViewSchema,
+    buildDesignerRuntimeCrudProps,
+    filterDesignerGridBlocks,
+    handleGridLayoutUpdate,
+    normalizeDesignerActionsForList,
+    normalizeDesignerPageType,
+    resolveTemplateSelectValue,
+    saveLayout,
+    undoStack,
+    redoStack,
+    listGridDesignerRef,
+    activePageKey,
+    HISTORY_LIMIT,
+    baseModelSchema,
+    localSchema,
+    effectiveModelSchema,
+    designFields,
+    canUndo,
+    canRedo,
+    listPreviewVisible,
+    listPreviewLayout,
+    listPreviewLayoutKey,
+    listPreviewRuntimeCrudProps,
+    templateSelectValue,
+    listCustomActions,
+    activeDesignerPage,
+    visibleListCustomActions,
   } = deps
   function designerActionToListAction(action = {}, index = 0) {
     const actionType = normalizeDesignerActionType(action.actionType)
@@ -882,30 +870,11 @@ export function applyBusinessListDesignerPart2(props, emit, expose, deps = {}) {
     return Array.isArray(persisted?.items) ? JSON.parse(JSON.stringify(persisted)) : { items: [] }
   }
 
-  function findCrudBlockInLayout(layout = null) {
-    const walk = (items = []) => {
-      for (const item of items || []) {
-        if (['AiCrudPage', 'data-table', 'AiTable'].includes(item?.blockType))
-          return item
-        const nested = [
-          ...(Array.isArray(item?.children) ? item.children : []),
-          ...((item?.props?.tabs || []).flatMap(tab => tab?.children || [])),
-          ...((item?.props?.cells || []).flatMap(cell => cell?.children || [])),
-        ]
-        const hit = walk(nested)
-        if (hit)
-          return hit
-      }
-      return null
-    }
-    return walk(layout?.items || [])
-  }
-
   function collectPreviewCustomActions(layout = null) {
     const fromParent = Array.isArray(visibleListCustomActions.value) ? visibleListCustomActions.value : []
-    const crud = findCrudBlockInLayout(layout)
+    const crud = findFirstCrudBlock(layout?.items)
     const fromBlock = Array.isArray(crud?.props?.customActions) ? crud.props.customActions : []
-    const fromStore = findCrudBlockInLayout(useListDesignerStore().layout)
+    const fromStore = findFirstCrudBlock(useListDesignerStore().layout?.items)
     const storeCustoms = Array.isArray(fromStore?.props?.customActions) ? fromStore.props.customActions : []
     return normalizeListCustomActions(fromParent.length ? fromParent : (fromBlock.length ? fromBlock : storeCustoms))
   }
@@ -915,7 +884,7 @@ export function applyBusinessListDesignerPart2(props, emit, expose, deps = {}) {
     if (!layout || !Array.isArray(layout.items))
       return layout
     const designerStore = useListDesignerStore()
-    const storeCrud = findCrudBlockInLayout(designerStore.layout)
+    const storeCrud = findFirstCrudBlock(designerStore.layout?.items)
     const override = storeCrud?.id
       ? designerStore.getBlockRowActionOverride?.(storeCrud.id)
       : null
@@ -928,7 +897,7 @@ export function applyBusinessListDesignerPart2(props, emit, expose, deps = {}) {
     if (!builtins && !customs)
       return layout
     const patchItems = (items = []) => items.map((item) => {
-      if (['AiCrudPage', 'data-table', 'AiTable'].includes(item?.blockType)
+      if (isCrudLayoutBlock(item)
         && (!storeCrud?.id || item.id === storeCrud.id)) {
         return {
           ...item,
@@ -988,25 +957,12 @@ export function applyBusinessListDesignerPart2(props, emit, expose, deps = {}) {
     const designerStore = useListDesignerStore()
     designer?.flushDeferredLayoutEmit?.()
     // 打开预览前：把当前选中 CRUD 块上的操作配置灌进权威缓存（用户可能只改了面板尚未再次触发 persist）
-    const designerStoreForSeed = useListDesignerStore()
-    const selectedCrud = designerStoreForSeed.selectedBlock
-    if (selectedCrud && ['AiCrudPage', 'data-table', 'AiTable'].includes(selectedCrud.blockType)) {
-      const seedBuiltins = selectedCrud.props?.builtinRowActions
-      const seedCustoms = selectedCrud.props?.customActions
-      if (Array.isArray(seedBuiltins) || Array.isArray(seedCustoms)) {
-        designerStoreForSeed.setBlockRowActionOverride(selectedCrud.id, {
-          ...(Array.isArray(seedBuiltins) ? { builtinRowActions: seedBuiltins } : {}),
-          ...(Array.isArray(seedCustoms) ? { customActions: seedCustoms } : {}),
-        })
-      }
-    }
+    cacheSelectedCrudActions(designerStore)
     // 仅 pageKey=list 才采信画布 live；pageType=list 但 key 非 list 的异常页视为二级页
     const onListPage = activePageKey.value === 'list'
       || activeDesignerPage.value?.pageKey === 'list'
     // 先采快照：保存可能走异步校验，避免属性面板刚改的 builtinRowActions/customActions 丢失
-    const earlySnapshot = onListPage && typeof designer?.captureLayoutSnapshot === 'function'
-      ? designer.captureLayoutSnapshot()
-      : null
+    const earlySnapshot = captureListLayout(designer, onListPage)
     if (earlySnapshot?.items?.length)
       handleGridLayoutUpdate(earlySnapshot)
     // 预览不强制落盘：保存失败/校验拦截时仍要用画布最新操作配置预览
@@ -1018,20 +974,7 @@ export function applyBusinessListDesignerPart2(props, emit, expose, deps = {}) {
         // ignore — 继续用快照预览
       }
     }
-    const snapshot = onListPage && typeof designer?.captureLayoutSnapshot === 'function'
-      ? designer.captureLayoutSnapshot()
-      : earlySnapshot
-    const storeLayout = onListPage ? designerStore.layout : null
-    const exposedLayout = onListPage ? designer?.localLayout : null
-    // 多页面时预览必须锁定「列表页」布局；禁止用页面2/弹窗页画布（否则会串出 action-button 等）
-    const persisted = resolveListPagePreviewLayout()
-    const liveLayout = onListPage
-      ? (pickLivePreviewLayout(snapshot, earlySnapshot, storeLayout, exposedLayout)
-        || (Array.isArray(persisted?.items) && persisted.items.length ? persisted : null))
-      : null
-    const source = (Array.isArray(liveLayout?.items) && liveLayout.items.length)
-      ? liveLayout
-      : persisted
+    const source = resolvePreviewLayout(designer, designerStore, onListPage, earlySnapshot)
     // 预览前同步并修理 AiCrudPage.fieldRefs，避免查询字段污染列表列
     const syncedSource = syncGridLayoutWithModel(
       source,
@@ -1088,21 +1031,34 @@ export function applyBusinessListDesignerPart2(props, emit, expose, deps = {}) {
     )
   })
 
-  function pickRichestPreviewLayout(...candidates) {
-    let best = null
-    let bestCount = -1
-    for (const candidate of candidates) {
-      if (!candidate || typeof candidate !== 'object')
-        continue
-      const items = candidate.items
-      if (!Array.isArray(items) || !items.length)
-        continue
-      if (items.length > bestCount) {
-        best = candidate
-        bestCount = items.length
-      }
+  function cacheSelectedCrudActions(designerStore) {
+    const block = designerStore.selectedBlock
+    if (!isCrudLayoutBlock(block))
+      return
+    const { builtinRowActions, customActions } = block.props || {}
+    if (Array.isArray(builtinRowActions) || Array.isArray(customActions)) {
+      designerStore.setBlockRowActionOverride(block.id, {
+        ...(Array.isArray(builtinRowActions) ? { builtinRowActions } : {}),
+        ...(Array.isArray(customActions) ? { customActions } : {}),
+      })
     }
-    return best ? JSON.parse(JSON.stringify(best)) : null
+  }
+
+  function captureListLayout(designer, onListPage, fallback = null) {
+    return onListPage && typeof designer?.captureLayoutSnapshot === 'function'
+      ? designer.captureLayoutSnapshot()
+      : fallback
+  }
+
+  function resolvePreviewLayout(designer, designerStore, onListPage, earlySnapshot) {
+    // 多页面时预览必须锁定「列表页」布局。
+    const snapshot = captureListLayout(designer, onListPage, earlySnapshot)
+    if (onListPage) {
+      const live = pickLivePreviewLayout(snapshot, earlySnapshot, designerStore.layout, designer?.localLayout)
+      if (live)
+        return live
+    }
+    return resolveListPagePreviewLayout()
   }
 
   /** 按候选顺序取第一个有效布局（用于删除后预览，不能按块数最多选） */

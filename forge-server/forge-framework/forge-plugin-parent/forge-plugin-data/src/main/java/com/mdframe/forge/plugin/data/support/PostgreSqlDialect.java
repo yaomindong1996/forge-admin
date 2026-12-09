@@ -30,7 +30,7 @@ public class PostgreSqlDialect implements DbDialect {
         sql.append("FROM pg_class c ");
         sql.append("JOIN pg_namespace n ON n.oid = c.relnamespace ");
         sql.append("WHERE n.nspname = ? AND c.relkind IN ('r', 'v', 'p') ");
-        if (hasKeyword(keyword)) {
+        if (TableMetadataSearch.hasKeyword(keyword)) {
             sql.append("AND (c.relname LIKE ? ESCAPE '\\' OR COALESCE(obj_description(c.oid), '') LIKE ? ESCAPE '\\') ");
         }
         sql.append("ORDER BY c.relname");
@@ -57,8 +57,8 @@ public class PostgreSqlDialect implements DbDialect {
     @Override
     public void bindTableQuery(PreparedStatement statement, String schemaName, String keyword) throws SQLException {
         statement.setString(1, resolveSchema(schemaName));
-        if (hasKeyword(keyword)) {
-            String pattern = toContainsPattern(keyword);
+        if (TableMetadataSearch.hasKeyword(keyword)) {
+            String pattern = TableMetadataSearch.toContainsPattern(keyword);
             statement.setString(2, pattern);
             statement.setString(3, pattern);
         }
@@ -75,15 +75,5 @@ public class PostgreSqlDialect implements DbDialect {
             return "public";
         }
         return schemaName;
-    }
-
-    private static boolean hasKeyword(String keyword) {
-        return keyword != null && !keyword.isEmpty();
-    }
-
-    /** LIKE 通配符按字面量处理，避免关键字里的 % / _ 扩大匹配。 */
-    static String toContainsPattern(String keyword) {
-        String escaped = keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-        return "%" + escaped + "%";
     }
 }

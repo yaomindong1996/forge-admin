@@ -77,6 +77,7 @@ import { NSkeleton } from 'naive-ui'
 import { computed, defineAsyncComponent, h, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { crudConfigRender } from '@/api/ai'
+import { isUnavailableRuntimeDraft } from '@/views/app-center/runtime-modules/use-runtime-crud-config'
 import { executePublishedExtensionHook } from '@/api/business-extension'
 import {
   buildRuntimeCrudProps,
@@ -464,8 +465,7 @@ async function loadRuntimeCrudProps(configKey, objectRef, key) {
       if (!designPreview)
         throw error
       // 设计预览失败时，未发布配置再打正式 render 只会再报「尚未发布」，直接放弃
-      const message = String(error?.message || error?.msg || '')
-      if (message.includes('尚未发布') || message.includes('无业务对象设计') || message.includes('不能预览设计草稿'))
+      if (isUnavailableRuntimeDraft(error))
         throw error
       // 草稿预览（父级 draft=1）禁止静默回落已发布：否则会把已保存未发布的操作列改动盖掉
       if (props.designPreview)

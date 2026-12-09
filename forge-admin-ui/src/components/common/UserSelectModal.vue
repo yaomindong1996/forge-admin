@@ -292,22 +292,24 @@ function normalizeUser(user) {
   }
 }
 
+function buildUserListQuery() {
+  const effectiveOrgId = searchForm.deptId || lockedOrgId.value
+  return {
+    pageNum: pagination.page,
+    pageSize: pagination.pageSize,
+    keyword: searchForm.keyword || undefined,
+    orgId: effectiveOrgId || undefined,
+    directOrgOnly: effectiveOrgId && !props.includeChildren ? true : undefined,
+    userStatus: props.userStatus ?? undefined,
+  }
+}
+
 // 加载用户列表
 async function loadUserList({ manageLoading = true } = {}) {
   if (manageLoading)
     loading.value = true
   try {
-    const effectiveOrgId = searchForm.deptId || lockedOrgId.value
-    const res = await request.get('/system/user/page', {
-      params: {
-        pageNum: pagination.page,
-        pageSize: pagination.pageSize,
-        keyword: searchForm.keyword || undefined,
-        orgId: effectiveOrgId || undefined,
-        directOrgOnly: effectiveOrgId && !props.includeChildren ? true : undefined,
-        userStatus: props.userStatus ?? undefined,
-      },
-    })
+    const res = await request.get('/system/user/page', { params: buildUserListQuery() })
     if (res.code === 200 && res.data) {
       userList.value = (res.data.records || []).map(normalizeUser)
       rememberUsers(userList.value)

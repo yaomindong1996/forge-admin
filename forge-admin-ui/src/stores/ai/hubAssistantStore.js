@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { reactive, ref, watch } from 'vue'
 import { engineStop, hubAgents, hubRoute, hubTodos, streamEngineChat } from '@/api/ai'
+import { appendPreviewToolResult, completePreviewToolCall, createPreviewToolCall } from '@/composables/ai/agent-preview-tool-results'
 import { resolveAgentRunResources } from '@/composables/ai/agent-run-resources'
 import { assistantLocalTurn } from '@/composables/ai/assistant-local-turn'
 import { messageWithPageContext } from '@/composables/ai/assistant-page-context'
@@ -90,6 +91,59 @@ export const useHubAssistantStore = defineStore('hub-assistant', () => {
       turn.totalMs = Date.now() - turn._startedAt
   }
 
+  function applyHubStreamEvent(turn, type, data) {
+    switch (type) {
+      case 'TEXT_BLOCK_DELTA':
+        if (data?.text) {
+          markFirstToken(turn)
+          turn.answer += data.text
+        }
+        break
+      case 'THINKING_BLOCK_DELTA':
+        if (data?.text) {
+          markFirstToken(turn)
+          turn.thinking = `${turn.thinking || ''}${data.text}`
+        }
+        break
+      case 'TOOL_CALL_START':
+        if (data?.tool)
+          turn.tools.push(createPreviewToolCall(data))
+        break
+      case 'TOOL_RESULT_TEXT_DELTA':
+      case 'TOOL_RESULT_DATA_DELTA':
+        appendPreviewToolResult(turn.tools, data?.content)
+        break
+      case 'TOOL_RESULT_END':
+        if (data?.toolCallId || data?.tool)
+          completePreviewToolCall(turn.tools, data, true)
+        break
+      case 'MODEL_CALL_END':
+        if (data?.usage?.totalTokens != null)
+          turn.tokenUsage = data.usage.totalTokens
+        break
+      default:
+        applyHubTerminalEvent(turn, type, data)
+    }
+  }
+
+  function applyHubTerminalEvent(turn, type, data) {
+    if (type === 'AGENT_END') {
+      if (data?.error) {
+        turn.status = 'error'
+        turn.error = data.error
+      }
+      else if (data?.aborted) {
+        turn.status = 'stopped'
+      }
+      finishTurnTiming(turn)
+    }
+    else if ((type === 'ERROR' || type === 'error') && (data?.message || data?.error)) {
+      turn.status = 'error'
+      turn.error = data.message || data.error
+      finishTurnTiming(turn)
+    }
+  }
+
   function startAgentStream(turn, agent) {
     const resolved = enrichAgent(agent)
     const sessionId = turn.sessionId || generateUUID()
@@ -117,62 +171,7 @@ export const useHubAssistantStore = defineStore('hub-assistant', () => {
         sessionId,
         message: messageWithPageContext(turn.question, turn.page),
       },
-      (type, data) => {
-        if (type === 'TEXT_BLOCK_DELTA' && data?.text) {
-          markFirstToken(turn)
-          turn.answer += data.text
-        }
-        else if (type === 'THINKING_BLOCK_DELTA' && data?.text) {
-          markFirstToken(turn)
-          turn.thinking = `${turn.thinking || ''}${data.text}`
-        }
-        else if (type === 'TOOL_CALL_START' && data?.tool) {
-          turn.tools.push({
-            callId: data.toolCallId || '',
-            name: data.tool,
-            label: data.label || data.tool,
-            source: data.source || '',
-            args: data.args ?? '',
-            result: '',
-            status: 'running',
-            error: '',
-          })
-        }
-        else if (type === 'TOOL_RESULT_TEXT_DELTA' || type === 'TOOL_RESULT_DATA_DELTA') {
-          const item = [...turn.tools].reverse().find(t => t.status === 'running')
-          if (item)
-            item.result = `${item.result || ''}${data?.content || ''}`
-        }
-        else if (type === 'TOOL_RESULT_END' && (data?.toolCallId || data?.tool)) {
-          const item = [...turn.tools].reverse().find((t) => {
-            if (data.toolCallId && t.callId)
-              return t.callId === data.toolCallId
-            return t.name === data.tool && t.status === 'running'
-          })
-          if (item) {
-            item.status = data.success === false || data.error ? 'error' : 'done'
-            item.error = data.success === false ? '工具执行失败' : ''
-          }
-        }
-        else if (type === 'MODEL_CALL_END' && data?.usage?.totalTokens != null) {
-          turn.tokenUsage = data.usage.totalTokens
-        }
-        else if (type === 'AGENT_END') {
-          if (data?.error) {
-            turn.status = 'error'
-            turn.error = data.error
-          }
-          else if (data?.aborted) {
-            turn.status = 'stopped'
-          }
-          finishTurnTiming(turn)
-        }
-        else if ((type === 'ERROR' || type === 'error') && (data?.message || data?.error)) {
-          turn.status = 'error'
-          turn.error = data.message || data.error
-          finishTurnTiming(turn)
-        }
-      },
+      (type, data) => applyHubStreamEvent(turn, type, data),
       () => {
         activeStream = null
         activeSessionId = ''
@@ -194,16 +193,49 @@ export const useHubAssistantStore = defineStore('hub-assistant', () => {
     )
   }
 
-  async function send(rawText, forcedAgent = null, context = null) {
-    const question = String(rawText ?? draft.value).trim()
-    if (!question || busy.value)
-      return
+  async function resolveTodoPlan(plan) {
+    if (plan.todos) {
+      return {
+        ...plan.todos,
+        items: plan.todos.items || plan.todos.records || [],
+      }
+    }
+    const response = await hubTodos({ pageNum: 1, pageSize: 10 })
+    const page = response?.code === 200 && response.data ? response.data : null
+    if (!page)
+      return { available: false, total: 0, items: [], message: response?.msg || '待办列表加载失败' }
+    return {
+      available: page.available,
+      total: Number(page.total || 0),
+      items: page.items || page.records || [],
+      message: page.message,
+    }
+  }
 
-    draft.value = ''
-    busy.value = true
+  async function applyRoutingPlan(turn, plan) {
+    turn.kind = plan.kind
+    if (plan.kind === 'CHAT' && plan.agent?.code) {
+      startAgentStream(turn, plan.agent)
+      return
+    }
+    if (plan.kind === 'TODO') {
+      turn.todos = await resolveTodoPlan(plan)
+    }
+    else if (plan.kind === 'CLARIFY') {
+      turn.answer = plan.notice || plan.message || '请选择要对话的智能体：'
+      turn.candidates = plan.candidates?.length ? plan.candidates : [...agents.value]
+    }
+    else {
+      turn.answer = plan.notice || plan.message || '暂无可用智能体，请先在「智能体」页面启用智能体。'
+    }
+    turn.status = 'done'
+    busy.value = false
+  }
+
+  function createConversationTurn(question, forcedAgent, context) {
     // 必须用 reactive：push 前的 plain object 若继续拿来做 answer +=，会绕过 Proxy，
     // 界面要等到 status 等其它字段变化才整篇刷新 →「看起来没流式」。
-    const turn = reactive({
+    return reactive({
       id: generateUUID(),
       question,
       kind: 'CHAT',
@@ -224,6 +256,23 @@ export const useHubAssistantStore = defineStore('hub-assistant', () => {
       tokenUsage: null,
       _startedAt: null,
     })
+  }
+
+  function resolveDirectAgent(forcedAgent) {
+    if (forcedAgent?.code)
+      return forcedAgent
+    const code = selectedAgentCode.value
+    return code ? agents.value.find(agent => agent.code === code) : null
+  }
+
+  async function send(rawText, forcedAgent = null, context = null) {
+    const question = String(rawText ?? draft.value).trim()
+    if (!question || busy.value)
+      return
+
+    draft.value = ''
+    busy.value = true
+    const turn = createConversationTurn(question, forcedAgent, context)
     turns.value.push(turn)
 
     if (!forcedAgent?.code) {
@@ -237,17 +286,10 @@ export const useHubAssistantStore = defineStore('hub-assistant', () => {
       }
     }
 
-    if (forcedAgent?.code) {
-      startAgentStream(turn, forcedAgent)
+    const directAgent = resolveDirectAgent(forcedAgent)
+    if (directAgent) {
+      startAgentStream(turn, directAgent)
       return
-    }
-
-    if (selectedAgentCode.value) {
-      const picked = agents.value.find(item => item.code === selectedAgentCode.value)
-      if (picked) {
-        startAgentStream(turn, picked)
-        return
-      }
     }
 
     try {
@@ -258,45 +300,7 @@ export const useHubAssistantStore = defineStore('hub-assistant', () => {
       if (res.code !== 200 || !res.data)
         throw new Error(res.msg || '助手路由失败')
 
-      const plan = res.data
-      turn.kind = plan.kind
-      if (plan.kind === 'TODO') {
-        if (plan.todos) {
-          turn.todos = {
-            ...plan.todos,
-            items: plan.todos.items || plan.todos.records || [],
-          }
-        }
-        else {
-          const todoRes = await hubTodos({ pageNum: 1, pageSize: 10 })
-          const page = todoRes?.code === 200 && todoRes.data ? todoRes.data : null
-          turn.todos = page
-            ? {
-                available: page.available,
-                total: Number(page.total || 0),
-                items: page.items || page.records || [],
-                message: page.message,
-              }
-            : { available: false, total: 0, items: [], message: todoRes?.msg || '待办列表加载失败' }
-        }
-        turn.status = 'done'
-        busy.value = false
-        return
-      }
-      if (plan.kind === 'CLARIFY') {
-        turn.answer = plan.notice || plan.message || '请选择要对话的智能体：'
-        turn.candidates = plan.candidates?.length ? plan.candidates : [...agents.value]
-        turn.status = 'done'
-        busy.value = false
-        return
-      }
-      if (plan.kind === 'CHAT' && plan.agent?.code) {
-        startAgentStream(turn, plan.agent)
-        return
-      }
-      turn.answer = plan.notice || plan.message || '暂无可用智能体，请先在「智能体」页面启用智能体。'
-      turn.status = 'done'
-      busy.value = false
+      await applyRoutingPlan(turn, res.data)
     }
     catch (err) {
       turn.status = 'error'

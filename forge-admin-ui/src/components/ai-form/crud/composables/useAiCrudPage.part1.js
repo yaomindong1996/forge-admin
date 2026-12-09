@@ -1,43 +1,24 @@
 /** AiCrudPage setup part 1. */
-import { NButton, NDropdown, NIcon, NProgress, NSwitch, NTag } from 'naive-ui'
-import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
+import { NDropdown, NIcon, NTag } from 'naive-ui'
+import { computed, h, ref, useSlots } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { crudConfigRender, customQueryExecute } from '@/api/ai'
-import { businessDocumentRuntimeBatch, businessFlowStartConfig, executeBusinessAction, resubmitBusinessDocumentFlow, withdrawBusinessDocumentFlow } from '@/api/business-app'
 import { businessProcessStartConfig, startBusinessProcess } from '@/api/business-process'
-import { dataAuditRemove } from '@/api/data-audit'
 import {
-  applyDataAuditRemove,
-  applyDataAuditSubmit,
-  isAuditReasonRequiredError,
   isDataAuditHistoryAvailable,
-  promptAuditReason,
   readDataAuditMeta,
-  resolveDataAuditRemovePlan,
   shouldShowDataAuditHistory,
 } from '@/components/data-audit/data-audit-submit'
 import { useUserStore } from '@/store'
 import { request } from '@/utils'
-import { postEncrypt } from '@/utils/encrypt-request'
-import { collectInitiatorSelectSelections } from '@/utils/initiatorSelect'
+
+
 import {
-  isSwitchColumnConfig,
-  normalizeSwitchCellValue,
-  resolveSwitchColumnTexts,
-  resolveSwitchColumnValuePair,
-} from '../column-switch'
-import {
-  buildBusinessActionExecutePayload,
-  buildBusinessActionInitialData,
   buildBusinessActionInputFormSchema,
   buildChildRowActionContext,
-  createBusinessActionIdempotencyKey,
   isRuntimeActionForPosition,
   matchesRuntimeDisplayCondition,
-  resolveBusinessActionAttempt,
   shouldHideProcessStartAction,
   shouldShowDetailFlowHistory,
-  unwrapBusinessActionResult,
 } from '../../business-action-runtime'
 import { flattenRuntimeFormFields, useCrudFormula } from './useCrudFormula'
 import { useCrudImportExport } from './useCrudImportExport'
@@ -45,34 +26,19 @@ import { useCrudPageHeight } from './useCrudPageHeight'
 import { useFlowActionFeedback } from './useFlowActionFeedback'
 import { useRecordFormLoader } from './useRecordFormLoader'
 import { allowsRuntimeFlowAction, canDeleteRuntimeRecord, isRuntimeCrudRowActionAllowed } from '../runtime-operation-access'
-import { resolveFormInitRecordId } from '../../data-source-binding-runtime'
 import { normalizeExpandConfig, shouldExpandRow } from '../../expand-utils'
 import { filterChildrenConfigNotCoveredByLayout } from '../../strip-children-covered-subtables'
-import { isNumberFieldType } from '../../field-type-utils'
-import { resolveRuntimeDefaultValue } from '@/views/app-center/components/designer/forge-form-designer/field-default-value'
-import { isImageFileName, resolveFileRenderItems } from '../../file-render-utils'
 import { buildFormRuntimeContext } from '../../form-runtime-context'
+
+
 import {
-  createOfflineFormRuntime,
-  createOfflinePublishedSnapshot,
-} from '../../offline-form-runtime'
-import {
-  Add,
-  ArrowBackOutline,
-  CloseOutline,
   CloudUploadOutline,
   DownloadOutline,
-  EllipsisVertical,
   PrintOutline,
-  RefreshOutline,
   TimeOutline,
   TrashOutline,
 } from '@vicons/ionicons5'
-import AuthImage from '@/components/common/AuthImage.vue'
-import SystemTableCell from '@/components/common/SystemTableCell.vue'
-import DictTag from '@/components/DictTag.vue'
 import AiCrudRowExpand from '../../AiCrudRowExpand.vue'
-import AiForm from '../../AiForm.vue'
 import { composeActionColumns } from '@/components/lowcode-builder/shared/runtime-crud-props'
 import {
   isBuiltinRowActionKey,
@@ -728,7 +694,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
       fieldEventLoadToken: fieldEventLoadToken.value,
       formInit: props.formInit,
       // 内嵌 CRUD 纠正 apiBase：用主表 configKey（如 hr_business_object_bkhu）对齐领域前缀
-      objectRef: objectRef || runtimeContext.objectRef || null,
+      objectRef,
       configKey: configKey || runtimeContext.configKey || '',
       objectCode: objectCode || runtimeContext.objectCode || '',
       configKeyPrefix: configKeyPrefix || runtimeContext.configKeyPrefix || '',
@@ -1681,8 +1647,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
     }
     const targetPageKey = String(action.targetPageKey || '').trim()
     if (targetPageKey && (
-      actionType === 'page'
-      || normalizedActionType === 'PAGE'
+      normalizedActionType === 'PAGE'
       || normalizedActionType === 'OPEN_PAGE'
       || !action.routePath
     )) {

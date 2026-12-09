@@ -141,6 +141,20 @@ function shiftStraightSegment(a, b, pointer, horizontal) {
   ])
 }
 
+function shiftLastSegment(points, segmentIndex, pointer, horizontal) {
+  const shift = horizontal
+    ? point => ({ x: point.x, y: pointer.y })
+    : point => ({ x: pointer.x, y: point.y })
+
+  if (lastSegmentExpanded(points, horizontal)) {
+    points[segmentIndex] = shift(points[segmentIndex])
+    points[segmentIndex - 1] = shift(points[segmentIndex - 1])
+    return
+  }
+  points[segmentIndex] = shift(points[segmentIndex])
+  points.splice(points.length - 1, 0, shift(points[segmentIndex + 1]))
+}
+
 export function moveOrthoSegment(points, segIndex, pointer) {
   if (!points || points.length < 2 || !pointer)
     return clonePoints(points || [])
@@ -172,14 +186,7 @@ export function moveOrthoSegment(points, segIndex, pointer) {
       }
     }
     else if (segIndex === lastSeg) {
-      if (lastSegmentExpanded(pts, true)) {
-        pts[pts.length - 2] = { x: a.x, y: newY }
-        pts[pts.length - 3] = { x: pts[pts.length - 3].x, y: newY }
-      }
-      else {
-        pts[segIndex] = { x: a.x, y: newY }
-        pts.splice(pts.length - 1, 0, { x: b.x, y: newY })
-      }
+      shiftLastSegment(pts, segIndex, pointer, true)
     }
     else {
       pts[segIndex] = { x: a.x, y: newY }
@@ -199,14 +206,7 @@ export function moveOrthoSegment(points, segIndex, pointer) {
       }
     }
     else if (segIndex === lastSeg) {
-      if (lastSegmentExpanded(pts, false)) {
-        pts[pts.length - 2] = { x: newX, y: a.y }
-        pts[pts.length - 3] = { x: newX, y: pts[pts.length - 3].y }
-      }
-      else {
-        pts[segIndex] = { x: newX, y: a.y }
-        pts.splice(pts.length - 1, 0, { x: newX, y: b.y })
-      }
+      shiftLastSegment(pts, segIndex, pointer, false)
     }
     else {
       pts[segIndex] = { x: newX, y: a.y }

@@ -20,6 +20,40 @@ export function buildWorkspaceModules(tree, dataScopeModules = []) {
     return module
   }
 
+  function appendWorkspacePage(node, nextModule, breadcrumbs, nextBreadcrumbs, ownedActions) {
+    const items = groupPermissionItems(ownedActions, node.resourceName)
+    const accessItem = {
+      key: `access:${node.id}`,
+      label: '页面入口',
+      resourceIds: [node.id],
+      permission: String(node.perms || '').trim(),
+    }
+    const actionResourceIds = uniqueIds(items.flatMap(item => item.resourceIds))
+    const resourceIds = uniqueIds([...accessItem.resourceIds, ...actionResourceIds])
+    resourceIds.forEach(id => assignedIds.add(String(id)))
+    const module = ensureModule(nextModule || {
+      key: `module:single:${node.id}`,
+      name: node.resourceName || '业务模块',
+      path: breadcrumbs.join(' / '),
+      parentKey: '',
+      resourceId: null,
+    })
+    const moduleCode = resolveDataScopeModuleCode([node, ...ownedActions], dataScopeCodes)
+    module.pages.push({
+      key: `page:${node.id}`,
+      name: node.resourceName || '未命名页面',
+      path: nextBreadcrumbs.slice(0, -1).join(' / '),
+      routePath: node.path,
+      pageComponent: node.component,
+      accessItem,
+      actionItems: items,
+      resourceIds,
+      moduleCode,
+      dataScopeModule: moduleCode ? dataScopeModules.find(item => item.moduleCode === moduleCode) || null : null,
+      navigationHidden: Number(node.visible) === 0 || Number(node.menuStatus) === 0,
+    })
+  }
+
   function walk(nodes, breadcrumbs = [], currentModule = null) {
     for (const node of nodes || []) {
       const type = Number(node.resourceType)
@@ -43,37 +77,7 @@ export function buildWorkspaceModules(tree, dataScopeModules = []) {
         const ownedActions = collectOwnedActions(node)
         const childMenus = (node.children || []).some(child => Number(child.resourceType) === 2)
         if (ownedActions.length > 0 || !childMenus) {
-          const items = groupPermissionItems(ownedActions, node.resourceName)
-          const accessItem = {
-            key: `access:${node.id}`,
-            label: '页面入口',
-            resourceIds: [node.id],
-            permission: String(node.perms || '').trim(),
-          }
-          const actionResourceIds = uniqueIds(items.flatMap(item => item.resourceIds))
-          const resourceIds = uniqueIds([...accessItem.resourceIds, ...actionResourceIds])
-          resourceIds.forEach(id => assignedIds.add(String(id)))
-          const module = ensureModule(nextModule || {
-            key: `module:single:${node.id}`,
-            name: node.resourceName || '业务模块',
-            path: breadcrumbs.join(' / '),
-            parentKey: '',
-            resourceId: null,
-          })
-          const moduleCode = resolveDataScopeModuleCode([node, ...ownedActions], dataScopeCodes)
-          module.pages.push({
-            key: `page:${node.id}`,
-            name: node.resourceName || '未命名页面',
-            path: nextBreadcrumbs.slice(0, -1).join(' / '),
-            routePath: node.path,
-            pageComponent: node.component,
-            accessItem,
-            actionItems: items,
-            resourceIds,
-            moduleCode,
-            dataScopeModule: moduleCode ? dataScopeModules.find(item => item.moduleCode === moduleCode) || null : null,
-            navigationHidden: Number(node.visible) === 0 || Number(node.menuStatus) === 0,
-          })
+          appendWorkspacePage(node, nextModule, breadcrumbs, nextBreadcrumbs, ownedActions)
         }
       }
 

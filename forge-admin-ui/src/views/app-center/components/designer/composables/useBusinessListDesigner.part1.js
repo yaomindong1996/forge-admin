@@ -1,16 +1,9 @@
 /** BusinessListDesigner.vue setup part 1. */
 import {
   AddOutline,
-  ArrowRedoOutline,
-  ArrowUndoOutline,
-  ChevronDownOutline,
-  CloseCircleOutline,
   CopyOutline,
-  DocumentTextOutline,
-  EllipsisHorizontalOutline,
   FunnelOutline,
   GridOutline,
-  LayersOutline,
   ListOutline,
   PrintOutline,
   RefreshOutline,
@@ -18,31 +11,27 @@ import {
   TrashOutline,
 } from '@vicons/ionicons5'
 import { NIcon as NaiveIcon, useMessage } from 'naive-ui'
-import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, h, ref, watch } from 'vue'
 import { saveBusinessObjectActions, saveBusinessObjectDesigner, saveBusinessObjectListLayout } from '@/api/business-app'
 import { cloneSchema, isSameSchema } from '@/components/lowcode-builder/model/model-schema'
+import { findFirstCrudBlock, isCrudLayoutBlock } from '@/components/lowcode-builder/page/blockTree'
 import {
   applyCrudHookRules,
   CRUD_HOOK_RULE_TARGETS,
   normalizeCrudHookRules,
 } from '@/components/lowcode-builder/page/crud-hook-rules'
-import ListPageGridDesigner from '@/components/lowcode-builder/page/ListPageGridDesigner.vue'
 import { resolveVerticalPushY } from '@/components/lowcode-builder/page/listPageFramePush'
 import {
   applyGridLayoutToZones,
   bootstrapGridLayoutFromZones,
-  buildPageDesignModelSchema,
   createDefaultListGridLayout,
   createDefaultPageSchema,
-  createPageModelRef,
   isPageFieldVisible,
   LIST_PAGE_DESIGN_WIDTH,
   LIST_PAGE_GRID_BASE_COL_WIDTH,
   LIST_PAGE_GRID_GAP,
   resolveDefaultTreeConfig,
-  resolveListFieldTitle,
   syncGridLayoutWithModel,
-  syncPageSchemaWithModel,
 } from '@/components/lowcode-builder/page/page-schema'
 import {
   appendDesignPreviewToApiConfig,
@@ -778,16 +767,7 @@ export function applyBusinessListDesignerPart1(props, emit) {
           ...createDefaultListGridLayout(effectiveModelSchema.value, { layoutType: localSchema.value.layoutType }),
           items: [],
         }
-    const pages = updateDesignerPageGrid(localSchema.value.pages || [], page.pageKey, gridLayout)
-    const nextSchema = {
-      ...localSchema.value,
-      pages,
-    }
-    if (page.pageKey === 'list') {
-      nextSchema.listGridLayout = gridLayout
-      nextSchema.zones = applyGridLayoutToZones(localSchema.value.zones || [], gridLayout, effectiveModelSchema.value)
-    }
-    setLocalSchema(nextSchema)
+    setActivePageGrid(page.pageKey, gridLayout)
   }
 
   function clearActivePageLayout() {
@@ -803,12 +783,16 @@ export function applyBusinessListDesignerPart1(props, emit) {
       layoutType: localSchema.value.layoutType,
       items: [],
     }
-    const pages = updateDesignerPageGrid(localSchema.value.pages || [], page.pageKey, gridLayout)
+    setActivePageGrid(page.pageKey, gridLayout)
+  }
+
+  function setActivePageGrid(pageKey, gridLayout) {
+    const pages = updateDesignerPageGrid(localSchema.value.pages || [], pageKey, gridLayout)
     const nextSchema = {
       ...localSchema.value,
       pages,
     }
-    if (page.pageKey === 'list') {
+    if (pageKey === 'list') {
       nextSchema.listGridLayout = gridLayout
       nextSchema.zones = applyGridLayoutToZones(localSchema.value.zones || [], gridLayout, effectiveModelSchema.value)
     }
@@ -1130,22 +1114,7 @@ export function applyBusinessListDesignerPart1(props, emit) {
     const listItems = schema.listGridLayout?.items
       || schema.pages?.find(page => page?.pageKey === 'list')?.gridLayout?.items
       || []
-    const findCrudBlockDeep = (items = []) => {
-      for (const item of items || []) {
-        if (['AiCrudPage', 'data-table', 'AiTable'].includes(item?.blockType))
-          return item
-        const nested = [
-          ...(Array.isArray(item?.children) ? item.children : []),
-          ...((item?.props?.tabs || []).flatMap(tab => tab?.children || [])),
-          ...((item?.props?.cells || []).flatMap(cell => cell?.children || [])),
-        ]
-        const hit = findCrudBlockDeep(nested)
-        if (hit)
-          return hit
-      }
-      return null
-    }
-    const crudBlock = findCrudBlockDeep(listItems)
+    const crudBlock = findFirstCrudBlock(listItems)
     const treePanelBlock = listItems.find(item => item?.blockType === 'tree-panel')
     const treePanelApi = treePanelBlock?.props?.treeApi
       || (treePanelBlock?.props?.sourceConfigKey
@@ -1155,25 +1124,13 @@ export function applyBusinessListDesignerPart1(props, emit) {
             : ''))
     // 左树右表：右表平铺默认不显示「添加下级」；本表嵌入式树已启用时跟随配置
     const embeddedTreeOnRight = modelTreeConfig.enabled === true || modelSchema.appType === 'TREE'
+    const blockAddChild = crudBlock?.props?.enableTreeAddChild
+    const tableAddChild = tableProps.enableTreeAddChild
+    const treeAddChild = [modelTreeConfig.enableTreeAddChild, blockAddChild, tableAddChild]
+      .find(value => typeof value === 'boolean') ?? true
     const enableTreeAddChild = schema.layoutType === 'tree-crud'
-      ? (embeddedTreeOnRight
-          ? (typeof modelTreeConfig.enableTreeAddChild === 'boolean'
-              ? modelTreeConfig.enableTreeAddChild
-              : typeof crudBlock?.props?.enableTreeAddChild === 'boolean'
-                ? crudBlock.props.enableTreeAddChild
-                : typeof tableProps.enableTreeAddChild === 'boolean'
-                  ? tableProps.enableTreeAddChild
-                  : true)
-          : false)
-      : treeEnabled
-        ? (typeof modelTreeConfig.enableTreeAddChild === 'boolean'
-            ? modelTreeConfig.enableTreeAddChild
-            : typeof crudBlock?.props?.enableTreeAddChild === 'boolean'
-              ? crudBlock.props.enableTreeAddChild
-              : typeof tableProps.enableTreeAddChild === 'boolean'
-                ? tableProps.enableTreeAddChild
-                : true)
-        : crudBlock?.props?.enableTreeAddChild === true || tableProps.enableTreeAddChild === true
+      ? embeddedTreeOnRight && treeAddChild
+      : treeEnabled ? treeAddChild : blockAddChild === true || tableAddChild === true
     const designerColumns = buildDesignerColumns(tableZone, fieldMap)
     const builtinRowActions = Array.isArray(crudBlock?.props?.builtinRowActions)
       ? crudBlock.props.builtinRowActions
@@ -1336,50 +1293,10 @@ export function applyBusinessListDesignerPart1(props, emit) {
 
   function syncSchemaBuiltinRowActions(schema = {}, actions = []) {
     const normalized = Array.isArray(actions) ? cloneSchema(actions) : []
-    const syncGrid = (grid = {}) => {
-      if (!grid || !Array.isArray(grid.items))
-        return grid
-      let changed = false
-      const items = grid.items.map((item) => {
-        if (!['AiCrudPage', 'data-table', 'AiTable'].includes(item?.blockType))
-          return item
-        changed = true
-        return {
-          ...item,
-          props: {
-            ...(item.props || {}),
-            builtinRowActions: cloneSchema(normalized),
-          },
-        }
-      })
-      return changed ? { ...grid, items } : grid
-    }
-    const listGridLayout = syncGrid(schema.listGridLayout)
-    const pages = Array.isArray(schema.pages)
-      ? schema.pages.map(page => ({
-          ...page,
-          gridLayout: syncGrid(page?.gridLayout),
-        }))
-      : schema.pages
-    const zones = Array.isArray(schema.zones)
-      ? schema.zones.map((zone) => {
-          if (zone?.zoneKey !== 'table')
-            return zone
-          return {
-            ...zone,
-            props: {
-              ...(zone.props || {}),
-              builtinRowActions: cloneSchema(normalized),
-            },
-          }
-        })
-      : schema.zones
-    return {
-      ...schema,
-      listGridLayout,
-      pages,
-      zones,
-    }
+    return syncSchemaActionProps(schema, isCrudLayoutBlock, props => ({
+      ...props,
+      builtinRowActions: cloneSchema(normalized),
+    }))
   }
 
   function buildDesignerActionsForSave() {
@@ -1409,65 +1326,40 @@ export function applyBusinessListDesignerPart1(props, emit) {
   }
 
   function syncSchemaCustomActions(schema = {}, actions = []) {
-    const normalizedActions = normalizeListCustomActions(actions)
-    const pickBuiltinRowActions = (props = {}) => (
-      Array.isArray(props.builtinRowActions) ? cloneSchema(props.builtinRowActions) : undefined
-    )
+    const normalized = normalizeListCustomActions(actions)
+    const updateProps = (props = {}) => {
+      const nextProps = { ...props, customActions: cloneSchema(normalized) }
+      // 保留内置行操作改名和可见性。
+      if (Array.isArray(props.builtinRowActions))
+        nextProps.builtinRowActions = cloneSchema(props.builtinRowActions)
+      return nextProps
+    }
+    return syncSchemaActionProps(schema, item => isCrudLayoutBlock(item) || item?.blockType === 'toolbar', updateProps)
+  }
+
+  function syncSchemaActionProps(schema, acceptsBlock, updateProps) {
     const syncGrid = (grid = {}) => {
       if (!grid || !Array.isArray(grid.items))
         return grid
       let changed = false
       const items = grid.items.map((item) => {
-        if (!['AiCrudPage', 'data-table', 'AiTable', 'toolbar'].includes(item?.blockType))
+        if (!acceptsBlock(item))
           return item
         changed = true
-        const nextProps = {
-          ...(item.props || {}),
-          customActions: cloneSchema(normalizedActions),
-        }
-        // 保留内置行操作改名/隐藏配置，避免只同步 customActions 时被冲掉
-        const builtinRowActions = pickBuiltinRowActions(item.props)
-        if (builtinRowActions)
-          nextProps.builtinRowActions = builtinRowActions
-        return {
-          ...item,
-          props: nextProps,
-        }
+        return { ...item, props: updateProps(item.props || {}) }
       })
       return changed ? { ...grid, items } : grid
     }
-
     const listGridLayout = syncGrid(schema.listGridLayout)
     const pages = Array.isArray(schema.pages)
-      ? schema.pages.map(page => ({
-          ...page,
-          gridLayout: syncGrid(page?.gridLayout),
-        }))
+      ? schema.pages.map(page => ({ ...page, gridLayout: syncGrid(page?.gridLayout) }))
       : schema.pages
     const zones = Array.isArray(schema.zones)
-      ? schema.zones.map((zone) => {
-          if (zone?.zoneKey !== 'table')
-            return zone
-          const nextProps = {
-            ...(zone.props || {}),
-            customActions: cloneSchema(normalizedActions),
-          }
-          const builtinRowActions = pickBuiltinRowActions(zone.props)
-          if (builtinRowActions)
-            nextProps.builtinRowActions = builtinRowActions
-          return {
-            ...zone,
-            props: nextProps,
-          }
-        })
+      ? schema.zones.map(zone => zone?.zoneKey === 'table'
+          ? { ...zone, props: updateProps(zone.props || {}) }
+          : zone)
       : schema.zones
-
-    return {
-      ...schema,
-      listGridLayout,
-      pages,
-      zones,
-    }
+    return { ...schema, listGridLayout, pages, zones }
   }
 
   __impl.filterDesignerGridBlocks = filterDesignerGridBlocks

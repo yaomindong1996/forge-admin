@@ -27,7 +27,7 @@ public class MySqlDialect implements DbDialect {
         StringBuilder sql = new StringBuilder();
         sql.append("SELECT TABLE_NAME AS tableName, TABLE_TYPE AS tableType, TABLE_COMMENT AS tableComment ");
         sql.append("FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? ");
-        if (hasKeyword(keyword)) {
+        if (TableMetadataSearch.hasKeyword(keyword)) {
             sql.append("AND (TABLE_NAME LIKE ? ESCAPE '\\\\' OR TABLE_COMMENT LIKE ? ESCAPE '\\\\') ");
         }
         sql.append("ORDER BY TABLE_NAME");
@@ -45,8 +45,8 @@ public class MySqlDialect implements DbDialect {
     @Override
     public void bindTableQuery(PreparedStatement statement, String schemaName, String keyword) throws SQLException {
         statement.setString(1, schemaName);
-        if (hasKeyword(keyword)) {
-            String pattern = toContainsPattern(keyword);
+        if (TableMetadataSearch.hasKeyword(keyword)) {
+            String pattern = TableMetadataSearch.toContainsPattern(keyword);
             statement.setString(2, pattern);
             statement.setString(3, pattern);
         }
@@ -56,15 +56,5 @@ public class MySqlDialect implements DbDialect {
     public void bindColumnQuery(PreparedStatement statement, String schemaName, String tableName) throws SQLException {
         statement.setString(1, schemaName);
         statement.setString(2, tableName);
-    }
-
-    private static boolean hasKeyword(String keyword) {
-        return keyword != null && !keyword.isEmpty();
-    }
-
-    /** LIKE 通配符按字面量处理，避免关键字里的 % / _ 扩大匹配。 */
-    static String toContainsPattern(String keyword) {
-        String escaped = keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-        return "%" + escaped + "%";
     }
 }

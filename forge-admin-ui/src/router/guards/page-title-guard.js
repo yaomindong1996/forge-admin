@@ -1,4 +1,5 @@
 import { usePermissionStore, useTabStore, useTenantStore } from '@/store'
+import { normalizeRoutePath } from '@/utils/menu-route-path'
 import { getTenantPageBaseTitle } from '@/utils/page-title'
 
 function resolveBaseTitle() {
@@ -16,16 +17,6 @@ function findTitleFromAllMenus(allMenus, targetPath, menuKey) {
   }
   const found = allMenus.find(menu => isSameRoutePath(menu.path, targetPath))
   return found?.label || found?.name || found?.meta?.title || null
-}
-
-function normalizeRoutePath(path) {
-  const value = String(path || '').trim()
-  const [pathWithoutHash] = value.split('#')
-  const [pathname] = pathWithoutHash.split('?')
-  const normalized = String(pathname || '').replace(/\/+/g, '/')
-  if (!normalized || normalized === '/')
-    return normalized
-  return normalized.startsWith('/') ? normalized : `/${normalized}`
 }
 
 function escapeRegExp(value) {

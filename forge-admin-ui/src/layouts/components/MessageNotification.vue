@@ -1005,20 +1005,3 @@ defineExpose({
   border-radius: 12px !important;
 }
 </style>
-
-<!-- Drawer teleport 到 body，补一层全局兜底，避免底栏样式偶发未命中 -->
-<style>
-.message-center-drawer .message-center-footer {
-  min-height: 76px !important;
-  padding: 18px 20px 20px !important;
-  border-top: 1px solid color-mix(in srgb, var(--primary-color) 8%, var(--border-light, #e5e7eb)) !important;
-  background: color-mix(in srgb, var(--bg-primary, #fff) 62%, color-mix(in srgb, var(--primary-color) 10%, #e8eef8)) !important;
-  backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
-}
-
-.message-center-drawer .message-center-footer .n-button {
-  height: 36px !important;
-  border-radius: 12px !important;
-}
-</style>

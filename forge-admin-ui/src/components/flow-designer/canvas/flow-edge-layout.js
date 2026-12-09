@@ -56,23 +56,7 @@ export function layoutEdgePaths(flow, positions, feedback, hasManual) {
   const outgoing = new Map()
   const segments = []
   const obstacles = Array.from(positions.values())
-  const routes = []
-
-  for (const edge of flow.edges) {
-    const source = positions.get(edge.source)
-    const target = positions.get(edge.target)
-    if (!source || !target)
-      continue
-    const list = outgoing.get(edge.source) || []
-    const back = feedback.has(edge.id)
-    // 同列的正向边优先占用居中端口，向上接入的斜侧边再朝来向错开。
-    const aligned = source.y + source.height <= target.y && Math.abs(centerX(source) - centerX(target)) <= COLUMN_ALIGNMENT
-    const route = { edge, source, target, back, startIndex: list.length, aligned }
-    list.push(route)
-    outgoing.set(edge.source, list)
-    routes.push(route)
-  }
-  routes.sort((a, b) => Number(a.back) - Number(b.back) || Number(b.aligned) - Number(a.aligned))
+  const routes = collectEdgeRoutes(flow.edges, positions, feedback, outgoing)
 
   let returns = 0
   for (const { edge, source, target, back, startIndex } of routes) {
@@ -101,6 +85,26 @@ export function layoutEdgePaths(flow, positions, feedback, hasManual) {
     segments.push(...pathSegments(path.points))
   }
   return paths
+}
+
+function collectEdgeRoutes(edges, positions, feedback, outgoing) {
+  const routes = []
+
+  for (const edge of edges) {
+    const source = positions.get(edge.source)
+    const target = positions.get(edge.target)
+    if (!source || !target)
+      continue
+    const list = outgoing.get(edge.source) || []
+    const back = feedback.has(edge.id)
+    // 同列的正向边优先占用居中端口，向上接入的斜侧边再朝来向错开。
+    const aligned = source.y + source.height <= target.y && Math.abs(centerX(source) - centerX(target)) <= COLUMN_ALIGNMENT
+    const route = { edge, source, target, back, startIndex: list.length, aligned }
+    list.push(route)
+    outgoing.set(edge.source, list)
+    routes.push(route)
+  }
+  return routes.sort((a, b) => Number(a.back) - Number(b.back) || Number(b.aligned) - Number(a.aligned))
 }
 
 function automaticDocks({ source, target, back, hasManual, obstacles }) {

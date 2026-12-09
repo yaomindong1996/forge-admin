@@ -516,21 +516,26 @@ function isSelectablePage(node) {
   return (type === 2 || type === 3 || type === 4) && !!node?.perms
 }
 
+function buildDuplicatePageDirectory(node, perms, children) {
+  if (!children.length)
+    return null
+  const key = `dir:${node.id}`
+  return {
+    label: node.resourceName || node.perms || node.path || perms,
+    value: key,
+    key,
+    disabled: true,
+    children,
+  }
+}
+
 function buildPageTree(nodes = [], seen = new Set()) {
   return (Array.isArray(nodes) ? nodes : []).map((node) => {
     const children = buildPageTree(node.children || [], seen)
     const selectable = isSelectablePage(node)
     const perms = selectable ? String(node.perms) : ''
     if (selectable && seen.has(perms))
-      return children.length
-        ? {
-            label: node.resourceName || node.perms || node.path || perms,
-            value: `dir:${node.id}`,
-            key: `dir:${node.id}`,
-            disabled: true,
-            children,
-          }
-        : null
+      return buildDuplicatePageDirectory(node, perms, children)
     if (!selectable && !children.length)
       return null
     const value = selectable ? perms : `dir:${node.id}`

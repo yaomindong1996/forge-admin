@@ -72,16 +72,9 @@ public class ReadSkillTool implements AgentTool {
             }
             String targetPath = (String) args.get("file_path");
 
-            SkillRuntimeFiles runtimeFiles = skillRuntimeFiles == null ? null : skillRuntimeFiles.getIfAvailable();
-            if (runtimeFiles != null && context != null && context.getAgentId() != null) {
-                try {
-                    String packagedContent = runtimeFiles.read(context, skillCode, targetPath);
-                    if (packagedContent != null) {
-                        return ToolResult.text(packagedContent);
-                    }
-                } catch (BusinessException ex) {
-                    return ToolResult.error(ex.getMessage());
-                }
+            ToolResult packaged = readPackagedSkill(context, skillCode, targetPath);
+            if (packaged != null) {
+                return packaged;
             }
 
             AiSkill skill = skillMapper.selectEnabledByCode(skillCode);
@@ -127,5 +120,20 @@ public class ReadSkillTool implements AgentTool {
             log.warn("[AgentSkill] 读取失败: exceptionType={}", e.getClass().getSimpleName());
             return ToolResult.error("读取技能文件失败，请稍后重试");
         }
+    }
+
+    private ToolResult readPackagedSkill(ToolContext context, String skillCode, String targetPath) {
+        SkillRuntimeFiles runtimeFiles = skillRuntimeFiles == null ? null : skillRuntimeFiles.getIfAvailable();
+        if (runtimeFiles != null && context != null && context.getAgentId() != null) {
+            try {
+                String packagedContent = runtimeFiles.read(context, skillCode, targetPath);
+                if (packagedContent != null) {
+                    return ToolResult.text(packagedContent);
+                }
+            } catch (BusinessException ex) {
+                return ToolResult.error(ex.getMessage());
+            }
+        }
+        return null;
     }
 }

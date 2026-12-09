@@ -20,24 +20,28 @@ function currentTool(msg, data) {
   }
 }
 
+function startToolCall(data, msg) {
+  // 未正常结束的旧调用不能在下一调用到来时伪装成功。
+  const previous = currentTool(msg)
+  if (previous?.status === 'running') {
+    previous.status = 'error'
+    previous.error = '工具未正常结束'
+  }
+  msg.toolCalls.push({
+    callId: data?.toolCallId,
+    name: data?.tool || '工具',
+    label: data?.label || '',
+    source: data?.source || '',
+    args: data?.args ?? '',
+    result: '',
+    status: 'running',
+    error: '',
+  })
+}
+
 function toolEvent(type, data, msg) {
   if (type === 'TOOL_CALL_START') {
-    // 未正常结束的旧调用不能在下一调用到来时伪装成功。
-    const previous = currentTool(msg)
-    if (previous?.status === 'running') {
-      previous.status = 'error'
-      previous.error = '工具未正常结束'
-    }
-    msg.toolCalls.push({
-      callId: data?.toolCallId,
-      name: data?.tool || '工具',
-      label: data?.label || '',
-      source: data?.source || '',
-      args: data?.args ?? '',
-      result: '',
-      status: 'running',
-      error: '',
-    })
+    startToolCall(data, msg)
     return
   }
   const tool = currentTool(msg, data)

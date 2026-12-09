@@ -1,41 +1,20 @@
+const modelTypePatterns = [
+  ['embedding', /embed/],
+  ['rerank', /rerank|re-rank|cross-encoder/],
+  ['video_generation', /t2v|i2v|video-gen|videogen|maku/],
+  ['image_generation', /t2i|i2i|dall-e|dalle|imagen|flux|midjourney|stable-diffusion|sdxl|cogview|wanx/],
+  ['video_understanding', /video/],
+  ['asr', /whisper|asr|speech-to-text|paraformer|sensevoice/],
+  ['tts', /tts|speech-to-speech|speech-synthesis|cosyvoice|sambert/],
+  ['audio_understanding', /audio/],
+  ['vision', /vl|vision/],
+]
+
 export function inferModelType(modelId) {
   if (!modelId)
     return 'chat'
   const lower = modelId.toLowerCase()
-  if (lower.includes('embedding') || lower.includes('embed'))
-    return 'embedding'
-  if (lower.includes('rerank') || lower.includes('re-rank') || lower.includes('cross-encoder'))
-    return 'rerank'
-  if (lower.includes('t2v') || lower.includes('i2v')
-    || lower.includes('video-gen') || lower.includes('videogen')
-    || lower.includes('maku')) {
-    return 'video_generation'
-  }
-  if (lower.includes('t2i') || lower.includes('i2i')
-    || lower.includes('dall-e') || lower.includes('dalle')
-    || lower.includes('imagen') || lower.includes('flux')
-    || lower.includes('midjourney') || lower.includes('stable-diffusion')
-    || lower.includes('sdxl') || lower.includes('cogview')
-    || lower.includes('wanx')) {
-    return 'image_generation'
-  }
-  if (lower.includes('video'))
-    return 'video_understanding'
-  if (lower.includes('whisper') || lower.includes('asr')
-    || lower.includes('speech-to-text') || lower.includes('paraformer')
-    || lower.includes('sensevoice')) {
-    return 'asr'
-  }
-  if (lower.includes('tts') || lower.includes('speech-to-speech')
-    || lower.includes('speech-synthesis') || lower.includes('cosyvoice')
-    || lower.includes('sambert')) {
-    return 'tts'
-  }
-  if (lower.includes('audio'))
-    return 'audio_understanding'
-  if (lower.includes('vl') || lower.includes('vision'))
-    return 'vision'
-  return 'chat'
+  return modelTypePatterns.find(([, pattern]) => pattern.test(lower))?.[0] || 'chat'
 }
 
 export function createProviderForm() {

@@ -7,11 +7,12 @@ import defaultLogoUrl from '@/assets/images/logo.png'
 import { useAppStore, useAuthStore, usePermissionStore, useTenantStore, useUserStore } from '@/store'
 import { lStorage } from '@/utils'
 import { loadRuntimeCryptoConfig } from '@/utils/crypto/crypto-config'
-import { encryptPassword, initKeyExchange } from '@/utils/crypto/key-exchange'
+import { encryptPassword } from '@/utils/crypto/key-exchange'
 import { request } from '@/utils/http'
 import { normalizePageTitle } from '@/utils/page-title'
 import { applyTenantConfig, resolveTenantPublicAssetUrl } from '@/utils/tenant-config'
 import api from '../api'
+import { hydrateLoginSession, normalizeTenantId } from '../login-session'
 import 'vue3-slide-verify/dist/style.css'
 export function applyLoginPagePart1() {
   const __impl = {}
@@ -267,17 +268,6 @@ export function applyLoginPagePart1() {
     const phone = loginInfo.value.phone
     return phone && /^1[3-9]\d{9}$/.test(phone)
   })
-
-  function normalizeTenantId(value) {
-    if (Array.isArray(value)) {
-      const first = value.find(item => item !== null && item !== undefined && item !== '')
-      return normalizeTenantId(first)
-    }
-    if (value === null || value === undefined || value === '')
-      return null
-    const parsed = Number(value)
-    return Number.isNaN(parsed) ? null : parsed
-  }
 
   function syncSelectedTenantToStorage(tenantId) {
     const normalizedTenantId = normalizeTenantId(tenantId)
@@ -808,56 +798,7 @@ export function applyLoginPagePart1() {
   }
 
   async function onLoginSuccess(data = {}) {
-    authStore.resetLoginState({ resetAuth: false })
-    const accessToken = data.accessToken || data.token
-
-    // 设置认证信息 - LoginResult 结构
-    if (accessToken) {
-      authStore.setToken({
-        accessToken,
-        tokenType: data.tokenType || 'Bearer',
-        expiresIn: data.expiresIn,
-      })
-
-      // 密钥交换 - 使用 token 作为会话标识
-      try {
-        await initKeyExchange(request, accessToken)
-      }
-      catch (error) {
-        console.warn('密钥交换失败，将使用降级方案:', error)
-      }
-    }
-
-    // 如果返回了用户信息，设置到用户存储中
-    if (data.userInfo) {
-      const loginUser = data.userInfo
-      loginUser.forcePasswordChange = data.forcePasswordChange === true || loginUser.forcePasswordChange === true
-      userStore.setUser({
-        id: loginUser.userId,
-        username: loginUser.username,
-        nickName: loginUser.realName || loginUser.username,
-        email: loginUser.email,
-        phone: loginUser.phone,
-        avatar: loginUser.avatar,
-        userType: loginUser.userType,
-        userStatus: loginUser.userStatus,
-        forcePasswordChange: loginUser.forcePasswordChange,
-        tenantId: loginUser.tenantId,
-        tenantName: loginUser.tenantName,
-        tenantIds: loginUser.tenantIds || [],
-        roleIds: loginUser.roleIds || [],
-        roleKeys: loginUser.roleKeys || [],
-        permissions: loginUser.permissions || [],
-        apiPermissions: loginUser.apiPermissions || [],
-        orgIds: loginUser.orgIds || [],
-        mainOrgId: loginUser.mainOrgId,
-        roles: loginUser.roleKeys ? Array.from(loginUser.roleKeys) : [],
-        userInfo: loginUser,
-      })
-
-      // 同时存储到localStorage用于持久化
-      lStorage.set('userInfo', loginUser)
-    }
+    await hydrateLoginSession(data, authStore, userStore, { trackPasswordChange: true })
 
     const mustChangePassword = data.forcePasswordChange === true || data.userInfo?.forcePasswordChange === true
     if (mustChangePassword) {

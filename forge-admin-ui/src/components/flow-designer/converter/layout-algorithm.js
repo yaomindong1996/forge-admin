@@ -49,7 +49,6 @@ export function calculateLayout(flowJson, opts = {}) {
     edgesByTarget.get(edge.target).push(edge)
   }
 
-  const inDegree = new Map(flowJson.nodes.map(n => [n.id, (edgesByTarget.get(n.id) || []).length]))
   const startNode = flowJson.nodes.find(n => n.nodeType === 'start') || flowJson.nodes[0]
   const centerX = cfg.MARGIN_LEFT
   const reworkClusters = findReworkClusters(flowJson.nodes, edgesBySource, edgesByTarget, nodesById)
@@ -210,23 +209,7 @@ export function calculateLayout(flowJson, opts = {}) {
     extraY += cfg.NODE_HEIGHT + cfg.V_GAP
   }
 
-  // 自由画布：覆盖人工拖拽坐标，保证 BPMNDiagram 与设计器一致
-  for (const node of flowJson.nodes) {
-    const ui = node.uiPosition
-    if (!ui || !Number.isFinite(ui.x) || !Number.isFinite(ui.y))
-      continue
-    const prev = result.nodePositions.get(node.id) || {
-      width: cfg.NODE_WIDTH,
-      height: cfg.NODE_HEIGHT,
-    }
-    // 结束圆点的 uiPosition 自带 w/h（20px），坐标是圆点左上角，DI 宽高必须与之一致，否则回读时会被当成旧卡片再居中
-    result.nodePositions.set(node.id, {
-      x: ui.x,
-      y: ui.y,
-      width: Number.isFinite(ui.w) ? ui.w : (prev.width || cfg.NODE_WIDTH),
-      height: Number.isFinite(ui.h) ? ui.h : (prev.height || cfg.NODE_HEIGHT),
-    })
-  }
+  applyManualPositions(flowJson.nodes, result.nodePositions, cfg)
 
   // 连线 waypoints：source 底中点 → target 顶中点
   for (const edge of flowJson.edges) {
@@ -289,6 +272,26 @@ export function calculateLayout(flowJson, opts = {}) {
       )
       placeChain(entryId, reworkX, reworkY)
     }
+  }
+}
+
+function applyManualPositions(nodes, nodePositions, cfg) {
+  // 自由画布：覆盖人工拖拽坐标，保证 BPMNDiagram 与设计器一致
+  for (const node of nodes) {
+    const ui = node.uiPosition
+    if (!ui || !Number.isFinite(ui.x) || !Number.isFinite(ui.y))
+      continue
+    const prev = nodePositions.get(node.id) || {
+      width: cfg.NODE_WIDTH,
+      height: cfg.NODE_HEIGHT,
+    }
+    // 结束圆点的 uiPosition 自带 w/h（20px），坐标是圆点左上角，DI 宽高必须与之一致，否则回读时会被当成旧卡片再居中
+    nodePositions.set(node.id, {
+      x: ui.x,
+      y: ui.y,
+      width: Number.isFinite(ui.w) ? ui.w : (prev.width || cfg.NODE_WIDTH),
+      height: Number.isFinite(ui.h) ? ui.h : (prev.height || cfg.NODE_HEIGHT),
+    })
   }
 }
 

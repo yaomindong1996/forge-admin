@@ -7,13 +7,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.stream.Collectors;
 
 /**
  * PostgreSQL 运行时方言。
  */
 @Component
-public class PostgreSqlRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
+public class PostgreSqlRuntimeDatabaseDialect extends AbstractRuntimeDatabaseDialect {
 
     @Override
     public String dbType() {
@@ -147,57 +146,13 @@ public class PostgreSqlRuntimeDatabaseDialect implements RuntimeDatabaseDialect 
     }
 
     @Override
-    public String primaryKeyConstraint(String tableName, String columnName) {
-        return "CONSTRAINT " + ddlIdentifier(normalizeObjectName("pk_" + tableName))
-            + " PRIMARY KEY (" + ddlIdentifier(columnName) + ")";
-    }
-
-    @Override
-    public String inlineIndexDefinition(IndexDefinition index) {
-        return null;
-    }
-
-    @Override
-    public String createTableSql(String tableName, List<String> definitions, String tableComment) {
-        return "CREATE TABLE IF NOT EXISTS " + ddlIdentifier(tableName) + " (\n  "
-            + String.join(",\n  ", definitions)
-            + "\n)";
-    }
-
-    @Override
-    public List<String> afterCreateTableSql(String tableName,
-                                            String tableComment,
-                                            List<DdlColumn> columns,
-                                            List<IndexDefinition> indexes) {
-        List<String> statements = new ArrayList<>();
-        if (StringUtils.isNotBlank(tableComment)) {
-            statements.add("COMMENT ON TABLE " + ddlIdentifier(tableName)
-                + " IS '" + escapeSqlComment(tableComment) + "'");
-        }
-        for (DdlColumn column : columns) {
-            if (StringUtils.isNotBlank(column.comment())) {
-                statements.add("COMMENT ON COLUMN " + ddlIdentifier(tableName) + "."
-                    + ddlIdentifier(column.columnName()) + " IS '" + escapeSqlComment(column.comment()) + "'");
-            }
-        }
-        for (IndexDefinition index : indexes) {
-            statements.add(addIndexSql(tableName, index));
-        }
-        return statements;
+    protected String createTablePrefix() {
+        return "CREATE TABLE IF NOT EXISTS ";
     }
 
     @Override
     public String addColumnSql(String tableName, DdlColumn column) {
         return "ALTER TABLE " + ddlIdentifier(tableName) + " ADD COLUMN " + columnDefinition(column);
-    }
-
-    @Override
-    public List<String> afterAddColumnSql(String tableName, DdlColumn column) {
-        if (StringUtils.isBlank(column.comment())) {
-            return List.of();
-        }
-        return List.of("COMMENT ON COLUMN " + ddlIdentifier(tableName) + "."
-            + ddlIdentifier(column.columnName()) + " IS '" + escapeSqlComment(column.comment()) + "'");
     }
 
     @Override
@@ -219,16 +174,6 @@ public class PostgreSqlRuntimeDatabaseDialect implements RuntimeDatabaseDialect 
                 + ddlIdentifier(column.columnName()) + " IS '" + escapeSqlComment(column.comment()) + "'");
         }
         return statements;
-    }
-
-    @Override
-    public String addIndexSql(String tableName, IndexDefinition index) {
-        String columns = index.columns().stream()
-            .map(this::ddlIdentifier)
-            .collect(Collectors.joining(", "));
-        return "CREATE " + (index.unique() ? "UNIQUE " : "") + "INDEX "
-            + ddlIdentifier(normalizeObjectName(index.indexName())) + " ON "
-            + ddlIdentifier(tableName) + " (" + columns + ")";
     }
 
     @Override
@@ -280,16 +225,7 @@ public class PostgreSqlRuntimeDatabaseDialect implements RuntimeDatabaseDialect 
                    CASE WHEN c.column_default LIKE 'nextval%%' OR c.is_identity = 'YES' THEN 1 ELSE 0 END AS is_increment,
                    CASE WHEN c.is_nullable = 'NO' AND kcu.column_name IS NULL THEN 1 ELSE 0 END AS is_required,
                    c.column_default
-            FROM information_schema.columns c
-            LEFT JOIN information_schema.table_constraints tc
-              ON tc.table_schema = c.table_schema
-             AND tc.table_name = c.table_name
-             AND tc.constraint_type = 'PRIMARY KEY'
-            LEFT JOIN information_schema.key_column_usage kcu
-              ON kcu.table_schema = tc.table_schema
-             AND kcu.table_name = tc.table_name
-             AND kcu.constraint_name = tc.constraint_name
-             AND kcu.column_name = c.column_name
+            """ + IMPORT_COLUMNS_WITH_PRIMARY_KEY + """
             WHERE c.table_schema = current_schema()
               AND c.table_name = ?
             ORDER BY c.ordinal_position
@@ -303,32 +239,8 @@ public class PostgreSqlRuntimeDatabaseDialect implements RuntimeDatabaseDialect 
         definition.append(" DEFAULT ").append(defaultLiteral(column));
     }
 
-    private String defaultLiteral(DdlColumn column) {
-        Object normalized = SqlStoredDefaultNormalizer.prepareForDdl(column.defaultValue(), column.sqlType());
-        if (normalized == null) {
-            return "NULL";
-        }
-        String value = Objects.toString(normalized, "").trim();
-        if (SqlStoredDefaultNormalizer.isExpressionDefault(value)
-                || isNumericType(column.sqlType())
-                || normalized instanceof Number) {
-            return value;
-        }
-        return "'" + escapeSqlComment(value) + "'";
-    }
-
-    private boolean isNumericType(String sqlType) {
-        String alias = SqlStoredDefaultNormalizer.normalizeTypeAlias(sqlType);
-        return alias.equals("int")
-            || alias.equals("bigint")
-            || alias.equals("smallint")
-            || alias.equals("decimal")
-            || alias.equals("double")
-            || alias.equals("float")
-            || alias.equals("numeric");
-    }
-
-    private String normalizeObjectName(String value) {
+    @Override
+    protected String normalizeObjectName(String value) {
         String normalized = StringUtils.defaultString(value)
             .replaceAll("[^a-zA-Z0-9_]", "_")
             .replaceAll("_+", "_")
@@ -347,9 +259,5 @@ public class PostgreSqlRuntimeDatabaseDialect implements RuntimeDatabaseDialect 
         String alias = SqlStoredDefaultNormalizer.normalizeTypeAlias(base);
         String compactArgs = args.replaceAll("\\s+", "");
         return alias + compactArgs;
-    }
-
-    private String escapeSqlComment(String value) {
-        return StringUtils.defaultString(value).replace("'", "''");
     }
 }
