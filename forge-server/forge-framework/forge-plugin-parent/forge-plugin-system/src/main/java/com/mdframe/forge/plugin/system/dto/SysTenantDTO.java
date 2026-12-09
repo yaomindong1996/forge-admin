@@ -117,7 +117,7 @@ public class SysTenantDTO implements Serializable {
     private Long packageId;
 
     /**
-     * 新建时勾选的基础数据包（仅新增有效）。
+     * 新建时可选覆盖的基础数据包（仅新增有效；前端默认不传，由开通套餐决定）。
      * <ul>
      *   <li>{@code null}：使用套餐解析结果（无套餐则推荐默认集）</li>
      *   <li>空列表：不引导任何基础数据</li>

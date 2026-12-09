@@ -265,12 +265,13 @@ async function applyPackageDefaults(packageId, formData) {
     const res = await getTenantPackageDetail(packageId)
     const detail = res.data || {}
     const fields = itemsToFormFields(detail.items || [])
-    formData.bootstrapPackages = fields.bootstrapPackages
+    // 初始化包跟套餐走；这里只同步人员上限，避免与套餐配置重复勾选
     formData.userLimit = fields.userLimit
+    delete formData.bootstrapPackages
   }
   catch (error) {
     console.error('加载套餐详情失败:', error)
-    window.$message?.warning?.('套餐详情加载失败，可手动勾选初始化包')
+    window.$message?.warning?.('套餐详情加载失败')
   }
 }
 
@@ -340,11 +341,9 @@ function handleBeforeSubmit(formData) {
   const datasource = findBusinessDatasource(formData.defaultBusinessDatasourceId)
   formData.defaultBusinessDatasourceId = datasource?.datasourceId || null
   formData.defaultBusinessDatasourceCode = datasource?.datasourceCode || null
-  // 编辑时不提交引导包；新建勾选结果原样提交（空数组=不引导，缺省由后端用推荐默认）
-  if (formData?.id) {
-    delete formData.bootstrapPackages
-  }
-  else if (!formData.packageId && defaultPackageId.value) {
+  // 初始化包由所选套餐决定，创建/编辑都不从表单提交 bootstrapPackages
+  delete formData.bootstrapPackages
+  if (!formData?.id && !formData.packageId && defaultPackageId.value) {
     formData.packageId = defaultPackageId.value
   }
   return prepareTenantAppearance(formData)
