@@ -37,6 +37,88 @@ export function resolveManageableDataScopeOptions(dataScopeOptions = [], userSto
   return dataScopeOptions.filter(option => !isLegacyTenantScope(option.value) && canSetRoleDataScope(option.value, userStore, targetUserType))
 }
 
+function moduleDeclaresCapabilities(module) {
+  return module != null && ['supportSelf', 'supportOrg', 'supportRegion', 'supportTenant']
+    .some(key => Object.prototype.hasOwnProperty.call(module, key))
+}
+
+/**
+ * 页面级数据范围选项：仅展示该页「数据权限配置」已接入的限制能力（与角色默认全集选项区分）。
+ * ALL 不是配置页上的「限制范围」开关，页面覆盖列表不展示。
+ * 旧后端未下发 support* 时保持原全集，避免误滤空。
+ */
+export function isPageDataScopeSupportedByModule(dataScope, module) {
+  if (!moduleDeclaresCapabilities(module) || dataScope == null || dataScope === '')
+    return true
+  switch (Number(dataScope)) {
+    case ROLE_DATA_SCOPE.SELF:
+      return Boolean(module.supportSelf)
+    case ROLE_DATA_SCOPE.ORG:
+    case ROLE_DATA_SCOPE.ORG_AND_CHILD:
+    case ROLE_DATA_SCOPE.CUSTOM:
+      return Boolean(module.supportOrg)
+    case ROLE_DATA_SCOPE.REGION:
+      return Boolean(module.supportRegion)
+    case ROLE_DATA_SCOPE.TENANT:
+    case ROLE_DATA_SCOPE.LEGACY_TENANT:
+      return Boolean(module.supportTenant)
+    case ROLE_DATA_SCOPE.ALL:
+      return false
+    default:
+      return false
+  }
+}
+
+export function resolvePageDataScopeOptions(dataScopeOptions = [], module, labels = []) {
+  const options = [...(dataScopeOptions || [])]
+  if (!moduleDeclaresCapabilities(module))
+    return options
+  if (module.supportSelf && !options.some(option => Number(option.value) === ROLE_DATA_SCOPE.SELF)) {
+    const selfLabel = (labels || []).find(option => Number(option.value) === ROLE_DATA_SCOPE.SELF)?.label
+    options.push({ value: ROLE_DATA_SCOPE.SELF, label: selfLabel || '本人数据' })
+  }
+  return options.filter(option => isPageDataScopeSupportedByModule(option.value, module))
+}
+
+function hasScopeColumn(value) {
+  return String(value || '').trim() !== ''
+}
+
+export function buildDataScopeCapabilityMap(configs = []) {
+  const map = new Map()
+  for (const config of configs || []) {
+    if (Number(config?.enabled) === 0)
+      continue
+    const code = String(config?.resourceCode || '').trim()
+    if (!code)
+      continue
+    const prev = map.get(code) || {
+      supportSelf: false,
+      supportOrg: false,
+      supportRegion: false,
+      supportTenant: false,
+      flowRelatedVisible: false,
+    }
+    map.set(code, {
+      supportSelf: prev.supportSelf || hasScopeColumn(config.userIdColumn),
+      supportOrg: prev.supportOrg || hasScopeColumn(config.orgIdColumn),
+      supportRegion: prev.supportRegion || hasScopeColumn(config.regionCodeColumn),
+      supportTenant: prev.supportTenant || hasScopeColumn(config.tenantIdColumn),
+      flowRelatedVisible: prev.flowRelatedVisible || Number(config.flowRelatedVisible) === 1,
+    })
+  }
+  return map
+}
+
+export function mergeModuleDataScopeCapabilities(modules = [], capabilityMap) {
+  if (!capabilityMap || capabilityMap.size === 0)
+    return modules || []
+  return (modules || []).map((module) => {
+    const caps = capabilityMap.get(module.moduleCode)
+    return caps ? { ...module, ...caps } : module
+  })
+}
+
 export function roleDataScopeLabel(value, options = []) {
   if (value == null || value === '')
     return '未设置'

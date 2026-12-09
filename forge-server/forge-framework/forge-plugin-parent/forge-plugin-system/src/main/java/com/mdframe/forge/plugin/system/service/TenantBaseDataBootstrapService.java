@@ -179,25 +179,33 @@ public class TenantBaseDataBootstrapService {
                 .forEach(option -> typesWithOptions.add(option.getDictType()));
         Set<String> changedDictTypes = new HashSet<>();
         Set<String> typesToPopulate = new HashSet<>();
+        int typesCopied = 0;
+        // 已有少量业务字典时不能整包跳过：继续补齐默认租户缺失的类型与选项（含工作区字典）。
         for (SysDictType source : bootstrapMapper.selectActiveDictTypes(DEFAULT_TENANT_ID)) {
             String code = source.getDictType();
-            if (!existingTypes.contains(code) && dictTypeMapper.insert(copyDictType(source, targetTenantId)) > 0) {
-                changedDictTypes.add(code);
-                if (!typesWithOptions.contains(code)) {
-                    typesToPopulate.add(code);
+            if (!existingTypes.contains(code)) {
+                if (dictTypeMapper.insert(copyDictType(source, targetTenantId)) > 0) {
+                    typesCopied++;
+                    existingTypes.add(code);
+                    changedDictTypes.add(code);
+                    if (!typesWithOptions.contains(code)) {
+                        typesToPopulate.add(code);
+                    }
                 }
-            } else if (WorkspaceDictTypes.hasTemplateOptions(code) && !typesWithOptions.contains(code)) {
+            } else if (!typesWithOptions.contains(code)) {
+                // 类型在、选项空：一律补选项（不限于 WorkspaceDictTypes，避免半引导租户长期缺字典）
                 typesToPopulate.add(code);
             }
         }
-        int typesCopied = changedDictTypes.size();
         int dataCopied = copyDictionaryOptions(targetTenantId, typesToPopulate, changedDictTypes);
         counts.put("dictTypes", typesCopied);
         counts.put("dictData", dataCopied);
-        counts.put("dictSkipped", changedDictTypes.isEmpty() && !existingTypes.isEmpty() ? 1 : 0);
-        if (!changedDictTypes.isEmpty()) {
-            eventPublisher.publishEvent(new DictChangeEvent(this, changedDictTypes, targetTenantId));
-        }
+        counts.put("dictSkipped", typesCopied == 0 && dataCopied == 0 && !existingTypes.isEmpty() ? 1 : 0);
+        // 无论是否写入，都通知目标租户清字典缓存，避免引导前空结果残留。
+        eventPublisher.publishEvent(new DictChangeEvent(
+                this,
+                changedDictTypes.isEmpty() ? Set.of("sys_role_data_scope") : changedDictTypes,
+                targetTenantId));
     }
 
     private int copyDictionaryOptions(Long targetTenantId, Set<String> typesToPopulate, Set<String> changedDictTypes) {

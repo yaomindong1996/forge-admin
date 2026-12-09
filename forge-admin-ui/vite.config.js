@@ -173,7 +173,12 @@ export default defineConfig(({ mode, command }) => {
           secure: false,
           target: VITE_HTTP_PROXY_TARGET,
           changeOrigin: true,
-          rewrite: path => path.replace(new RegExp(`^${VITE_REQUEST_PREFIX}`), ''),
+          rewrite: (path) => {
+            const stripped = path.replace(new RegExp(`^${VITE_REQUEST_PREFIX}`), '')
+            // 公网社区 API 前缀（.env.development.local 可设 VITE_HTTP_PROXY_API_PREFIX=/forge-api）
+            const apiPrefix = String(viteEnv.VITE_HTTP_PROXY_API_PREFIX || '').replace(/\/$/, '')
+            return apiPrefix ? `${apiPrefix}${stripped}` : stripped
+          },
           configure: (proxy, options) => {
             // 配置此项可在响应头中看到请求的真实地址
             proxy.on('proxyRes', (proxyRes, req) => {

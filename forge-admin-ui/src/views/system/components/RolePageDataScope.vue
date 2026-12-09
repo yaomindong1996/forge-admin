@@ -1,7 +1,7 @@
 <script setup>
 import { NButton } from 'naive-ui'
 import { computed } from 'vue'
-import { isLegacyTenantScope, ROLE_DATA_SCOPE, roleDataScopeIcon, roleDataScopeLabel } from '../role-data-scope'
+import { isLegacyTenantScope, resolvePageDataScopeOptions, ROLE_DATA_SCOPE, roleDataScopeIcon, roleDataScopeLabel } from '../role-data-scope'
 
 const props = defineProps({
   page: { type: Object, required: true },
@@ -14,12 +14,23 @@ const emit = defineEmits(['select', 'configure'])
 const configuredScope = computed(() => props.page.dataScopeModule?.dataScope ?? null)
 const effectiveScope = computed(() => configuredScope.value ?? props.defaultScope)
 const currentLabel = computed(() => roleDataScopeLabel(effectiveScope.value, props.labels))
-const scopeOptions = computed(() => [
-  { value: null, label: `继承角色默认（${roleDataScopeLabel(props.defaultScope, props.labels)}）` },
-  ...props.options
-    .filter(option => Number(option.value) !== ROLE_DATA_SCOPE.CUSTOM || props.customOrganizationsConfigured)
-    .map(option => ({ value: Number(option.value), label: `覆盖为${option.label}` })),
-])
+const pageOptions = computed(() => resolvePageDataScopeOptions(props.options, props.page.dataScopeModule, props.labels))
+const scopeOptions = computed(() => {
+  const options = [
+    { value: null, label: `继承角色默认（${roleDataScopeLabel(props.defaultScope, props.labels)}）` },
+    ...pageOptions.value
+      .filter(option => Number(option.value) !== ROLE_DATA_SCOPE.CUSTOM || props.customOrganizationsConfigured)
+      .map(option => ({ value: Number(option.value), label: `覆盖为${option.label}` })),
+  ]
+  const configured = configuredScope.value
+  if (configured != null && !options.some(option => Number(option.value) === Number(configured))) {
+    options.push({
+      value: Number(configured),
+      label: `覆盖为${roleDataScopeLabel(configured, props.labels)}（当前配置未接入）`,
+    })
+  }
+  return options
+})
 const flowRelated = computed(() => props.page.dataScopeModule?.flowRelatedVisible
   && ![ROLE_DATA_SCOPE.ALL, ROLE_DATA_SCOPE.TENANT, ROLE_DATA_SCOPE.LEGACY_TENANT].includes(Number(effectiveScope.value)))
 

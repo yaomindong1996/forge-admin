@@ -39,6 +39,7 @@ export function buildWorkspaceModules(tree, dataScopeModules = []) {
       resourceId: null,
     })
     const moduleCode = resolveDataScopeModuleCode([node, ...ownedActions], dataScopeCodes)
+    const dataScopeModule = moduleCode ? dataScopeModules.find(item => item.moduleCode === moduleCode) || null : null
     module.pages.push({
       key: `page:${node.id}`,
       name: node.resourceName || '未命名页面',
@@ -49,7 +50,7 @@ export function buildWorkspaceModules(tree, dataScopeModules = []) {
       actionItems: items,
       resourceIds,
       moduleCode,
-      dataScopeModule: moduleCode ? dataScopeModules.find(item => item.moduleCode === moduleCode) || null : null,
+      dataScopeModule,
       navigationHidden: Number(node.visible) === 0 || Number(node.menuStatus) === 0,
     })
   }
@@ -111,6 +112,7 @@ export function buildWorkspaceModules(tree, dataScopeModules = []) {
     })
   }
 
+  attachUnboundDataScopeModules(modules, dataScopeModules, ensureModule)
   return modules
 }
 
@@ -468,6 +470,110 @@ function resolveDataScopeModuleCode(nodes, availableCodes) {
   return [...availableCodes]
     .sort((left, right) => right.length - left.length)
     .find(code => permissions.some(permission => permission === code || permission.startsWith(`${code}:`)))
+}
+
+function normalizeMatchToken(value) {
+  return String(value || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, '')
+}
+
+function pageContextTokens(page) {
+  return [page?.routePath, page?.pageComponent, page?.name, page?.accessItem?.permission]
+    .flatMap(value => String(value || '').split(/[/:?&=._-]+/))
+    .map(normalizeMatchToken)
+    .filter(token => token.length >= 2)
+}
+
+const WEAK_DATA_SCOPE_CODE_PARTS = new Set([
+  'system', 'sys', 'list', 'page', 'query', 'view', 'data', 'config', 'get', 'select', 'info', 'manage', 'admin',
+])
+
+/** Score hint match when menu perms do not equal dataScope resourceCode (e.g. /system/region ↔ system:listSysRegion). */
+function scoreDataScopePageMatch(module, page) {
+  if (!module?.moduleCode || !page)
+    return 0
+  const pageName = normalizeMatchToken(page.name)
+  const moduleName = normalizeMatchToken(module.moduleName)
+  const tokens = pageContextTokens(page)
+  const code = String(module.moduleCode)
+  let score = 0
+  let distinctive = false
+  if (pageName && moduleName && (moduleName.includes(pageName) || pageName.includes(moduleName))) {
+    score += 100
+    distinctive = true
+  }
+  if (tokens.includes('region') && /region/i.test(code)) {
+    score += 80
+    distinctive = true
+  }
+  for (const part of code.toLowerCase().split(/[:._-]+/).filter(Boolean)) {
+    if (part.length < 5 || WEAK_DATA_SCOPE_CODE_PARTS.has(part))
+      continue
+    if (tokens.some(token => token === part || (part.length >= 6 && token.includes(part)))) {
+      score += 50
+      distinctive = true
+    }
+  }
+  return distinctive ? score : 0
+}
+
+/**
+ * Bind leftover dataScope modules to pages by path/name hints, then expose still-unbound
+ * modules as synthetic pages so「配置角色」focus by permissionModule still works.
+ */
+function attachUnboundDataScopeModules(modules, dataScopeModules, ensureModule) {
+  const pages = (modules || []).flatMap(module => module.pages || [])
+  const usedCodes = new Set(pages.map(page => page.moduleCode).filter(Boolean))
+  const unbound = (dataScopeModules || []).filter(module => module?.moduleCode && !usedCodes.has(module.moduleCode))
+  if (unbound.length === 0)
+    return
+
+  const candidates = []
+  for (const page of pages) {
+    if (page.moduleCode)
+      continue
+    for (const module of unbound) {
+      const score = scoreDataScopePageMatch(module, page)
+      if (score >= 80)
+        candidates.push({ page, module, score })
+    }
+  }
+  candidates.sort((left, right) => right.score - left.score || String(left.module.moduleCode).localeCompare(String(right.module.moduleCode)))
+  for (const { page, module } of candidates) {
+    if (page.moduleCode || usedCodes.has(module.moduleCode))
+      continue
+    page.moduleCode = module.moduleCode
+    page.dataScopeModule = module
+    usedCodes.add(module.moduleCode)
+  }
+
+  const stillUnbound = unbound.filter(module => !usedCodes.has(module.moduleCode))
+  if (stillUnbound.length === 0)
+    return
+  const other = ensureModule({
+    key: 'module:other',
+    name: '其他业务权限',
+    path: '',
+    parentKey: '',
+    resourceId: null,
+  })
+  for (const module of stillUnbound) {
+    other.pages.push({
+      key: `page:datascope:${module.moduleCode}`,
+      name: module.moduleName || module.moduleCode,
+      path: '',
+      routePath: '',
+      pageComponent: '',
+      accessItem: null,
+      actionItems: [],
+      resourceIds: [],
+      moduleCode: module.moduleCode,
+      dataScopeModule: module,
+      navigationHidden: false,
+      showFunctionPanel: false,
+      showDataScopePanel: true,
+    })
+    usedCodes.add(module.moduleCode)
+  }
 }
 
 export function uniqueIds(ids) {

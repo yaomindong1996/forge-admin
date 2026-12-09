@@ -184,6 +184,48 @@ describe('role permission navigation tree', () => {
 
     expect(findPermissionNavigationMatch(tree, '组织管理')?.label).toBe('组织管理')
   })
+
+  it('binds listSysRegion data scope to 行政区划 menu when perms are empty', () => {
+    const modules = buildWorkspaceModules([{
+      id: 9091,
+      resourceName: '行政区划',
+      resourceType: 2,
+      path: '/system/region',
+      component: 'system/region',
+      perms: null,
+      visible: 1,
+      menuStatus: 1,
+      children: [],
+    }, {
+      id: 100,
+      resourceName: '角色管理',
+      resourceType: 2,
+      path: '/system/role',
+      component: 'system/role',
+      perms: null,
+      visible: 1,
+      menuStatus: 1,
+      children: [],
+    }], [{
+      moduleCode: 'system:listSysRegion',
+      moduleName: '查询行政区划',
+      supportSelf: false,
+      supportOrg: false,
+      supportRegion: true,
+      supportTenant: false,
+    }, {
+      moduleCode: 'system:dept:list',
+      moduleName: '组织列表查询',
+      supportOrg: true,
+    }])
+    const pages = modules.flatMap(module => module.pages)
+    const regionPage = pages.find(item => item.name === '行政区划')
+    const rolePage = pages.find(item => item.name === '角色管理')
+    expect(regionPage?.moduleCode).toBe('system:listSysRegion')
+    expect(regionPage?.dataScopeModule?.supportRegion).toBe(true)
+    expect(rolePage?.moduleCode).toBeFalsy()
+    expect(pages.some(page => page.moduleCode === 'system:dept:list' && page.name === '组织列表查询')).toBe(true)
+  })
 })
 
 describe('role permission navigation interactions', () => {

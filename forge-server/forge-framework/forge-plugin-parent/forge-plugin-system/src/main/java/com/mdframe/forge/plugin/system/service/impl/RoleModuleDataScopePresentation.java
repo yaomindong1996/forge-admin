@@ -46,6 +46,12 @@ final class RoleModuleDataScopePresentation {
         module.setRuleCount(configs.size());
         module.setDataScope(overrideDataScope);
         module.setEffectiveDataScope(overrideDataScope != null ? overrideDataScope : defaultDataScope);
+        module.setSupportSelf(configs.stream().anyMatch(config -> StringUtils.isNotBlank(config.getUserIdColumn())));
+        module.setSupportOrg(configs.stream().anyMatch(config -> StringUtils.isNotBlank(config.getOrgIdColumn())));
+        module.setSupportRegion(configs.stream().anyMatch(config -> StringUtils.isNotBlank(config.getRegionCodeColumn())));
+        module.setSupportTenant(configs.stream().anyMatch(config -> StringUtils.isNotBlank(config.getTenantIdColumn())));
+        module.setFlowRelatedVisible(configs.stream()
+                .anyMatch(config -> Integer.valueOf(1).equals(config.getFlowRelatedVisible())));
         return module;
     }
 

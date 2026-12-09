@@ -24,4 +24,20 @@ public class RoleModuleDataScopeVO implements Serializable {
     private Integer dataScope;
 
     private Integer effectiveDataScope;
+
+    /**
+     * 与「数据权限配置 → 支持的限制范围」对齐：该业务页 SQL 能否落实对应角色数据范围。
+     */
+    private boolean supportSelf;
+
+    private boolean supportOrg;
+
+    private boolean supportRegion;
+
+    private boolean supportTenant;
+
+    /**
+     * 任一规则开启流程经手可见时为 true。
+     */
+    private boolean flowRelatedVisible;
 }
