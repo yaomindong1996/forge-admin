@@ -43,6 +43,21 @@ class SqlServerRuntimeDatabaseDialectTest {
     }
 
     @Test
+    @DisplayName("row lock uses UPDLOCK and keeps the WHERE clause")
+    void selectForUpdateRewritesLockHint() {
+        String sql = dialect.selectForUpdate(
+                "SELECT * FROM biz_order WHERE id = :id AND tenant_id = :tenantId");
+        assertEquals(
+                "SELECT * FROM biz_order WITH (UPDLOCK, ROWLOCK) WHERE id = :id AND tenant_id = :tenantId",
+                sql);
+        assertFalse(sql.contains("FOR UPDATE"), sql);
+
+        String mysql = new MySqlRuntimeDatabaseDialect().selectForUpdate(
+                "SELECT * FROM biz_order WHERE id = :id");
+        assertEquals("SELECT * FROM biz_order WHERE id = :id FOR UPDATE", mysql);
+    }
+
+    @Test
     @DisplayName("paginate uses OFFSET FETCH and injects ORDER BY when missing")
     void paginate() {
         assertEquals("SELECT 1 ORDER BY (SELECT NULL) OFFSET 10 ROWS FETCH NEXT 20 ROWS ONLY",
@@ -109,8 +124,14 @@ class SqlServerRuntimeDatabaseDialectTest {
         List<String> statements = dialect.modifyColumnSql("biz_order", column);
         assertEquals(2, statements.size());
         assertTrue(statements.get(0).contains("ALTER COLUMN [amount] decimal(18,2) NULL"), statements.get(0));
+        assertTrue(statements.get(1).contains("IF EXISTS"), statements.get(1));
+        assertTrue(statements.get(1).contains("DECLARE @schema sysname = SCHEMA_NAME()"), statements.get(1));
+        assertTrue(statements.get(1).contains("@level0name=@schema"), statements.get(1));
+        assertFalse(statements.get(1).contains("@level0name=SCHEMA_NAME()"), statements.get(1));
+        assertTrue(statements.get(1).contains("sp_updateextendedproperty"), statements.get(1));
         assertTrue(statements.get(1).contains("sp_addextendedproperty"), statements.get(1));
         assertTrue(statements.get(1).contains("金额"), statements.get(1));
+        assertFalse(statements.get(1).contains(";"), statements.get(1));
     }
 
     @Test

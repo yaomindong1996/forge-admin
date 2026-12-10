@@ -1,9 +1,13 @@
 package com.mdframe.forge.plugin.generator.service;
 
-import com.mdframe.forge.starter.core.session.SessionHelper;
-import com.mdframe.forge.starter.tenant.context.TenantContextHolder;
+import com.mdframe.forge.plugin.generator.service.lowcode.runtime.LowcodeRuntimeDataSourceContext;
+import com.mdframe.forge.plugin.generator.service.lowcode.runtime.MySqlRuntimeDatabaseDialect;
+import com.mdframe.forge.plugin.generator.service.lowcode.runtime.RuntimeDatabaseDialect;
 import com.mdframe.forge.plugin.generator.service.lowcode.runtime.RuntimeDatabaseDialectFactory;
 import com.mdframe.forge.plugin.generator.service.lowcode.runtime.RuntimeJdbcTemplateProvider;
+import com.mdframe.forge.plugin.generator.service.lowcode.runtime.SqlServerRuntimeDatabaseDialect;
+import com.mdframe.forge.starter.core.session.SessionHelper;
+import com.mdframe.forge.starter.tenant.context.TenantContextHolder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -12,15 +16,21 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -102,6 +112,32 @@ class DynamicCrudRepositoryTest {
         assertEquals(7L, params.getValue("tenantId"));
         assertNotNull(params.getValue("update_time"));
         assertEquals(false, params.hasValue("tenant_id"));
+    }
+
+    @Test
+    void hasColumnDataUsesDialectRowLimit() {
+        assertColumnProbe(new MySqlRuntimeDatabaseDialect(), "LIMIT 1 OFFSET 0", "FETCH");
+        assertColumnProbe(new SqlServerRuntimeDatabaseDialect(), "FETCH NEXT 1 ROWS ONLY", "LIMIT");
+    }
+
+    private void assertColumnProbe(RuntimeDatabaseDialect dialect, String mustContain, String mustNotContain) {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        RuntimeDatabaseDialectFactory factory = mock(RuntimeDatabaseDialectFactory.class);
+        when(factory.resolve(nullable(LowcodeRuntimeDataSourceContext.class))).thenReturn(dialect);
+        DynamicCrudRepository repository = spy(new DynamicCrudRepository(
+                jdbc, mock(RuntimeJdbcTemplateProvider.class), factory));
+        doReturn(true).when(repository).tableExists("biz_order");
+        doReturn(Set.of("remark")).when(repository).getTableColumns("biz_order");
+        doReturn(false).when(repository).hasDelFlag("biz_order");
+        when(jdbc.queryForList(anyString(), any(SqlParameterSource.class))).thenReturn(List.of());
+
+        assertFalse(repository.hasColumnData("biz_order", "remark"));
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForList(sql.capture(), any(SqlParameterSource.class));
+        assertTrue(sql.getValue().contains("remark IS NOT NULL"), sql.getValue());
+        assertTrue(sql.getValue().contains(mustContain), sql.getValue());
+        assertFalse(sql.getValue().contains(mustNotContain), sql.getValue());
     }
 
     private DynamicCrudRepository repository() {

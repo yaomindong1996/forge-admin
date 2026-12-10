@@ -137,6 +137,10 @@ final class DynamicCrudSqlSupport {
             .paginate(sql, 0, Math.max(1, limit));
     }
 
+    String selectForUpdate(String selectSql) {
+        return dialectFactory.resolve(LowcodeRuntimeDataSourceContextHolder.get()).selectForUpdate(selectSql);
+    }
+
     void appendTenantWhereClause(StringBuilder whereClause,
                                  MapSqlParameterSource params,
                                  String tableAlias) {

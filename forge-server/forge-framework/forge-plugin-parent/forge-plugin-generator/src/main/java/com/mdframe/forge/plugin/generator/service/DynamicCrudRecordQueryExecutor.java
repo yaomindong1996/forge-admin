@@ -61,7 +61,8 @@ final class DynamicCrudRecordQueryExecutor {
         support.appendSqlCondition(whereClause, params, dataScopeCondition);
         String sql = support.buildSelectSql("SELECT *", tableName, whereClause);
         if (lockRow) {
-            sql += " FOR UPDATE";
+            // SQL Server 等方言不能直接拼 FOR UPDATE，走方言实现
+            sql = support.selectForUpdate(sql);
         }
         List<Map<String, Object>> results = support.jdbc().queryForList(sql, params);
         return results.isEmpty() ? null : results.get(0);

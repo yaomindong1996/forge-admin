@@ -268,7 +268,7 @@ public class DynamicCrudRepository {
 
     /**
      * 判断指定列是否存在非空数据（含租户隔离与逻辑删除过滤）。
-     * 使用 LIMIT 1 存在性探测，避免大表 COUNT 全扫的性能开销。
+     * 用方言限 1 行做存在性探测，避免大表 COUNT 全扫，也避免 SQL Server 拒绝 LIMIT。
      * 用于字段删除守卫：只需知道有无数据，无需精确计数。
      */
     public boolean hasColumnData(String tableName, String columnName) {
@@ -279,7 +279,7 @@ public class DynamicCrudRepository {
         StringBuilder whereClause = buildBaseWhereClause(tableName);
         appendWhereCondition(whereClause, columnName + " IS NOT NULL");
         MapSqlParameterSource params = buildBaseQueryParams();
-        String sql = buildSelectSql("SELECT 1", tableName, whereClause) + " LIMIT 1";
+        String sql = limitSql(buildSelectSql("SELECT 1", tableName, whereClause), 1);
         return !jdbc().queryForList(sql, params).isEmpty();
     }
 
@@ -960,6 +960,10 @@ public class DynamicCrudRepository {
 
     String limitSql(String sql, int limit) {
         return sqlSupport().limit(sql, limit);
+    }
+
+    String selectForUpdate(String selectSql) {
+        return sqlSupport().selectForUpdate(selectSql);
     }
 
     void appendWhereCondition(StringBuilder whereClause, String condition) {
