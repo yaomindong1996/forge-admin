@@ -43,6 +43,21 @@ class SqlServerRuntimeDatabaseDialectTest {
     }
 
     @Test
+    @DisplayName("row lock uses UPDLOCK and keeps the WHERE clause")
+    void selectForUpdateRewritesLockHint() {
+        String sql = dialect.selectForUpdate(
+                "SELECT * FROM biz_order WHERE id = :id AND tenant_id = :tenantId");
+        assertEquals(
+                "SELECT * FROM biz_order WITH (UPDLOCK, ROWLOCK) WHERE id = :id AND tenant_id = :tenantId",
+                sql);
+        assertFalse(sql.contains("FOR UPDATE"), sql);
+
+        String mysql = new MySqlRuntimeDatabaseDialect().selectForUpdate(
+                "SELECT * FROM biz_order WHERE id = :id");
+        assertEquals("SELECT * FROM biz_order WHERE id = :id FOR UPDATE", mysql);
+    }
+
+    @Test
     @DisplayName("paginate uses OFFSET FETCH and injects ORDER BY when missing")
     void paginate() {
         assertEquals("SELECT 1 ORDER BY (SELECT NULL) OFFSET 10 ROWS FETCH NEXT 20 ROWS ONLY",

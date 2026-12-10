@@ -60,7 +60,7 @@ final class DynamicCrudRecordQueryExecutor {
         StringBuilder whereClause = support.buildIdWhereClause(tableName, primaryKeyColumn);
         MapSqlParameterSource params = support.buildIdQueryParams(id);
         support.appendSqlCondition(whereClause, params, dataScopeCondition);
-        String sql = support.buildSelectSql("SELECT *", tableName, whereClause) + " FOR UPDATE";
+        String sql = support.selectForUpdate(support.buildSelectSql("SELECT *", tableName, whereClause));
         List<Map<String, Object>> results = support.jdbc().queryForList(sql, params);
         return results.isEmpty() ? null : results.get(0);
     }

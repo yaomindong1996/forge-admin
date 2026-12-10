@@ -1,5 +1,7 @@
 package com.mdframe.forge.plugin.generator.service.lowcode.runtime;
 
+import com.mdframe.forge.starter.orm.interceptor.SqlServerDialectSqlRewriter;
+
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
@@ -130,6 +132,13 @@ public class SqlServerRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
               AND tc.table_name = ?
             ORDER BY kcu.ordinal_position
             """;
+    }
+
+    @Override
+    public String selectForUpdate(String selectSql) {
+        // JDBC 不经过 MyBatis 拦截器。直接拼 FOR UPDATE 时，SQL Server 报语法错误，
+        // 审计更新/删除和 ASSERT_RECORD 门禁会整段回滚。
+        return SqlServerDialectSqlRewriter.rewrite(selectSql + " FOR UPDATE");
     }
 
     @Override
