@@ -423,23 +423,25 @@ public class SqlServerRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
     /**
      * 已有 MS_Description 时 {@code sp_addextendedproperty} 会失败，第二次同步列长度或注释就整段回滚。
      * 有则更新，无则新增。
+     * <p>存储过程参数只能是常量或变量。{@code @level0name=SCHEMA_NAME()} 会被 SQL Server
+     * 判成语法错误，注释语句失败后整段建表事务回滚。
      */
     private String upsertDescriptionSql(String tableName, String columnName, String comment) {
         String escapedTable = escapeSqlComment(tableName);
         String escapedComment = escapeSqlComment(comment);
-        String objectId = "OBJECT_ID(QUOTENAME(SCHEMA_NAME()) + N'.' + QUOTENAME(N'" + escapedTable + "'))";
         String minorId = columnName == null
                 ? "0"
-                : "COLUMNPROPERTY(" + objectId + ", N'" + escapeSqlComment(columnName) + "', 'ColumnId')";
+                : "COLUMNPROPERTY(@obj, N'" + escapeSqlComment(columnName) + "', 'ColumnId')";
         String args = "@name=N'MS_Description', @value=N'" + escapedComment + "', "
-                + "@level0type=N'SCHEMA', @level0name=SCHEMA_NAME(), "
+                + "@level0type=N'SCHEMA', @level0name=@schema, "
                 + "@level1type=N'TABLE', @level1name=N'" + escapedTable + "'";
         if (columnName != null) {
             args += ", @level2type=N'COLUMN', @level2name=N'" + escapeSqlComment(columnName) + "'";
         }
-        return "IF EXISTS (SELECT 1 FROM sys.extended_properties "
-                + "WHERE major_id = " + objectId
-                + " AND minor_id = " + minorId
+        return "DECLARE @schema sysname = SCHEMA_NAME() "
+                + "DECLARE @obj int = OBJECT_ID(QUOTENAME(@schema) + N'.' + QUOTENAME(N'" + escapedTable + "')) "
+                + "IF EXISTS (SELECT 1 FROM sys.extended_properties "
+                + "WHERE major_id = @obj AND minor_id = " + minorId
                 + " AND name = N'MS_Description' AND class = 1) "
                 + "EXEC sp_updateextendedproperty " + args + " "
                 + "ELSE EXEC sp_addextendedproperty " + args;

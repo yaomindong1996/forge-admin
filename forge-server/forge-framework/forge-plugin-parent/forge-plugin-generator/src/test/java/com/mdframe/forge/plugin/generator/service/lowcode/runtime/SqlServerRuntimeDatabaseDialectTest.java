@@ -110,6 +110,9 @@ class SqlServerRuntimeDatabaseDialectTest {
         assertEquals(2, statements.size());
         assertTrue(statements.get(0).contains("ALTER COLUMN [amount] decimal(18,2) NULL"), statements.get(0));
         assertTrue(statements.get(1).contains("IF EXISTS"), statements.get(1));
+        assertTrue(statements.get(1).contains("DECLARE @schema sysname = SCHEMA_NAME()"), statements.get(1));
+        assertTrue(statements.get(1).contains("@level0name=@schema"), statements.get(1));
+        assertFalse(statements.get(1).contains("@level0name=SCHEMA_NAME()"), statements.get(1));
         assertTrue(statements.get(1).contains("sp_updateextendedproperty"), statements.get(1));
         assertTrue(statements.get(1).contains("sp_addextendedproperty"), statements.get(1));
         assertTrue(statements.get(1).contains("金额"), statements.get(1));
