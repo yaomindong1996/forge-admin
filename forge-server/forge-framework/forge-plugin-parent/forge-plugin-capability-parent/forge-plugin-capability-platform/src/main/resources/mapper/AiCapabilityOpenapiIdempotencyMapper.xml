@@ -15,9 +15,32 @@
         LIMIT 1
     </select>
 
+    <!--
+      MySQL 才能 DELETE ... LIMIT。PostgreSQL / SQL Server 会语法错误，
+      清理任务每次失败，超期快照删不掉。唯一索引仍占着 Idempotency-Key，
+      过期后重用同一键会再次执行业务，然后因重复键返回 409。
+    -->
     <delete id="deleteExpired">
         DELETE FROM ai_capability_openapi_idempotency
         WHERE expires_at &lt; CURRENT_TIMESTAMP
         LIMIT #{limit}
+    </delete>
+
+    <delete id="deleteExpired" databaseId="postgresql">
+        DELETE FROM ai_capability_openapi_idempotency AS expired_row
+        USING (
+            SELECT id
+            FROM ai_capability_openapi_idempotency
+            WHERE expires_at &lt; CURRENT_TIMESTAMP
+            ORDER BY id
+            LIMIT #{limit}
+        ) AS expired_id
+        WHERE expired_row.id = expired_id.id
+    </delete>
+
+    <delete id="deleteExpired" databaseId="sqlserver">
+        DELETE TOP (#{limit})
+        FROM ai_capability_openapi_idempotency
+        WHERE expires_at &lt; CURRENT_TIMESTAMP
     </delete>
 </mapper>
