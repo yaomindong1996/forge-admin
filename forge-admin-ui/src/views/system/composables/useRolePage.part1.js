@@ -6,6 +6,7 @@ import DictTag from '@/components/DictTag.vue'
 import { useDict } from '@/composables/useDict'
 import { useUserStore } from '@/store'
 import { request } from '@/utils'
+import { ROLE_ACTION_DROPDOWN_ICONS } from '../role-action-dropdown-icons'
 import { isLegacyTenantScope, roleDataScopeLabel } from '../role-data-scope'
 import {
   buildRoleUserOrgTreeOptions,
@@ -193,17 +194,17 @@ export function applyRolePagePart1(scopeFocus) {
       {
         label: '编辑角色',
         key: 'edit',
-        icon: () => h('i', { 'class': 'i-lucide:pencil', 'aria-hidden': 'true' }),
+        icon: () => h('i', { 'class': ROLE_ACTION_DROPDOWN_ICONS[0], 'aria-hidden': 'true' }),
       },
       {
         label: '适用组织',
         key: 'org-scope',
-        icon: () => h('i', { 'class': 'i-lucide:network', 'aria-hidden': 'true' }),
+        icon: () => h('i', { 'class': ROLE_ACTION_DROPDOWN_ICONS[1], 'aria-hidden': 'true' }),
       },
       {
         label: '权限授权',
         key: 'auth',
-        icon: () => h('i', { 'class': 'i-lucide:shield-check', 'aria-hidden': 'true' }),
+        icon: () => h('i', { 'class': ROLE_ACTION_DROPDOWN_ICONS[2], 'aria-hidden': 'true' }),
       },
     ]
     if (role?.id && Number(role.id) !== 1) {
@@ -212,7 +213,7 @@ export function applyRolePagePart1(scopeFocus) {
         {
           label: () => h('span', { class: 'role-action-danger' }, '删除角色'),
           key: 'delete',
-          icon: () => h('i', { 'class': 'i-lucide:trash-2 role-action-danger', 'aria-hidden': 'true' }),
+          icon: () => h('i', { 'class': `${ROLE_ACTION_DROPDOWN_ICONS[3]} role-action-danger`, 'aria-hidden': 'true' }),
         },
       )
     }
@@ -297,11 +298,12 @@ export function applyRolePagePart1(scopeFocus) {
     },
     {
       field: 'roleType',
-      label: '角色类型',
+      label: '分组',
       type: 'select',
       props: {
-        placeholder: '请选择角色类型',
+        placeholder: '请选择分组',
         options: roleTypeOptions.value,
+        clearable: true,
       },
     },
     {
@@ -329,7 +331,7 @@ export function applyRolePagePart1(scopeFocus) {
     },
     {
       prop: 'roleType',
-      label: '角色分类',
+      label: '分组',
       width: 120,
       render: (row) => {
         return h(DictTag, { dictType: ROLE_TYPE_DICT, value: row.roleType, size: 'small', forceTag: true })
@@ -360,7 +362,7 @@ export function applyRolePagePart1(scopeFocus) {
     },
     {
       prop: 'isSystem',
-      label: '系统角色',
+      label: '内置保护',
       width: 100,
       render: (row) => {
         return h(DictTag, { dictType: YES_NO_DICT, value: row.isSystem, size: 'small', forceTag: true })
@@ -394,6 +396,7 @@ export function applyRolePagePart1(scopeFocus) {
     roleKeyAutoCode,
     ...resolveRoleEditSchemaOptions(userStore, dict.value),
     withFieldQuickCreate: true,
+    canEditBuiltInProtection: userStore.isAdmin,
   }))
 
   function resolveOptionLabel(options = [], value, fallback = '') {

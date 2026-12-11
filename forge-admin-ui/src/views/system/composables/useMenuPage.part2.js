@@ -1,7 +1,7 @@
 /** menu.vue setup part 2. */
 
 import { computed } from 'vue'
-import { createAutoCodeSync } from '@/utils'
+import { createAutoCodeSync } from '@/utils/code-from-label'
 
 export function applyMenuPagePart2(deps = {}) {
   const {

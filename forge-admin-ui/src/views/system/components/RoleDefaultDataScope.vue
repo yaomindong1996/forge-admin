@@ -1,6 +1,6 @@
 <script setup>
 import { NButton, NDropdown } from 'naive-ui'
-import { computed, ref } from 'vue'
+import { computed, h, ref } from 'vue'
 import { ROLE_DATA_SCOPE, roleDataScopeBindingHint, roleDataScopeIcon, roleDataScopeLabel, roleDataScopeOptionLabel } from '../role-data-scope'
 import RoleCustomOrganizations from './RoleCustomOrganizations.vue'
 
@@ -18,6 +18,7 @@ const label = computed(() => roleDataScopeLabel(props.value, props.labels))
 const dropdownOptions = computed(() => props.options.map(option => ({
   key: Number(option.value),
   label: roleDataScopeOptionLabel(option.label, option.value),
+  icon: () => h('i', { class: roleDataScopeIcon(option.value), 'aria-hidden': 'true' }),
 })))
 
 function select(value) {

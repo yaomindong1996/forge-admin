@@ -14,7 +14,7 @@ import { supportsMultipleSelect as isMultiSelectComponent, serializeSelectionVal
 import { getComponentSpec } from '@/components/lowcode-builder/designer-core'
 import { pageWidgetComponentKeys } from '@/components/lowcode-builder/shared/page-widget-schema'
 import { getDictData } from '@/composables/useDict'
-import { useFormDesignerStore } from '@/store'
+import { useFormDesignerStore } from '@/store/modules/designer/formDesigner'
 import { COMMON_VALIDATION_PRESETS, getValidationPreset } from '@/utils/validation-presets'
 import { FIELD_COMPONENT_DEFAULTS as componentFieldDefaults } from '../../form-first/fieldComponentCatalog'
 import { appendDesignerLayoutChild, cloneValue, findDesignerComponentPath, getDesignerComponent, isFieldComponent, isLayoutComponent, normalizeFormDesignerSchema, updateDesignerComponent } from '../../form-first/formDesignerSchema'

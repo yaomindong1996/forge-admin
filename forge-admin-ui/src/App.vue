@@ -68,10 +68,7 @@ import { darkTheme, dateZhCN, zhCN } from 'naive-ui'
 import { computed, defineAsyncComponent, markRaw, onMounted, watch, watchEffect } from 'vue'
 // 初始化响应式字体功能
 import { useRoute } from 'vue-router'
-import { LayoutSetting } from '@/components'
 import GlobalLoadingOverlay from '@/components/common/GlobalLoadingOverlay.vue'
-import SystemPageLayout from '@/components/common/SystemPageLayout.vue'
-import NoticeDetailModal from '@/components/notice/NoticeDetailModal.vue'
 import { useWatermark } from '@/composables/useWatermark'
 import { useSidebarVisibility } from '@/layouts/composables/useSidebarVisibility'
 import {
@@ -91,12 +88,15 @@ import { initResponsiveFont } from '@/utils/responsive-font'
 import ApplicationPortalSkeleton from '@/views/app-center/components/portal/ApplicationPortalSkeleton.vue'
 import ApplicationRuntimeSkeleton from '@/views/app-center/components/portal/ApplicationRuntimeSkeleton.vue'
 import AppPortalLayout from './layouts/app-portal/index.vue'
-import RecentDownloads from './layouts/components/RecentDownloads.vue'
 import EmptyLayout from './layouts/empty/index.vue'
 import { canConfigureLayout } from './layouts/layout-settings-visibility'
 import { defaultLayout, layoutSettingVisible, normalizeLayout } from './settings'
 
 const SystemAboutModal = defineAsyncComponent(() => import('@/components/common/SystemAboutModal.vue'))
+const LayoutSetting = defineAsyncComponent(() => import('@/components/common/LayoutSetting.vue'))
+const SystemPageLayout = defineAsyncComponent(() => import('@/components/common/SystemPageLayout.vue'))
+const NoticeDetailModal = defineAsyncComponent(() => import('@/components/notice/NoticeDetailModal.vue'))
+const RecentDownloads = defineAsyncComponent(() => import('./layouts/components/RecentDownloads.vue'))
 const AiAssistantDock = defineAsyncComponent(() => import('@/components/ai-workspace/AiAssistantDock.vue'))
 const versionStore = useSystemVersionStore()
 const versionAuth = useAuthStore()

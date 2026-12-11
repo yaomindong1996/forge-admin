@@ -10,7 +10,7 @@ import {
   isRichListGridLayout,
   resolveRuntimeListGridModel,
 } from '@/components/lowcode-builder/shared/runtime-list-grid'
-import { useListDesignerStore } from '@/store'
+import { useListDesignerStore } from '@/store/modules/designer/listDesigner'
 import {
   applyGridLayoutToZones,
   buildPageDesignModelSchema,

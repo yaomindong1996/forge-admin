@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { useListDesignerStore } from '@/store'
+import { useListDesignerStore } from '@/store/modules/designer/listDesigner'
 import ListPageGridDesigner from '../ListPageGridDesigner.vue'
 
 vi.mock('@/router', () => ({ default: { currentRoute: { value: { query: {} } } } }))

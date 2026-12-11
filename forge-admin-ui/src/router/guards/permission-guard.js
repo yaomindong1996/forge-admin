@@ -2,7 +2,8 @@ import api from '@/api'
 import { WHITE_LIST } from '@/config/whitelist.config.js'
 import { useAppStore, useAuthStore, usePermissionStore, useTenantStore, useUserStore } from '@/store'
 import { getPermissions, getUserInfo } from '@/store/helper'
-import { initWebSocketClient, lStorage, request } from '@/utils'
+import { lStorage, request } from '@/utils'
+import { initWebSocketClient } from '@/utils/websocket'
 import { initKeyExchange } from '@/utils/crypto/key-exchange'
 import { ensureClientHomeUrlsLoaded, SSO_BRIDGE_ROUTE } from '@/utils/sso-target'
 import { applyTenantConfig, ensureTenantBranding } from '@/utils/tenant-config'
@@ -219,25 +220,27 @@ export function createPermissionGuard(router) {
             return
           }
 
-          // 获取租户配置（使用用户的租户ID）
-          const tenantConfig = await tenantStore.loadTenantConfig(userInfo?.tenantId)
-
-          // 应用租户配置
-          if (tenantConfig) {
-            await applyTenantConfig(tenantConfig, appStore)
-          }
           permissionStore.setPermissions(permissions)
 
-          if (!deferAdminMenu) {
-            const res = await api.getMenu(1)
-            if (res.code === 200 && res.data) {
-              permissionStore.setMenuData(res.data)
-            }
-            else {
-              console.error('菜单数据获取失败或格式不正确:', res)
-            }
-            void ensureClientHomeUrlsLoaded()
-          }
+          // 租户配置与菜单互不依赖：并行拉，缩短刷新空白（H1）
+          const tenantTask = (async () => {
+            const tenantConfig = await tenantStore.loadTenantConfig(userInfo?.tenantId)
+            if (tenantConfig)
+              await applyTenantConfig(tenantConfig, appStore)
+          })()
+          const menuTask = deferAdminMenu
+            ? Promise.resolve()
+            : (async () => {
+                const res = await api.getMenu(1)
+                if (res.code === 200 && res.data) {
+                  permissionStore.setMenuData(res.data)
+                }
+                else {
+                  console.error('菜单数据获取失败或格式不正确:', res)
+                }
+                void ensureClientHomeUrlsLoaded()
+              })()
+          await Promise.all([tenantTask, menuTask])
 
           // 在成功获取用户信息和权限后初始化 WebSocket 客户端
           initWebSocketClient()
@@ -295,24 +298,25 @@ export function createPermissionGuard(router) {
             return
           }
 
-          // 获取租户配置（使用用户的租户ID）
-          const tenantConfig = await tenantStore.loadTenantConfig(userInfo?.tenantId)
-
-          // 应用租户配置
-          if (tenantConfig) {
-            await applyTenantConfig(tenantConfig, appStore)
-          }
           permissionStore.setPermissions(permissions)
 
-          // 重新获取菜单数据
-          const res = await api.getMenu(1)
-          if (res.code === 200 && res.data) {
-            permissionStore.setMenuData(res.data)
-          }
-          else {
-            console.error('重新获取菜单数据失败或格式不正确:', res)
-          }
-          void ensureClientHomeUrlsLoaded()
+          // 租户与菜单并行（H1）
+          const tenantReloadTask = (async () => {
+            const tenantConfig = await tenantStore.loadTenantConfig(userInfo?.tenantId)
+            if (tenantConfig)
+              await applyTenantConfig(tenantConfig, appStore)
+          })()
+          const menuReloadTask = (async () => {
+            const res = await api.getMenu(1)
+            if (res.code === 200 && res.data) {
+              permissionStore.setMenuData(res.data)
+            }
+            else {
+              console.error('重新获取菜单数据失败或格式不正确:', res)
+            }
+            void ensureClientHomeUrlsLoaded()
+          })()
+          await Promise.all([tenantReloadTask, menuReloadTask])
         }
         catch (error) {
           console.error('重新获取用户信息或菜单数据失败:', error)

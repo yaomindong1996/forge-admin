@@ -44,6 +44,7 @@ export function createSystemRoleQuickCreatePreset() {
       return buildSystemRoleEditSchema({
         roleKeyAutoCode,
         ...options,
+        canEditBuiltInProtection: ctx.userStore?.isAdmin === true,
       })
     },
     buildInitialValues(ctx = {}) {

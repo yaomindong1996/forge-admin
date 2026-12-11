@@ -26,7 +26,8 @@ import { AiCrudPage } from '@/components/ai-form'
 import SystemTableCell from '@/components/common/SystemTableCell.vue'
 import DictTag from '@/components/DictTag.vue'
 import { useDict } from '@/composables'
-import { createAutoCodeSync, request } from '@/utils'
+import { request } from '@/utils'
+import { createAutoCodeSync } from '@/utils/code-from-label'
 
 defineOptions({ name: 'SystemConfig' })
 

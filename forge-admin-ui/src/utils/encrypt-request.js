@@ -21,8 +21,8 @@ export function postEncrypt(url, data = {}, options = {}) {
  * @returns {object} 包含加密请求方法的对象
  */
 export function createEncryptRequest(options = {}) {
-  const service = request // 使用现有的request实例
-
+  // 不要在模块顶层/工厂初始化时读取 request：
+  // `@/utils` 桶导出顺序可能导致 http 尚未完成初始化（TDZ）。
   return {
     /**
      * 发送加密POST请求
@@ -37,5 +37,7 @@ export function createEncryptRequest(options = {}) {
   }
 }
 
-// 默认导出加密请求实例
-export default createEncryptRequest()
+// 默认导出仅暴露方法，避免 createEncryptRequest() 在模块求值阶段触发 request TDZ
+export default {
+  postEncrypt,
+}

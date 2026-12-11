@@ -132,6 +132,32 @@ class SysRoleAccessPolicy {
         }
     }
 
+    /**
+     * 内置保护位仅超管可写；其他人新增强制否，更新时忽略该字段。
+     */
+    void applyBuiltInProtectionOnInsert(SysRole role) {
+        LoginUser loginUser = requireLoginUser();
+        if (loginUser.isAdmin()) {
+            if (role.getIsSystem() == null) {
+                role.setIsSystem(0);
+            }
+            return;
+        }
+        role.setIsSystem(0);
+    }
+
+    void applyBuiltInProtectionOnUpdate(SysRole role, SysRole existing) {
+        LoginUser loginUser = requireLoginUser();
+        if (loginUser.isAdmin()) {
+            if (role.getIsSystem() == null) {
+                role.setIsSystem(existing.getIsSystem() == null ? 0 : existing.getIsSystem());
+            }
+            return;
+        }
+        // 非超管不改 is_system，避免表单默认值覆盖内置标记。
+        role.setIsSystem(null);
+    }
+
     void validateDataScopeAllowedForCurrentUser(Integer dataScope) {
         LoginUser loginUser = requireLoginUser();
         if (!isDataScopeAllowedForUserType(dataScope, normalizeUserType(loginUser.getUserType()))) {

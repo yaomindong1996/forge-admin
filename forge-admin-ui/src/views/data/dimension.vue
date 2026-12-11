@@ -201,7 +201,8 @@ import SystemTableCell from '@/components/common/SystemTableCell.vue'
 import DictTag from '@/components/DictTag.vue'
 import SqlEditor from '@/components/SqlEditor.vue'
 import { useDict } from '@/composables/useDict'
-import { createAutoCodeSync, request } from '@/utils'
+import { request } from '@/utils'
+import { createAutoCodeSync } from '@/utils/code-from-label'
 
 defineOptions({ name: 'DataDimension' })
 

@@ -1,10 +1,9 @@
-import { BarcodeFormat, BrowserMultiFormatReader } from '@zxing/browser'
-
 const DEFAULT_TIMEOUT = 30000
 
 /**
  * 使用浏览器后置摄像头扫描条形码/二维码。
  * 该适配器只负责设备能力和结果采集，业务查询仍由 SCAN_COMPLETE 字段事件完成。
+ * @zxing/browser 体积很大，仅在真正扫码时再动态加载。
  */
 export function scanWithH5Camera({ timeoutMs = DEFAULT_TIMEOUT, signal, formats = [] } = {}) {
   if (typeof document === 'undefined' || typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia)
@@ -103,6 +102,7 @@ export function scanWithH5Camera({ timeoutMs = DEFAULT_TIMEOUT, signal, formats 
     timer = setTimeout(() => finish(reject, createH5ScanError('SCAN_TIMEOUT', '扫码超时，请重试')), normalizeTimeout(timeoutMs))
 
     Promise.resolve().then(async () => {
+      const { BarcodeFormat, BrowserMultiFormatReader } = await import('@zxing/browser')
       const reader = new BrowserMultiFormatReader()
       if (Array.isArray(formats) && formats.length) {
         const possibleFormats = formats.map(format => BarcodeFormat[String(format).toUpperCase()]).filter(Boolean)

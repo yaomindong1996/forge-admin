@@ -1,6 +1,9 @@
 import { computed, h } from 'vue'
 import { request } from '@/utils'
+import { USER_BATCH_DROPDOWN_ICONS } from '@/views/system/user/user-batch-dropdown-icons'
 import { normalizeNumberList } from './utils'
+
+const [BATCH_AUTH_ICON, BATCH_TENANT_ICON] = USER_BATCH_DROPDOWN_ICONS
 
 // 共享状态由 Pinia 创建；跨领域调用通过同一工作台实例协调。
 export function createUserActions(state, runtime, workspace) {
@@ -10,13 +13,13 @@ export function createUserActions(state, runtime, workspace) {
     {
       label: '批量授权',
       key: 'auth',
-      icon: () => h('i', { class: 'i-material-symbols:verified-user-outline-rounded' }),
+      icon: () => h('i', { class: BATCH_AUTH_ICON }),
     },
     ...(userStore.isAdmin
       ? [{
           label: '加入租户',
           key: 'tenant',
-          icon: () => h('i', { class: 'i-material-symbols:group-add' }),
+          icon: () => h('i', { class: BATCH_TENANT_ICON }),
         }]
       : []),
   ])

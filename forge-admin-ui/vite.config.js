@@ -119,7 +119,7 @@ export default defineConfig(({ mode, command }) => {
         '@form-create/designer/locale/zh-cn.es',
         '@form-create/element-ui',
         '@stomp/stompjs',
-        '@vicons/ionicons5',
+        // '@vicons/ionicons5' 勿整包预构建：否则任意 named import 都会拉 ~5MB deps chunk
         '@vicons/utils',
         '@vueuse/core',
         'axios',
@@ -160,6 +160,20 @@ export default defineConfig(({ mode, command }) => {
     server: {
       port: VITE_HTTP_PORT,
       open: false,
+      // Pre-transform critical entry graph so first hard-refresh spends less time in /src transform queue
+      warmup: {
+        clientFiles: [
+          './index.html',
+          './src/main.js',
+          './src/App.vue',
+          './src/router/index.js',
+          './src/router/guards/permission-guard.js',
+          './src/utils/http/interceptors.js',
+          './src/utils/crypto/crypto-config.js',
+          './src/utils/crypto/key-exchange.js',
+          './src/store/index.js',
+        ],
+      },
       proxy: {
         // 流程服务代理 - 必须在主代理之前，匹配更具体的路径
         [`${VITE_REQUEST_PREFIX}/api/flow`]: {

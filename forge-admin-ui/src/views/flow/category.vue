@@ -127,7 +127,7 @@ import flowApi from '@/api/flow'
 import SystemTableCell from '@/components/common/SystemTableCell.vue'
 import DictTag from '@/components/DictTag.vue'
 import { useDict } from '@/composables/useDict'
-import { createAutoCodeSync } from '@/utils'
+import { createAutoCodeSync } from '@/utils/code-from-label'
 import { toNumberDictOptions } from '@/utils/dict-options'
 
 defineOptions({ name: 'FlowCategory' })

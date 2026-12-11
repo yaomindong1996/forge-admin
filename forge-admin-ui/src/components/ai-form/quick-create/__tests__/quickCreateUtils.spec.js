@@ -127,7 +127,24 @@ describe('quickCreate registry', () => {
     const fields = schema.flatMap(card => card.children)
     expect(fields.find(item => item.field === 'dataScope')?.description).toContain('租户管理员')
     expect(fields.find(item => item.field === 'dataScope')?.defaultValue).toBe(5)
-    expect(fields.some(item => item.field === 'isSystem')).toBe(true)
+    const isSystem = fields.find(item => item.field === 'isSystem')
+    expect(isSystem?.label).toBe('内置保护')
+    expect(isSystem?.readonly).toBe(true)
+    expect(isSystem?.props?.disabled).toBe(true)
+    const editable = buildSystemRoleEditSchema({
+      roleKeyAutoCode,
+      roleTypeOptions: [{ label: '普通', value: 1 }],
+      manageableDataScopeOptions: [{ label: '本部门', value: 2 }],
+      roleStatusOptions: [{ label: '正常', value: 1 }],
+      yesNoOptions: [{ label: '否', value: 0 }],
+      canEditBuiltInProtection: true,
+    }).flatMap(card => card.children).find(item => item.field === 'isSystem')
+    expect(editable?.readonly).toBe(false)
+    expect(editable?.props?.disabled).toBe(false)
+    const roleType = fields.find(item => item.field === 'roleType')
+    expect(roleType?.label).toBe('分组标签')
+    expect(roleType?.rules).toBeUndefined()
+    expect(roleType?.defaultValue).toBe(2)
     expect(fields.find(item => item.field === 'roleStatus')?.type).toBe('radio')
   })
 
@@ -144,7 +161,7 @@ describe('quickCreate registry', () => {
     expect(fields.find(item => item.field === 'roleType')?.quickCreate).toEqual({
       preset: 'dictData',
       dictType: 'sys_role_type',
-      linkLabel: '新增类型',
+      linkLabel: '新增分组',
     })
     expect(fields.find(item => item.field === 'dataScope')?.quickCreate).toBeUndefined()
     expect(fields.find(item => item.field === 'roleStatus')?.quickCreate).toBeUndefined()

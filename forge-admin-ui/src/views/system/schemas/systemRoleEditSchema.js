@@ -1,5 +1,5 @@
 import { useDictStore } from '@/stores/system/dictStore'
-import { createAutoCodeSync } from '@/utils'
+import { createAutoCodeSync } from '@/utils/code-from-label'
 import { resolveManageableDataScopeOptions, ROLE_DATA_SCOPE, roleDataScopeLabel, roleDataScopeOptionLabel } from '../role-data-scope'
 import { buildSystemEditCards } from './systemEditLayout'
 
@@ -7,6 +7,8 @@ export const ROLE_DATA_SCOPE_DICT = 'sys_role_data_scope'
 export const ROLE_TYPE_DICT = 'sys_role_type'
 export const ROLE_NORMAL_DISABLE_DICT = 'sys_normal_disable'
 export const ROLE_YES_NO_DICT = 'sys_yes_no'
+/** 未选分组时的落库默认：业务角色 */
+export const ROLE_TYPE_BUSINESS = 2
 export const SYSTEM_ROLE_EDIT_DICT_TYPES = [
   ROLE_TYPE_DICT,
   ROLE_DATA_SCOPE_DICT,
@@ -14,7 +16,7 @@ export const SYSTEM_ROLE_EDIT_DICT_TYPES = [
   ROLE_YES_NO_DICT,
 ]
 export const SYSTEM_ROLE_CREATE_DEFAULTS = Object.freeze({
-  roleType: 1,
+  roleType: ROLE_TYPE_BUSINESS,
   dataScope: ROLE_DATA_SCOPE.SELF,
   sort: 0,
   roleStatus: 1,
@@ -54,10 +56,12 @@ export function buildSystemRoleEditSchema({
   roleStatusOptions,
   yesNoOptions,
   withFieldQuickCreate = false,
+  canEditBuiltInProtection = false,
 } = {}) {
   const dictQc = (dictType, linkLabel) => (withFieldQuickCreate
     ? { quickCreate: { preset: 'dictData', dictType, linkLabel } }
     : {})
+  const builtInProtectionEditable = canEditBuiltInProtection === true
 
   return buildSystemEditCards([
     {
@@ -80,19 +84,6 @@ export function buildSystemRoleEditSchema({
           labelTip: '根据角色名称自动生成全拼，可手动修改',
           props: { placeholder: '自动生成，如：xi_tong_guan_li_yuan' },
           onChange: roleKeyAutoCode.onTargetChange,
-        },
-        {
-          field: 'roleType',
-          label: '角色分类',
-          type: 'select',
-          labelTip: '用于分组和筛选。角色可以访问的页面和记录在角色授权中配置。',
-          defaultValue: SYSTEM_ROLE_CREATE_DEFAULTS.roleType,
-          rules: [{ required: true, type: 'number', message: '请选择角色分类', trigger: 'change' }],
-          ...dictQc(ROLE_TYPE_DICT, '新增类型'),
-          props: {
-            placeholder: '请选择角色分类',
-            options: roleTypeOptions,
-          },
         },
         {
           field: 'dataScope',
@@ -134,10 +125,31 @@ export function buildSystemRoleEditSchema({
         },
         {
           field: 'isSystem',
-          label: '系统角色',
+          label: '内置保护',
           type: 'radio',
+          readonly: !builtInProtectionEditable,
           defaultValue: SYSTEM_ROLE_CREATE_DEFAULTS.isSystem,
-          props: { options: yesNoOptions },
+          labelTip: builtInProtectionEditable
+            ? '开启后不可删除、不可停用、不可改权限字符；租户管理员不可维护。仅超级管理员可开关。'
+            : '仅超级管理员可开关。内置角色不可删除、不可停用、不可改权限字符。',
+          props: {
+            disabled: !builtInProtectionEditable,
+            options: yesNoOptions,
+          },
+        },
+        {
+          field: 'roleType',
+          label: '分组标签',
+          type: 'select',
+          labelTip: '仅用于列表分组与筛选，不决定菜单/数据权限；权限在角色授权中配置。',
+          defaultValue: SYSTEM_ROLE_CREATE_DEFAULTS.roleType,
+          clearable: true,
+          ...dictQc(ROLE_TYPE_DICT, '新增分组'),
+          props: {
+            placeholder: '可选，默认业务角色',
+            clearable: true,
+            options: roleTypeOptions,
+          },
         },
         {
           field: 'remark',

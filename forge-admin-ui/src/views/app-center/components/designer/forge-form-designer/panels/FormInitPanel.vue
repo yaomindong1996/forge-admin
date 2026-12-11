@@ -126,7 +126,7 @@ import {
   RUNTIME_CONTEXT_PATH_OPTIONS,
   withCustomPathOption,
 } from '@/components/ai-form/runtime-context-options'
-import { useFormDesignerStore } from '@/store'
+import { useFormDesignerStore } from '@/store/modules/designer/formDesigner'
 
 /**
  * 表单初始化配置面板（数据源统一架构 P0）

@@ -102,6 +102,11 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
         BeanUtil.copyProperties(dto, role);
         role.setTenantId(accessPolicy().resolveWriteTenantId(dto.getTenantId()));
         role.setOrgScopeType(resolveOrgScopeType(dto.getOrgScopeType()));
+        // 分组标签可选；未传时落库业务角色，避免空分类。
+        if (role.getRoleType() == null) {
+            role.setRoleType(2);
+        }
+        accessPolicy().applyBuiltInProtectionOnInsert(role);
         role.setDataScope(Objects.requireNonNullElse(role.getDataScope(), SystemConstants.RoleDataScope.SELF));
         accessPolicy().validateSupportedDataScope(role.getDataScope());
         requireScopeWorkspaceForCustom(null, role.getDataScope());
@@ -125,6 +130,11 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
         SysRole role = new SysRole();
         BeanUtil.copyProperties(dto, role);
         role.setOrgScopeType(null);
+        // 清空分组时回落业务角色，保持与新增一致。
+        if (role.getRoleType() == null) {
+            role.setRoleType(2);
+        }
+        accessPolicy().applyBuiltInProtectionOnUpdate(role, existing);
         LoginUser loginUser = accessPolicy().requireLoginUser();
         if (loginUser.isAdmin()) {
             Long tenantId = dto.getTenantId() != null ? dto.getTenantId() : existing.getTenantId();

@@ -134,7 +134,7 @@
 import { computed, h, inject, onMounted, ref, watch } from 'vue'
 import { businessObjectFields, businessObjectList } from '@/api/business-app'
 import IconRenderer from '@/components/IconRenderer.vue'
-import { useFormDesignerStore } from '@/store'
+import { useFormDesignerStore } from '@/store/modules/designer/formDesigner'
 import { resolveChildTableRelationKey } from '../../child-table-section-config'
 import SubTableFieldsPickerDialog from './SubTableFieldsPickerDialog.vue'
 import SubTableSelectorConfigDialog from './SubTableSelectorConfigDialog.vue'

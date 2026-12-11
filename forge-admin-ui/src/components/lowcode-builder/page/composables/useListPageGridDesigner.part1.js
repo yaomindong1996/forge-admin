@@ -24,7 +24,7 @@ import {
   resolveSelectedFieldRefs,
 } from '../fieldDrawerConfig'
 import { cloneSchema, createDefaultField } from '@/components/lowcode-builder/model/model-schema'
-import { useListDesignerStore } from '@/store'
+import { useListDesignerStore } from '@/store/modules/designer/listDesigner'
 import {
   buildGridSyncModelSchema,
   createDefaultBlockStyle,

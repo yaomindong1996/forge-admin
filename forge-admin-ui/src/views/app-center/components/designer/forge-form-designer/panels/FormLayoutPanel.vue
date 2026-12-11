@@ -173,7 +173,7 @@
 
 <script setup>
 import { computed, onMounted } from 'vue'
-import { useFormDesignerStore } from '@/store'
+import { useFormDesignerStore } from '@/store/modules/designer/formDesigner'
 import {
   FORM_LAYOUT_COLUMN_MAX,
   FORM_LAYOUT_COLUMN_PRESETS,

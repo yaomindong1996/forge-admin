@@ -141,6 +141,15 @@ const scopeIcons = {
   [ROLE_DATA_SCOPE.CUSTOM]: 'i-material-symbols:account-tree-outline',
 }
 
+/** 动态 :class / 下拉 options 用到的图标，必须进 Uno safelist */
+export const ROLE_DATA_SCOPE_ICONS = Object.freeze([
+  ...new Set([
+    ...Object.values(scopeIcons),
+    'i-material-symbols:account-tree',
+    'i-material-symbols:database',
+  ]),
+])
+
 export function roleDataScopeIcon(value) {
   return value == null ? 'i-material-symbols:account-tree' : scopeIcons[Number(value)] || 'i-material-symbols:database'
 }

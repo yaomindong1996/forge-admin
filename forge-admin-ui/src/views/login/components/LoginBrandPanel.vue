@@ -48,7 +48,8 @@
 </template>
 
 <script setup>
-import { ChevronBackOutline, ChevronForwardOutline } from '@vicons/ionicons5'
+import ChevronBackOutline from '@vicons/ionicons5/es/ChevronBackOutline.js'
+import ChevronForwardOutline from '@vicons/ionicons5/es/ChevronForwardOutline.js'
 import { useMediaQuery } from '@vueuse/core'
 import { NCarousel, NIcon } from 'naive-ui'
 import { ref } from 'vue'
