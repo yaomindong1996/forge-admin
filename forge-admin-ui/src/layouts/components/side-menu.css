@@ -1,0 +1,264 @@
+.forge-side-menu {
+  --side-menu-easing: cubic-bezier(0.22, 1, 0.36, 1);
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding-block-start: 8px;
+  color: var(--side-menu-text-color);
+}
+
+.forge-side-menu__scroll {
+  /* 上下留白供移动中的选中底色和键盘焦点使用。 */
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 8px 8px;
+  scrollbar-gutter: stable;
+}
+
+.forge-side-menu-node + .forge-side-menu-node {
+  margin-block-start: 2px;
+}
+
+.forge-side-menu-item {
+  --item-indent: min(calc(var(--menu-level) * 20px), 55%);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  width: calc(100% - var(--item-indent));
+  height: 38px;
+  margin-inline-start: var(--item-indent);
+  padding: 0 9px 0 13px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--side-menu-text-color);
+  font-size: calc(var(--side-menu-font-size, 14px) * var(--font-scale, 1));
+  font-weight: var(--side-menu-font-weight, 400);
+  line-height: 1;
+  text-align: left;
+  cursor: pointer;
+}
+.forge-side-menu-item:hover {
+  color: var(--side-menu-text-color-hover);
+  background: var(--side-menu-bg-color-hover);
+}
+.forge-side-menu-item:focus-visible,
+.forge-side-menu-flyout-item:focus-visible {
+  outline: 2px solid var(--side-menu-focus-color, var(--primary-color));
+  outline-offset: -2px;
+}
+
+.forge-side-menu-item[aria-current] {
+  color: var(--side-menu-text-color-active);
+  background: transparent;
+  font-weight: 600;
+}
+.forge-side-menu-node.is-trail:not(.is-active) > .forge-side-menu-item {
+  font-weight: 600;
+}
+.forge-side-menu-selection {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--side-menu-bg-color-active);
+  pointer-events: none;
+}
+.forge-side-menu-item[aria-current] .forge-side-menu-icon {
+  border-radius: 5px;
+  background: var(--side-menu-icon-bg-active, var(--side-menu-bg-color-hover));
+  color: var(--side-menu-icon-color-active);
+}
+
+.forge-side-menu-icon {
+  position: relative;
+  display: grid;
+  flex: 0 0 22px;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 18px;
+  margin-inline-end: 11px;
+  color: var(--side-menu-icon-color, currentColor);
+}
+.forge-side-menu-item:not([aria-current]):hover .forge-side-menu-icon {
+  color: inherit;
+}
+.forge-side-menu-icon :is(.icon-renderer, .xicon, svg, i) {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+.forge-side-menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.forge-side-menu-arrow {
+  display: grid;
+  flex: 0 0 16px;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-inline-start: 4px;
+  opacity: 0.76;
+  transition: transform 200ms var(--side-menu-easing);
+}
+.forge-side-menu-node.is-expanded > .forge-side-menu-item .forge-side-menu-arrow {
+  transform: rotate(180deg);
+}
+.forge-side-menu-item:not([aria-expanded], :hover, :focus-visible) .forge-side-menu-arrow {
+  opacity: 0;
+}
+
+.forge-side-menu-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-inline-start: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--error-color, #d03050);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+.forge-side-menu-badge.tone-muted {
+  color: var(--side-menu-text-color);
+  background: color-mix(in srgb, var(--side-menu-text-color) 16%, var(--side-menu-bg-color));
+}
+.forge-side-menu-badge.is-corner {
+  position: absolute;
+  z-index: 1;
+  top: -7px;
+  right: -10px;
+  min-width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0 4px;
+  font-size: 10px;
+  box-shadow: 0 0 0 1px var(--side-menu-bg-color);
+}
+
+.forge-side-menu-children {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 200ms var(--side-menu-easing);
+}
+.forge-side-menu-children.is-expanded {
+  grid-template-rows: 1fr;
+}
+.forge-side-menu-branch {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+}
+.forge-side-menu-branch::before {
+  content: '';
+  position: absolute;
+  inset-block: 4px 2px;
+  inset-inline-start: min(calc((var(--menu-level) + 1) * 20px - 5px), calc(55% - 5px));
+  width: 1px;
+  background: var(--side-menu-border-color);
+}
+.forge-side-menu-branch > .forge-side-menu-node:first-child {
+  padding-block-start: 2px;
+}
+.forge-side-menu-branch > .forge-side-menu-node > .forge-side-menu-item[aria-current]::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -7px;
+  top: calc(50% - 2.5px);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--side-menu-focus-color, var(--primary-color));
+}
+
+.forge-side-menu--collapsed .forge-side-menu__scroll {
+  padding-inline: 1px 0;
+  scrollbar-gutter: stable both-edges;
+}
+.forge-side-menu--collapsed .forge-side-menu-item {
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-inline: auto;
+  padding: 0;
+}
+.forge-side-menu--collapsed .forge-side-menu-icon {
+  margin-inline-end: 0;
+}
+
+.forge-side-menu__scroll::-webkit-scrollbar,
+.forge-side-menu-flyout::-webkit-scrollbar {
+  width: 4px;
+}
+.forge-side-menu__scroll::-webkit-scrollbar-thumb,
+.forge-side-menu-flyout::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-full);
+  background: var(--side-menu-border-color);
+}
+
+.n-popover__content.forge-side-menu-popover-content,
+.forge-side-menu-popover-content {
+  padding: 0 !important;
+  border-radius: 8px !important;
+  background: var(--side-menu-bg-color) !important;
+}
+.forge-side-menu-flyout {
+  width: min(260px, 75vw);
+  max-height: min(360px, 65dvh);
+  padding: 6px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.forge-side-menu-flyout-item {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--side-menu-text-color);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.forge-side-menu-flyout-item:hover {
+  color: var(--side-menu-text-color-hover);
+  background: var(--side-menu-bg-color-hover);
+}
+.forge-side-menu-flyout-item[aria-current] {
+  color: var(--side-menu-text-color-active);
+  background: var(--side-menu-bg-color-active);
+  font-weight: 600;
+}
+.forge-side-menu-flyout-icon {
+  display: inline-flex;
+  flex: 0 0 18px;
+  font-size: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forge-side-menu-arrow,
+  .forge-side-menu-children {
+    transition: none;
+  }
+}

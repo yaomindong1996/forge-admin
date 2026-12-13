@@ -1,3 +1,13 @@
+.navigation-sidebar-shell {
+  --nav-width: max(240px, var(--side-menu-width, 240px));
+  --nav-collapsed-width: max(56px, var(--side-menu-collapsed-width, 64px));
+}
+@media (max-width: 1199px) {
+  .navigation-sidebar-shell {
+    --nav-width: 216px;
+  }
+}
+
 /* 原生图标按钮也在无顶栏布局中使用，保留键盘与正文区域兜底。 */
 .chrome-icon-button {
   display: inline-flex;
@@ -125,6 +135,10 @@
 .layout-chrome-header .n-breadcrumb-item__separator { color: var(--chrome-text); }
 .layout-chrome-header .n-breadcrumb-item__link:hover { color: var(--top-menu-text-color-hover); }
 .layout-chrome-header .top-tab-group-marker { display: none; }
+.layout-chrome-header .top-tab-item:focus-visible {
+  outline: 2px solid var(--chrome-text);
+  outline-offset: -2px;
+}
 .layout-chrome-header :is(.top-tab-close, .top-tab-pin, .top-tab-search-button, .top-tab-scroll-button) {
   color: var(--chrome-text);
 }
@@ -144,7 +158,7 @@
 }
 .layout-chrome-header .business-mega-triggers > button { gap: 7px; color: var(--top-menu-text-color); }
 .layout-chrome-header .business-mega-triggers > button:is(.active, .is-intent, .is-open, :hover) {
-  color: var(--top-menu-text-color-active);
+  color: var(--layout-header-link-active-color, var(--top-menu-text-color-active));
   /* 顶层导航仅用文字和横条表达状态，不能套用菜单项的灰色悬停表面。 */
   background: transparent;
 }
@@ -202,7 +216,6 @@
   background: var(--side-menu-bg-color-hover);
 }
 .bento-rail .quick-link.active { color: var(--side-menu-text-color-active); background: var(--side-menu-bg-color-active); }
-.sidebar-simple-footer { --chrome-text: var(--side-menu-text-color); }
 
 @media (max-width: 1100px) {
   .layout-chrome-header :is(#beginner-guide, #fullscreen) { display: none; }

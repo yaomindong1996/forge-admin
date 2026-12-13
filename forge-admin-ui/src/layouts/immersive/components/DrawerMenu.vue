@@ -1,37 +1,46 @@
 <template>
   <n-drawer
-    v-model:show="drawerVisible" width="min(360px, 100vw)" placement="left"
+    v-model:show="drawerVisible" :width="drawerWidth" placement="left"
     class="navigation-drawer" :style="{ background: 'var(--side-menu-bg-color)' }"
   >
-    <n-drawer-content closable :body-content-style="{ padding: '0', display: 'flex', flexDirection: 'column' }">
+    <n-drawer-content
+      closable :body-style="{ overflow: 'hidden' }"
+      :body-content-style="{ padding: '0', display: 'flex', flexDirection: 'column' }"
+    >
       <template #header>
         <div class="drawer-brand">
-          <TheLogo /><TheTitle />
+          <TheLogo surface="sidebar" /><TheTitle />
         </div>
       </template>
       <div class="drawer-menu-container">
-        <!-- 搜索与当前页面固定，长菜单独立滚动 -->
+        <!-- 搜索始终查询完整授权树，便当盒的快捷分组只限制未搜索时的范围 -->
         <div class="drawer-search">
-          <n-input v-model:value="searchKeyword" placeholder="搜索授权菜单" clearable>
+          <div v-if="group" class="drawer-group">
+            <button type="button" class="drawer-back" @click="showAll">
+              <i class="i-lucide:chevron-left" aria-hidden="true" />全部菜单
+            </button>
+            <strong :title="group.label">{{ group.label }}</strong>
+          </div>
+          <n-input v-model:value="searchKeyword" placeholder="搜索授权菜单" aria-label="搜索授权菜单" clearable>
             <template #prefix>
               <i class="i-lucide:search" />
             </template>
           </n-input>
-          <span class="drawer-current">当前页面：{{ route.meta?.title || '首页' }}</span>
+          <span v-if="currentLabel" class="drawer-current" :title="currentLabel">当前页面：{{ currentLabel }}</span>
         </div>
-        <!-- 共用导航支持完整层级、真实图标和路由选中状态 -->
+
+        <!-- 只滚动菜单，标题和筛选始终可达 -->
         <SideMenu
-          v-if="filteredMenus.length" class="drawer-menu-list" :options="filteredMenus"
+          v-if="filteredMenus.length" :options="filteredMenus" scope="drawer"
           :collapsed-override="false" :expand-all="Boolean(searchKeyword.trim())" @select="handleSelect"
         />
         <div v-else class="drawer-empty" role="status">
-          <i class="i-lucide:search-x" />
-          {{ searchKeyword ? '没有匹配的菜单' : '暂无可访问菜单' }}
-        </div>
-        <div class="drawer-footer">
-          <i class="i-lucide:panel-left" /><span>选择功能后自动收起菜单</span>
+          {{ searchKeyword.trim() ? '没有匹配的菜单' : '暂无可访问菜单' }}
         </div>
       </div>
+      <NavigationResize
+        v-if="drawerVisible && !widths.isNarrow" kind="drawer" label="菜单抽屉" measure=".navigation-drawer" inset
+      />
     </n-drawer-content>
   </n-drawer>
 </template>
@@ -42,23 +51,40 @@ import { useRoute } from 'vue-router'
 import TheLogo from '@/components/common/TheLogo.vue'
 import TheTitle from '@/components/common/TheTitle.vue'
 import { useMenu } from '@/composables'
+import NavigationResize from '@/layouts/components/NavigationResize.vue'
 import SideMenu from '@/layouts/components/SideMenu.vue'
+import { useNavigationWidthsStore } from '@/stores/layout/navigationWidths'
 import { filterNavigationMenus } from '../menu-search'
 
 const emit = defineEmits(['select'])
 const route = useRoute()
-const { processedMenus } = useMenu()
+const { processedMenus, activeTrail } = useMenu()
+const widths = useNavigationWidthsStore()
 const drawerVisible = defineModel('show', { type: Boolean, default: false })
+const groupKey = defineModel('groupKey', { type: String, default: '' })
+const drawerWidth = computed(() => widths.isNarrow ? 'min(360px, 100vw)' : widths.displayWidth('drawer') ?? 360)
 const searchKeyword = ref('')
-const filteredMenus = computed(() => filterNavigationMenus(processedMenus.value, searchKeyword.value))
+const group = computed(() => processedMenus.value.find(item => item.key === groupKey.value && item.children?.length))
+const currentLabel = computed(() => activeTrail.value.at(-1)?.label)
+const filteredMenus = computed(() => searchKeyword.value.trim()
+  ? filterNavigationMenus(processedMenus.value, searchKeyword.value)
+  : group.value?.children || processedMenus.value)
+
+function showAll() {
+  groupKey.value = ''
+  searchKeyword.value = ''
+}
+
 function handleSelect() {
   emit('select')
   drawerVisible.value = false
 }
 watch(drawerVisible, (visible) => {
-  if (!visible) {
-    searchKeyword.value = ''
-  }
+  if (!visible)
+    showAll()
+})
+watch(() => route.fullPath, () => {
+  drawerVisible.value = false
 })
 </script>
 
@@ -67,7 +93,7 @@ watch(drawerVisible, (visible) => {
   --brand-title-text-color: var(--side-menu-text-color);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
 }
 .drawer-menu-container {
@@ -84,35 +110,40 @@ watch(drawerVisible, (visible) => {
   padding: 12px 16px;
   border-bottom: 1px solid var(--side-menu-border-color);
 }
-.drawer-current {
-  font-size: 11px;
-  opacity: 0.75;
+.drawer-group {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+}
+.drawer-current,
+.drawer-group strong {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.drawer-menu-list {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  padding: 8px 0;
-}
-.drawer-footer {
-  display: flex;
+.drawer-back {
+  display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  padding: 12px 16px;
-  border-top: 1px solid var(--side-menu-border-color);
-  font-size: 11px;
-  opacity: 0.75;
+  gap: 2px;
+  padding: 4px;
+  border: none;
+  border-radius: 4px;
+  color: var(--side-menu-focus-color, var(--primary-color));
+  background: transparent;
+}
+.drawer-back:focus-visible {
+  outline: 2px solid currentColor;
+}
+.drawer-current {
+  font-size: 12px;
 }
 .drawer-empty {
   flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+  display: grid;
+  place-items: center;
   font-size: 13px;
 }
 .navigation-drawer :deep(.n-drawer-header),

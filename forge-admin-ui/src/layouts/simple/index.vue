@@ -1,18 +1,10 @@
 <template>
-  <div class="modern-layout-simple">
+  <div class="modern-layout-simple navigation-sidebar-shell" :style="widths.sidebarStyle">
     <!-- 演示环境提示条 -->
     <DemoBanner />
 
     <!-- 侧边栏 -->
-    <aside
-      v-if="!isNarrow"
-      class="sidebar-simple"
-      :class="{ 'sidebar-simple-collapsed': appStore.collapsed }"
-    >
-      <div class="sidebar-simple-inner">
-        <SideBar />
-      </div>
-    </aside>
+    <SideBar v-if="!isNarrow" />
 
     <!-- 主内容区 -->
     <article class="main-content-simple">
@@ -39,11 +31,11 @@ import DemoBanner from '@/components/DemoBanner.vue'
 import CompactLayoutTools from '@/layouts/components/CompactLayoutTools.vue'
 import MessageNotification from '@/layouts/components/MessageNotification.vue'
 import ResponsiveMenuToggle from '@/layouts/components/ResponsiveMenuToggle.vue'
-import { useAppStore } from '@/store'
+import { useNavigationWidthsStore } from '@/stores/layout/navigationWidths'
 import { isFlowTaskListPath } from '@/utils/flow-task-layout'
 import SideBar from './sidebar/index.vue'
 
-const appStore = useAppStore()
+const widths = useNavigationWidthsStore()
 const isNarrow = useMediaQuery('(max-width: 768px)')
 const route = useRoute()
 const isFlowTaskListPage = computed(() => isFlowTaskListPath(route.path))
@@ -52,31 +44,9 @@ const isFlowTaskListPage = computed(() => isFlowTaskListPath(route.path))
 <style scoped>
 .modern-layout-simple {
   width: 100%;
-  height: 100vh;
+  height: 100dvh;
   display: flex;
   background: var(--bg-tertiary, #f8fafc);
-}
-
-/* 侧边栏 */
-.sidebar-simple {
-  flex-shrink: 0;
-  width: max(240px, var(--side-menu-width));
-  background: var(--side-menu-bg-color, #ffffff);
-  border-right: 1px solid var(--side-menu-border-color, #e2e8f0);
-  display: flex;
-  flex-direction: column;
-}
-
-.sidebar-simple-collapsed {
-  width: var(--side-menu-collapsed-width);
-}
-
-.sidebar-simple-inner {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  min-height: 0;
 }
 
 /* 主内容区 */
@@ -140,9 +110,6 @@ const isFlowTaskListPage = computed(() => isFlowTaskListPath(route.path))
 
 /* 响应式 */
 @media (max-width: 768px) {
-  .sidebar-simple {
-    display: none;
-  }
   .simple-mobile-nav {
     display: flex;
   }

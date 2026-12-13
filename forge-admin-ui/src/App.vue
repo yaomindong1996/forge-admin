@@ -37,7 +37,11 @@
           </component>
 
           <!-- 抽屉统一挂根级；触发按钮放各布局顶栏 HeaderTools，不再侧边悬浮 -->
-          <LayoutSetting v-if="showLayoutSetting" :show-trigger="false" />
+          <LayoutSetting
+            v-if="showLayoutSetting"
+            :show-trigger="activeShellLayout === 'empty'"
+            :class="{ 'empty-layout-restore': activeShellLayout === 'empty' }"
+          />
         </router-view>
 
         <!-- 全局水印 -->
@@ -164,13 +168,13 @@ const downloadsNarrow = useMediaQuery('(max-width: 768px)')
 const { showSidebar: downloadsSidebarVisible } = useSidebarVisibility()
 
 // 用 pending + URL 推断，避免进入设计态时仍渲染系统侧栏一帧
-const activeShellLayout = computed(() => normalizeLayoutName(resolveShellLayoutName({
+const routeShellLayout = computed(() => resolveShellLayoutName({
   routeMetaLayout: route.meta?.layout,
   routePath: route.path,
   locationPath: readBrowserPathname(),
   pending: pendingShellLayout.value,
-  appLayout: appStore.layout,
-})))
+}))
+const activeShellLayout = computed(() => normalizeLayoutName(routeShellLayout.value || appStore.layout))
 const LayoutComponent = computed(() => getLayout(activeShellLayout.value))
 const downloadsLayout = computed(() => activeShellLayout.value)
 const downloadsDockAvailable = computed(() => hasDownloadDock(downloadsLayout.value, {
@@ -200,10 +204,9 @@ const showAiAssistant = computed(() => {
     || perms.includes('ai:agent:list')
 })
 const showLayoutSetting = computed(() => {
-  const shell = activeShellLayout.value
   return layoutSettingVisible && canConfigureLayout({
-    // 设计态/门户空壳禁止打开布局设置；系统壳才允许
-    routeLayout: (shell === 'empty' || shell === 'app-portal') ? shell : undefined,
+    // 个人空布局仍需保留恢复按钮，只有路由强制的空壳和门户隐藏入口。
+    routeLayout: routeShellLayout.value,
     authenticated: userStore.userInfo || userStore.staffInfo,
   })
 })
@@ -283,6 +286,13 @@ watchEffect(() => {
 </script>
 
 <style scoped>
+.empty-layout-restore {
+  position: fixed;
+  z-index: var(--z-fixed);
+  inset-block-start: 50%;
+  inset-inline-end: 12px;
+}
+
 .loading-wrapper {
   position: fixed;
   top: 0;

@@ -184,8 +184,8 @@ async function handleError(error) {
   emit('error', error)
 }
 
-function handleLoad() {
-  emit('load')
+function handleLoad(event) {
+  emit('load', event.target)
 }
 
 function handlePreviewClick() {

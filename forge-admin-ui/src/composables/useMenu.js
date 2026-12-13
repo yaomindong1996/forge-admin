@@ -4,6 +4,7 @@
  */
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { resolveActiveMenuTrail } from '@/layouts/navigation-menu'
 import { usePermissionStore } from '@/store'
 import { isExternal } from '@/utils'
 import { findMenuIdByPath, findMenuItem, isSameMenuPath, processMenuData } from '@/utils/menu-utils'
@@ -461,76 +462,19 @@ export function useMenu() {
     return flatten(processedMenus.value)
   })
 
-  function resolveExplicitActiveKey() {
-    const candidates = [route.query?.menuKey, route.query?.menuResourceId]
-      .filter(value => value !== undefined && value !== null && value !== '')
-    for (const candidate of candidates) {
-      const item = findMenuItem(processedMenus.value, candidate)
-      if (item)
-        return String(item.key || item.id || candidate)
-    }
-
-    const appId = route.query?.appId
-    if (appId === undefined || appId === null || appId === '')
-      return ''
-    const appIdText = String(appId)
-    const matchedItem = flatMenuItems.value.find((item) => {
-      const location = parseLocalTarget(item.path || '')
-      if (location.query?.appId && String(location.query.appId) === appIdText)
-        return true
-      return location.path === `/app-center/app/${appIdText}`
-    })
-    return matchedItem ? String(matchedItem.key || matchedItem.id) : ''
-  }
-
-  /**
-   * 当前路由对应的活跃菜单key
-   */
-  const activeKey = computed(() => {
-    const explicitActiveKey = resolveExplicitActiveKey()
-    if (explicitActiveKey)
-      return explicitActiveKey
-
-    // 优先级1: 使用 route.meta.parentKey（用于隐藏的二级页面）
-    if (route.meta?.parentKey) {
-      return route.meta.parentKey
-    }
-
-    // 优先级2: 精确路径匹配
-    let menuId = findMenuIdByPath(processedMenus.value, route.path)
-
-    // 优先级3: 路径前缀匹配（用于隐藏菜单）
-    if (!menuId) {
-      const pathSegments = route.path.split('/').filter(Boolean)
-      for (let i = pathSegments.length - 1; i > 0; i--) {
-        const parentPath = `/${pathSegments.slice(0, i).join('/')}`
-        menuId = findMenuIdByPath(processedMenus.value, parentPath)
-        if (menuId) {
-          break
-        }
-      }
-    }
-
-    return menuId || route.name
-  })
+  const activeTrail = computed(() => resolveActiveMenuTrail(
+    processedMenus.value,
+    route,
+    permissionStore.allMenus,
+  ))
+  const activeKey = computed(() => activeTrail.value.at(-1)?.key ?? '')
 
   /**
    * 处理菜单选择，支持外链和内嵌iframe
    * @param {string} key - 菜单项key
    */
   async function handleMenuSelect(key, fallbackPath) {
-    let originalItem = findMenuItem(permissionStore.menus, key)
-
-    if (!originalItem && typeof key === 'string') {
-      const numKey = Number(key)
-      if (!Number.isNaN(numKey)) {
-        originalItem = findMenuItem(permissionStore.menus, numKey)
-      }
-    }
-
-    if (!originalItem && typeof key === 'number') {
-      originalItem = findMenuItem(permissionStore.menus, String(key))
-    }
+    const originalItem = findMenuItem(permissionStore.menus, key)
 
     // SSO 优先读客户端 homeUrl，点菜单前确保已加载
     await ensureClientHomeUrlsLoaded()
@@ -636,6 +580,7 @@ export function useMenu() {
     processedMenus,
     flatMenuItems,
     activeKey,
+    activeTrail,
     handleMenuSelect,
     findMenuIdByPath: (itemsOrTargetPath, maybeTargetPath) => {
       if (Array.isArray(itemsOrTargetPath)) {

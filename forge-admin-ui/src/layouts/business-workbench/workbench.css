@@ -286,7 +286,7 @@
   right: auto;
   bottom: 0;
   left: 100%;
-  width: min(540px, calc(100vw - var(--side-flyout-rail-width, 84px) - 12px));
+  width: var(--side-flyout-panel-width, 540px);
   height: auto;
   max-height: none;
   translate: none;
@@ -298,6 +298,12 @@
 .business-mega-panel.is-rail.mega-panel-enter-active,
 .business-mega-panel.is-rail.mega-panel-leave-active {
   transform-origin: left center;
+}
+.business-mega-panel.is-rail.is-direct {
+  width: var(--side-flyout-panel-width, 260px);
+}
+.mega-panel-leave-active .navigation-resize {
+  visibility: hidden;
 }
 .business-mega-panel.is-rail.mega-panel-enter-from,
 .business-mega-panel.is-rail.mega-panel-leave-to {

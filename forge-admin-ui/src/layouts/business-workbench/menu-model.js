@@ -6,7 +6,7 @@ export function buildWorkbenchMenus(items = []) {
     const children = buildWorkbenchMenus(item.children || [])
     if (item.type === 'subapp')
       return children
-    if (!children.length && (item.type === 'module' || !item.path))
+    if (!children.length && (item.type === 'module' || !(item.path || item.subAppURL || item.ssoEnabled)))
       return []
     return [{ ...item, key: String(item.key ?? item.id), label: item.label || item.name || item.meta?.title || '', children }]
   })
@@ -66,6 +66,10 @@ export function filterMegaSections(sections = [], search = '') {
   })
 }
 
+export function sideFlyoutPanelKind(sections) {
+  return sections.some(section => section.hasChildren) ? 'panel' : 'direct'
+}
+
 export function countMenuLeaves(items = []) {
   return items.reduce((total, item) => total + (item.children?.length ? countMenuLeaves(item.children) : 1), 0)
 }
@@ -107,7 +111,7 @@ export function resolveMegaActiveSection(sections = [], { previewKey = null, rou
 
   const byActiveKey = active
     ? visible.find(section => String(section.key) === active)
-      || visible.find(section => menuTreeContainsKey(section.items || [], active))
+    || visible.find(section => menuTreeContainsKey(section.items || [], active))
     : undefined
   if (byActiveKey)
     return byActiveKey

@@ -1,17 +1,12 @@
 <template>
-  <div class="modern-side-header">
-    <div class="logo-link">
-      <div class="logo-wrapper">
-        <TheLogo />
-      </div>
-      <transition name="fade-slide">
-        <TheTitle v-show="!appStore.collapsed" class="system-name" />
-      </transition>
-    </div>
+  <div class="sidebar-brand" :class="{ 'is-collapsed': appStore.collapsed }">
+    <TheLogo surface="sidebar" />
+    <TheTitle v-if="!appStore.collapsed" />
   </div>
 </template>
 
 <script setup>
+import TheLogo from '@/components/common/TheLogo.vue'
 import TheTitle from '@/components/common/TheTitle.vue'
 import { useAppStore } from '@/store'
 
@@ -19,64 +14,22 @@ const appStore = useAppStore()
 </script>
 
 <style scoped>
-.modern-side-header {
+.sidebar-brand {
   --brand-title-text-color: var(--side-menu-text-color);
-  height: 52px;
-  padding: 0 12px;
+  height: 48px;
+  padding-inline: 16px 8px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 6px;
   flex-shrink: 0;
-  background: var(--side-menu-bg-color);
 }
 
-.logo-link {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-  overflow: hidden;
-}
-
-.logo-wrapper {
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
+.sidebar-brand.is-collapsed {
   justify-content: center;
-  border-radius: var(--radius-md);
-  flex-shrink: 0;
-  background: transparent;
+  padding-inline: 0;
 }
 
-.logo-wrapper :deep(img) {
-  width: 28px;
-  height: 28px;
-  object-fit: contain;
-}
-
-.system-name {
+.sidebar-brand :deep(.the-title) {
   font-size: 14px;
-  font-weight: 600;
-  color: var(--side-menu-text-color);
-  margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  letter-spacing: 0;
-}
-
-/* 过渡动画 */
-.fade-slide-enter-active,
-.fade-slide-leave-active {
-  transition:
-    opacity var(--transition-fast),
-    transform var(--transition-fast);
-}
-
-.fade-slide-enter-from,
-.fade-slide-leave-to {
-  opacity: 0;
-  transform: translateX(-6px);
 }
 </style>

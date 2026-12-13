@@ -1,18 +1,10 @@
 <template>
-  <div class="modern-layout">
+  <div class="modern-layout navigation-sidebar-shell" :style="widths.sidebarStyle">
     <!-- 演示环境提示条 -->
     <DemoBanner />
 
     <!-- 侧边栏 -->
-    <aside
-      v-if="!isNarrow"
-      class="sidebar-wrapper"
-      :class="{ 'sidebar-collapsed': appStore.collapsed }"
-    >
-      <div class="sidebar-glass">
-        <SideBar />
-      </div>
-    </aside>
+    <SidebarNavigation v-if="!isNarrow" collapsible />
 
     <!-- 主内容区 -->
     <article class="main-content">
@@ -29,12 +21,12 @@ import { useMediaQuery } from '@vueuse/core'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import DemoBanner from '@/components/DemoBanner.vue'
-import { useAppStore } from '@/store'
+import SidebarNavigation from '@/layouts/components/SidebarNavigation.vue'
+import { useNavigationWidthsStore } from '@/stores/layout/navigationWidths'
 import { isFlowTaskListPath } from '@/utils/flow-task-layout'
 import AppHeader from './header/index.vue'
-import SideBar from './sidebar/index.vue'
 
-const appStore = useAppStore()
+const widths = useNavigationWidthsStore()
 const isNarrow = useMediaQuery('(max-width: 768px)')
 const route = useRoute()
 const isFlowTaskListPage = computed(() => isFlowTaskListPath(route.path))
@@ -43,34 +35,11 @@ const isFlowTaskListPage = computed(() => isFlowTaskListPath(route.path))
 <style scoped>
 .modern-layout {
   width: 100%;
-  height: 100vh;
+  height: 100dvh;
   display: flex;
   position: relative;
   overflow: hidden;
   background: var(--bg-primary);
-}
-
-/* 侧边栏 - 无外边距直接展开 */
-.sidebar-wrapper {
-  flex-shrink: 0;
-  width: var(--side-menu-width);
-  position: relative;
-  z-index: 100;
-  background: var(--side-menu-bg-color);
-  display: flex;
-  flex-direction: column;
-}
-
-.sidebar-wrapper.sidebar-collapsed {
-  width: var(--side-menu-collapsed-width);
-}
-
-.sidebar-glass {
-  height: 100%;
-  background: transparent;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
 }
 
 /* 主内容区 */

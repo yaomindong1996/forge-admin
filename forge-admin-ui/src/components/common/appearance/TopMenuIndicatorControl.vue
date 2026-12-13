@@ -5,10 +5,10 @@
       <span>顶部菜单选中横条</span>
       <!-- 不用 label 包 n-switch，避免点击被原生 label 吞掉导致“没反应” -->
       <div class="indicator-follow" @click.stop>
-        <span>跟随品牌主色</span>
+        <span>自动配色</span>
         <n-switch
           :value="followPrimary"
-          aria-label="横条跟随品牌主色"
+          aria-label="横条自动配色"
           @update:value="setFollowPrimary"
         />
       </div>
@@ -27,18 +27,16 @@
 
 <script setup>
 import { computed } from 'vue'
-import { resolveTopMenuActiveBarColor, solidColor } from '@/utils/navigation-theme'
+import { defaultThemeConfig } from '@/config/theme.config'
+import { resolveNavigationTheme } from '@/utils/navigation-theme'
 
 const props = defineProps({ dark: Boolean })
 const model = defineModel({ type: Object, required: true })
 const group = computed(() => props.dark ? 'topMenuDark' : 'topMenu')
-const headerGroup = computed(() => props.dark ? 'headerDark' : 'header')
 const followPrimary = computed(() => !String(model.value?.[group.value]?.activeBarColor || '').trim())
-const color = computed(() => resolveTopMenuActiveBarColor(
-  model.value?.[group.value]?.activeBarColor,
-  model.value?.primaryColor,
-  model.value?.[headerGroup.value]?.backgroundColor,
-))
+const color = computed(() => {
+  return resolveNavigationTheme(model.value, defaultThemeConfig, props.dark).navigationIndicatorColor
+})
 
 function setColor(value) {
   const key = group.value

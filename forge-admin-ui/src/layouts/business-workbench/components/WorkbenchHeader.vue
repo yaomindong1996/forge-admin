@@ -22,13 +22,13 @@
         <button
           v-for="item in menus" :key="item.key" type="button" :data-menu-key="item.key"
           :class="{
-            'active': store.activeMenu ? store.activeMenu === item.key : activeRootKey === item.key,
+            'active': activeRootKey === item.key,
             'is-open': store.activeMenu === item.key,
             'is-intent': intentMenuKey === item.key,
           }"
           :aria-expanded="item.children.length ? store.activeMenu === item.key : undefined"
           :aria-controls="item.children.length ? 'business-mega-panel' : undefined"
-          :aria-current="activeRootKey === item.key ? 'true' : undefined"
+          :aria-current="activeRootKey === item.key ? (item.children.length ? 'true' : 'page') : undefined"
           @click="activateMenuFromHeader(item)"
           @mouseenter="hoverMenu(item)"
           @mouseleave="leaveMenu(item)"

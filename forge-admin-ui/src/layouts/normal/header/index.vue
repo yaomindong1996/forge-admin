@@ -1,8 +1,8 @@
 <template>
   <div class="app-header-bar layout-chrome-header">
-    <!-- 左侧：折叠按鈕 + Tab -->
+    <!-- 左侧：窄屏菜单和标签页 -->
     <div class="header-left">
-      <ResponsiveMenuToggle />
+      <ResponsiveMenuToggle v-if="isNarrow" />
       <AppTab class="header-tabs" />
     </div>
 
@@ -58,7 +58,10 @@
 </style>
 
 <script setup>
+import { useMediaQuery } from '@vueuse/core'
 import { AppTab } from '@/layouts/components'
 import HeaderTools from '@/layouts/components/HeaderTools.vue'
 import ResponsiveMenuToggle from '@/layouts/components/ResponsiveMenuToggle.vue'
+
+const isNarrow = useMediaQuery('(max-width: 768px)')
 </script>

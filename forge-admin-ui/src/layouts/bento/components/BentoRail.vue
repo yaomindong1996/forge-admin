@@ -2,7 +2,7 @@
   <div class="bento-rail">
     <!-- Logo -->
     <div class="bento-logo" title="首页">
-      <TheLogo />
+      <TheLogo surface="sidebar" />
     </div>
 
     <!-- 菜单触发按钮 -->
@@ -11,13 +11,14 @@
       type="button"
       aria-label="打开菜单"
       title="打开菜单"
-      @click="menuDrawerVisible = true"
+      :aria-expanded="menuDrawerVisible && !groupKey"
+      @click="openDrawer()"
     >
       <i class="i-ion-menu" />
     </button>
 
     <!-- 顶部菜单快捷入口 -->
-    <div class="bento-quick-links">
+    <div ref="shortcutList" class="bento-quick-links">
       <button
         v-for="item in topMenus"
         :key="item.key"
@@ -26,9 +27,15 @@
         :title="item.label"
         type="button"
         :aria-label="item.label"
+        :aria-expanded="item.children?.length ? menuDrawerVisible && groupKey === item.key : undefined"
+        :aria-current="item.key === activeKey ? (item.children?.length ? 'true' : 'page') : undefined"
         @click="handleMenuSelect(item)"
       >
-        <IconRenderer :icon="item.iconClass" :size="20" />
+        <component :is="item.icon" v-if="item.icon" />
+        <i v-else :class="item.children?.length ? 'i-lucide:folder' : 'i-lucide:file-text'" aria-hidden="true" />
+        <span v-if="item.badgeText" class="forge-side-menu-badge is-corner" :class="`tone-${item.badgeTone}`">
+          {{ item.badgeText }}
+        </span>
       </button>
     </div>
 
@@ -40,66 +47,60 @@
     </div>
 
     <!-- 导航菜单抽屉 -->
-    <DrawerMenu v-model:show="menuDrawerVisible" />
+    <DrawerMenu v-model:show="menuDrawerVisible" v-model:group-key="groupKey" />
   </div>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import TheLogo from '@/components/common/TheLogo.vue'
-import IconRenderer from '@/components/IconRenderer.vue'
 import { useMenu } from '@/composables'
 import { MessageNotification } from '@/layouts/components'
 import CompactLayoutTools from '@/layouts/components/CompactLayoutTools.vue'
+import { useNavigationListReveal } from '@/layouts/components/composables/useSideMenuPosition'
 import RecentDownloads from '@/layouts/components/RecentDownloads.vue'
-import { usePermissionStore } from '@/store'
+import { useWorkspaceBadgeStore } from '@/stores/flow/workspaceBadgeStore'
 import DrawerMenu from '../../immersive/components/DrawerMenu.vue'
 
-const route = useRoute()
-const permissionStore = usePermissionStore()
-const { handleMenuSelect: baseHandleMenuSelect } = useMenu()
-
+const { processedMenus, activeTrail, handleMenuSelect: navigate } = useMenu()
+const badges = useWorkspaceBadgeStore()
 const menuDrawerVisible = ref(false)
-
-// Extract top shortcut menus (first level)
+const groupKey = ref('')
+const activeKey = computed(() => activeTrail.value[0]?.key)
+const shortcutList = useTemplateRef('shortcutList')
+useNavigationListReveal(shortcutList, activeKey)
 const topMenus = computed(() => {
-  const menus = permissionStore.menus || []
-  return menus.slice(0, 8).map((item) => {
-    return {
-      ...item,
-      iconClass: item.icon || (item.children?.length ? 'ionicons5:FolderOutline' : 'ionicons5:DocumentTextOutline'),
-    }
-  })
+  const roots = badges.attachBadges(processedMenus.value)
+  const shortcuts = roots.slice(0, 8)
+  const activeRoot = roots.find(item => item.key === activeKey.value)
+  if (activeRoot && !shortcuts.includes(activeRoot))
+    shortcuts.push(activeRoot)
+  return shortcuts
 })
 
-// Compute active top menu key based on current route
-const activeKey = computed(() => {
-  const menus = permissionStore.menus || []
-  const current = menus.find(item => containsPath(item, route.path))
-  return current?.key || current?.id || null
+let unsubscribe
+onMounted(() => {
+  unsubscribe = badges.subscribe()
 })
+onBeforeUnmount(() => unsubscribe?.())
 
-function containsPath(item, path) {
-  return item.path === path || (item.children || []).some(child => containsPath(child, path))
+function openDrawer(key = '') {
+  groupKey.value = key
+  menuDrawerVisible.value = true
 }
 
 function handleMenuSelect(item) {
-  // 一级目录没有页面路由，打开完整菜单，不能让快捷图标点了无响应。
-  if (item.children?.length) {
-    menuDrawerVisible.value = true
-    return
-  }
-  if (item.path) {
-    baseHandleMenuSelect(item.key || item.id, item.path)
-  }
+  if (item.children?.length)
+    openDrawer(item.key)
+  else
+    navigate(item.key, item.path)
 }
 </script>
 
 <style scoped>
 .bento-rail {
   width: 56px;
-  height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--side-menu-bg-color);
@@ -158,11 +159,13 @@ function handleMenuSelect(item) {
 }
 
 .quick-link {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 38px;
   height: 38px;
+  flex-shrink: 0;
   margin: 0 auto;
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -177,6 +180,20 @@ function handleMenuSelect(item) {
 .quick-link:hover {
   background: var(--side-menu-bg-color-hover);
   color: var(--side-menu-text-color-hover);
+}
+
+.quick-link :deep(.icon-renderer) {
+  width: 20px;
+  height: 20px;
+}
+.quick-link .is-corner {
+  top: 0;
+  right: 0;
+}
+.quick-link:focus-visible,
+.bento-menu-trigger:focus-visible {
+  outline: 2px solid var(--side-menu-focus-color, var(--primary-color));
+  outline-offset: -2px;
 }
 
 .quick-link.active {

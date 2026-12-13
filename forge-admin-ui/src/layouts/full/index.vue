@@ -1,18 +1,10 @@
 <template>
-  <div class="full-layout">
+  <div class="full-layout navigation-sidebar-shell" :style="widths.sidebarStyle">
     <!-- 演示环境提示条 -->
     <DemoBanner />
 
     <!-- 侧边栏 -->
-    <aside
-      v-if="showSidebar && !isNarrow"
-      class="sidebar-full"
-      :class="{ 'sidebar-full-collapsed': appStore.collapsed }"
-    >
-      <div class="sidebar-full-inner">
-        <SideBar />
-      </div>
-    </aside>
+    <SidebarNavigation v-if="showSidebar && !isNarrow" />
 
     <!-- 主内容区 -->
     <article class="main-content-full">
@@ -34,13 +26,13 @@ import { useRoute } from 'vue-router'
 import DemoBanner from '@/components/DemoBanner.vue'
 import { AppCard } from '@/components/index.js'
 import { AppTab } from '@/layouts/components'
+import SidebarNavigation from '@/layouts/components/SidebarNavigation.vue'
 import { useSidebarVisibility } from '@/layouts/composables/useSidebarVisibility'
-import { useAppStore } from '@/store'
+import { useNavigationWidthsStore } from '@/stores/layout/navigationWidths'
 import { isFlowTaskListPath } from '@/utils/flow-task-layout'
 import AppHeader from './header/index.vue'
-import SideBar from './sidebar/index.vue'
 
-const appStore = useAppStore()
+const widths = useNavigationWidthsStore()
 const isNarrow = useMediaQuery('(max-width: 768px)')
 const route = useRoute()
 const isFlowTaskListPage = computed(() => isFlowTaskListPath(route.path))
@@ -50,31 +42,9 @@ const { showSidebar } = useSidebarVisibility()
 <style scoped>
 .full-layout {
   width: 100%;
-  height: 100vh;
+  height: 100dvh;
   display: flex;
   background: var(--bg-secondary);
-}
-
-/* 侧边栏 */
-.sidebar-full {
-  flex-shrink: 0;
-  width: max(240px, var(--side-menu-width));
-  background: var(--side-menu-bg-color, #ffffff);
-  display: flex;
-  flex-direction: column;
-  border-right: 1px solid var(--side-menu-border-color);
-}
-
-.sidebar-full-collapsed {
-  width: var(--side-menu-collapsed-width);
-}
-
-.sidebar-full-inner {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  min-height: 0;
 }
 
 /* 主内容区 */
@@ -139,5 +109,11 @@ const { showSidebar } = useSidebarVisibility()
 
 .content-full::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+
+@media (max-width: 768px) {
+  .header-full {
+    padding-inline: 8px;
+  }
 }
 </style>

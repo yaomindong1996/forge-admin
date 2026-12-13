@@ -6,6 +6,7 @@ export const navigationPresets = [
   { key: 'mist-teal', name: '雾青', primary: '#0E8F7E', header: '#E7F6F3', side: '#E7F6F3' },
   { key: 'mist-violet', name: '雾紫', primary: '#6D5EF6', header: '#F1EEFF', side: '#F1EEFF' },
   { key: 'cloud-blue', name: '云蓝', primary: '#2F6FED', header: '#FFFFFF', side: '#F3F6FC' },
+  { key: 'soft-blue', name: '浅灰蓝', primary: '#2559BE', header: '#3472D7', side: '#F1F5FC' },
   { key: 'ink-blue', name: '墨蓝', primary: '#3569D4', header: '#1E293B', side: '#182234' },
   { key: 'graphite', name: '石墨', primary: '#334155', header: '#1F2937', side: '#FFFFFF' },
   { key: 'enterprise-red', name: '企业红', primary: '#D12723', header: '#B91C1C', side: '#FFFFFF' },
@@ -68,18 +69,26 @@ export function readableColor(background, preferred) {
   if (contrastRatio(preferred, background) >= 4.5) {
     return preferred
   }
-  return contrastRatio('#1D2129', background) >= contrastRatio('#FFFFFF', background) ? '#1D2129' : '#FFFFFF'
+  if (contrastRatio('#1D2129', background) >= 4.5)
+    return '#1D2129'
+  return contrastRatio('#FFFFFF', background) >= 4.5 ? '#FFFFFF' : '#000000'
 }
 
-/** 空横条跟随主色；主色与顶栏太接近时改用可读对比色，避免「协作蓝」等深色顶栏上看不见横条。 */
-export function resolveTopMenuActiveBarColor(activeBarColor, primary, headerBackground) {
-  const brand = solidColor(primary, '#4242F7')
-  const configured = String(activeBarColor || '').trim()
-  if (configured) {
-    return solidColor(configured, brand)
-  }
-  const header = solidColor(headerBackground, '#FFFFFF')
-  return solidColor(contrastRatio(brand, header) >= 1.8 ? brand : readableColor(header, brand))
+function headerInteractionSurface(background, text, opacity) {
+  const tinted = mixColor(text, background, opacity)
+  if (contrastRatio(text, tinted) >= 4.5)
+    return tinted
+  // 深蓝等临界对比度的顶栏需要用更深的交互底色保留白字。
+  return mixColor(luminance(text) > luminance(background) ? '#000000' : '#FFFFFF', background, opacity)
+}
+
+/** 显式配置优先，导航主色与顶栏对比度不足时换成可读前景。 */
+export function resolveTopMenuActiveBarColor(activeBarColor, primary, headerBackground, headerText) {
+  if (channels(activeBarColor))
+    return solidColor(activeBarColor)
+  const accent = solidColor(primary, '#4242F7')
+  const background = solidColor(headerBackground)
+  return solidColor(contrastRatio(accent, background) >= 3 ? accent : readableColor(background, headerText))
 }
 
 export function createNavigationTheme({ primary = '#4242F7', header = '#FFFFFF', side = '#FFFFFF' } = {}) {
@@ -88,7 +97,7 @@ export function createNavigationTheme({ primary = '#4242F7', header = '#FFFFFF',
   const sideBg = solidColor(side)
   const headerText = readableColor(headerBg)
   const headerAccent = readableColor(headerBg, brand)
-  const sideText = readableColor(sideBg)
+  const sideText = readableColor(sideBg, '#262626')
   const sideActive = mixColor(brand, sideBg, 0.12)
   const sideHover = mixColor(sideText, sideBg, 0.06)
   const sideAccent = readableColor(sideActive, brand)
@@ -111,9 +120,9 @@ export function createNavigationTheme({ primary = '#4242F7', header = '#FFFFFF',
       iconColor: headerText,
       iconActiveColor: headerAccent,
       backgroundColor: 'transparent',
-      backgroundColorHover: mixColor(headerText, headerBg, 0.08),
-      backgroundColorActive: mixColor(headerText, headerBg, 0.1),
-      backgroundColorActiveHover: mixColor(headerText, headerBg, 0.14),
+      backgroundColorHover: headerInteractionSurface(headerBg, headerText, 0.08),
+      backgroundColorActive: headerInteractionSurface(headerBg, headerText, 0.1),
+      backgroundColorActiveHover: headerInteractionSurface(headerBg, headerText, 0.14),
     },
     sideMenu: {
       backgroundColor: sideBg,
@@ -196,6 +205,38 @@ export function updateNavigationMode(config, mode, isDark = false) {
   }
 }
 
+export function resolveNavigationAccent(config, isDark = false) {
+  const value = isDark ? config?.navigationPrimaryColorDark : config?.navigationPrimaryColor
+  return solidColor(value, solidColor(config?.primaryColor, '#4242F7'))
+}
+
+function applyNavigationDecorations(theme, isDark, soft) {
+  const accent = resolveNavigationAccent(theme, isDark)
+  const { header, topMenu, sideMenu } = theme
+  const iconBg = mixColor(accent, sideMenu.backgroundColorActive, 0.16)
+  theme.navigationIndicatorColor = resolveTopMenuActiveBarColor(
+    topMenu.activeBarColor,
+    accent,
+    header.backgroundColor,
+    header.textColor,
+  )
+  theme.headerDecorations = {
+    hover: headerInteractionSurface(header.backgroundColor, header.textColor, 0.08),
+    linkActive: protectForeground(header.backgroundColor, topMenu.textColorActive, soft),
+    linkHover: protectForeground(header.backgroundColor, topMenu.textColorHover, soft),
+  }
+  theme.sideMenuDecorations = {
+    focus: contrastRatio(accent, sideMenu.backgroundColor) >= 3 ? accent : sideMenu.textColor,
+    iconBg,
+    iconColor: protectForeground(iconBg, sideMenu.iconColorActive, soft),
+    // 只有浅色表面上的透明白字标识需要衬底。
+    logoBg: contrastRatio('#FFFFFF', sideMenu.backgroundColor) >= 3
+      ? 'transparent'
+      : contrastRatio('#FFFFFF', header.backgroundColor) >= 3 ? header.backgroundColor : '#1D2129',
+  }
+  return theme
+}
+
 export function resolveNavigationTheme(config, defaults, isDark = false) {
   const source = config || {}
   const suffix = isDark ? 'Dark' : ''
@@ -204,9 +245,10 @@ export function resolveNavigationTheme(config, defaults, isDark = false) {
   for (const group of groups) {
     theme[group] = { ...defaults[group + suffix], ...source[group + suffix] }
   }
-  if (resolveNavigationMode(source, isDark) === 'auto') {
+  const soft = resolveNavigationMode(source, isDark) === 'custom'
+  if (!soft) {
     const generated = createNavigationTheme({
-      primary: theme.primaryColor,
+      primary: resolveNavigationAccent(theme, isDark),
       header: theme.header.backgroundColor,
       side: theme.sideMenu.backgroundColor,
     })
@@ -220,18 +262,20 @@ export function resolveNavigationTheme(config, defaults, isDark = false) {
     theme.topMenu.activeBarColor = sourceTop.activeBarColor
   }
   // 自动模式严格保证可读；手动模式尊重用户选色，仅对接近不可见的值兜底。原始 JSON 不改写。
-  return protectThemeSurfaces(theme, { soft: resolveNavigationMode(source, isDark) === 'custom' })
+  return applyNavigationDecorations(protectThemeSurfaces(theme, { soft }), isDark, soft)
 }
 
 export function updateNavigationBases(config, patch, isDark = false) {
   const suffix = isDark ? 'Dark' : ''
   const generated = createNavigationTheme({
-    primary: patch.primary || config.primaryColor,
+    primary: patch.primary || resolveNavigationAccent(config, isDark),
     header: patch.header || config[`header${suffix}`]?.backgroundColor,
     side: patch.side || config[`sideMenu${suffix}`]?.backgroundColor,
   })
   // 深色编辑只更新对应分组，不能把深色背景写进浅色配置。
-  const next = { ...updateNavigationMode(config, 'auto', isDark), primaryColor: generated.primaryColor }
+  const next = updateNavigationMode(config, 'auto', isDark)
+  if (patch.primary)
+    next[isDark ? 'navigationPrimaryColorDark' : 'navigationPrimaryColor'] = generated.primaryColor
   for (const group of ['header', 'topMenu', 'sideMenu']) {
     const key = group + suffix
     next[key] = { ...config[key], ...generated[group] }

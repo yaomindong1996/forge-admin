@@ -1,27 +1,29 @@
 <template>
   <!-- 个人设置与租户设置共用，空白布局只在个人设置中提供 -->
-  <div class="layout-grid">
-    <button
-      v-for="item in options"
-      :key="item.name"
-      type="button"
-      class="layout-card"
-      :class="{ active: model === item.name }"
-      :aria-pressed="model === item.name"
-      @click="model = item.name"
-    >
-      <span v-if="model === item.name" class="layout-check" aria-hidden="true">
-        <i class="i-lucide:check" />
-      </span>
-      <span class="layout-mini" :class="`layout-mini--${item.name}`" aria-hidden="true">
-        <span class="mini-side" />
-        <span class="mini-top" />
-        <span class="mini-flyout" />
-        <span class="mini-content" />
-      </span>
-      <span class="layout-title">{{ item.title }}</span>
-      <small>{{ item.description }}</small>
-    </button>
+  <div class="layout-picker">
+    <div class="layout-grid">
+      <button
+        v-for="item in options"
+        :key="item.name"
+        type="button"
+        class="layout-card"
+        :class="{ active: model === item.name }"
+        :aria-pressed="model === item.name"
+        @click="model = item.name"
+      >
+        <span v-if="model === item.name" class="layout-check" aria-hidden="true">
+          <i class="i-lucide:check" />
+        </span>
+        <span class="layout-mini" :class="`layout-mini--${item.name}`" aria-hidden="true">
+          <span class="mini-side" />
+          <span class="mini-top" />
+          <span class="mini-flyout" />
+          <span class="mini-content" />
+        </span>
+        <span class="layout-title">{{ item.title }}</span>
+        <small>{{ item.description }}</small>
+      </button>
+    </div>
   </div>
 </template>
 
@@ -38,10 +40,14 @@ const options = computed(() => layoutSettings.layouts.filter((item) => {
 </script>
 
 <style scoped>
+.layout-picker {
+  container-type: inline-size;
+}
+
 .layout-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
   width: 100%;
 }
 
@@ -246,9 +252,14 @@ const options = computed(() => layoutSettings.layouts.filter((item) => {
   outline-offset: 2px;
 }
 
-@media (max-width: 600px) {
+@container (min-width: 340px) {
   .layout-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 580px) {
+  .layout-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 </style>

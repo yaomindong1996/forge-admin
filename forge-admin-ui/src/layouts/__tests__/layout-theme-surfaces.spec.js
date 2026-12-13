@@ -30,7 +30,10 @@ describe('布局主题覆盖与工具接入契约', () => {
   })
   it('内容区使用语义表面色而非浅色灰度，避免深色切换残留白底', () => {
     for (const layout of ['normal', 'full', 'top-menu', 'top-side-menu']) {
-      const content = source(`layouts/${layout}/index.vue`)
+      const layoutSource = source(`layouts/${layout}/index.vue`)
+      const content = layoutSource.includes('../components/top-navigation-layout.css')
+        ? source('layouts/components/top-navigation-layout.css')
+        : layoutSource
       expect(content).not.toContain('background: var(--gray-100)')
       expect(content).toContain('background: var(--bg-secondary)')
     }
@@ -65,8 +68,10 @@ describe('布局主题覆盖与工具接入契约', () => {
     expect(content).not.toContain('aria-label="更多工具"')
     expect(content).not.toContain('<n-popover')
     expect(content).toContain('v-if="isCompact" placement="bottom-end"')
-    expect(source('App.vue')).toContain(':show-trigger="false"')
-    expect(source('App.vue')).not.toContain('fixed right-12 top-1/2')
+    const app = source('App.vue')
+    expect(app).toContain(`:show-trigger="activeShellLayout === 'empty'"`)
+    expect(app).toContain('routeLayout: routeShellLayout.value')
+    expect(app).not.toContain('fixed right-12 top-1/2')
   })
 
   it('无顶栏布局收纳账户与工具，便当盒不再另写注销/全屏逻辑', () => {
@@ -102,11 +107,14 @@ describe('布局主题覆盖与工具接入契约', () => {
     const header = ['normal', 'full'].includes(layout)
       ? source(`layouts/${layout}/header/index.vue`)
       : content
+    const style = content.includes('../components/top-navigation-layout.css')
+      ? source('layouts/components/top-navigation-layout.css')
+      : content
     expect(content).toContain('!isNarrow')
-    expect(content).toContain('max-width: 768px')
-    expect(content).not.toContain('translateX(-100%)')
+    expect(style).toContain('max-width: 768px')
+    expect(style).not.toContain('translateX(-100%)')
     expect(header).toContain('<ResponsiveMenuToggle')
-    expect(content).not.toContain('transition: width')
+    expect(style).not.toContain('transition: width')
     if (['top-menu', 'top-side-menu'].includes(layout)) {
       expect(content).toContain('<TopMenu v-if="!isNarrow"')
     }
@@ -131,11 +139,18 @@ describe('布局主题覆盖与工具接入契约', () => {
     expect(rail).toContain('font-size: 20px')
   })
 
-  it.each(['full', 'simple'])('%s 展开侧栏至少 240px，收起仍沿用用户偏好', (layout) => {
+  it.each(['normal', 'simple', 'full', 'top-side-menu', 'nexus'])('%s 使用统一的宽度约束', (layout) => {
     const content = source(`layouts/${layout}/index.vue`)
-    expect(content).toContain('width: max(240px, var(--side-menu-width))')
-    expect(content).toContain('width: var(--side-menu-collapsed-width)')
+    const chrome = source('styles/layout-chrome.css')
+    expect(content).toContain('navigation-sidebar-shell')
+    expect(content).toContain(':style="widths.sidebarStyle"')
     expect(content).toContain('!isNarrow')
+    expect(chrome).toContain('--nav-width: max(240px, var(--side-menu-width, 240px))')
+    expect(chrome).toMatch(/max-width: 1199px[\s\S]*?--nav-width: 216px/)
+    expect(chrome).toContain('--nav-collapsed-width: max(56px, var(--side-menu-collapsed-width, 64px))')
+    const sidebar = source('layouts/components/SidebarNavigation.vue')
+    expect(sidebar).toContain('flex: 0 0 var(--nav-width)')
+    expect(sidebar).toContain('flex-basis: var(--nav-collapsed-width)')
   })
 
   it('全屏顶栏保持 48px，不被父壳改回 60px', () => {
@@ -189,8 +204,8 @@ describe('布局主题覆盖与工具接入契约', () => {
 
   it('侧栏弹出窄屏隐藏轨，顶栏复用工具区和导航 Token', () => {
     const layout = source('layouts/side-flyout/index.vue')
-    expect(layout).toContain('v-if="!isNarrow"')
-    expect(layout).toContain('is-flyout-open')
+    expect(layout).toContain('v-if="!isNarrow && !appStore.collapsed"')
+    expect(layout).toContain('--side-flyout-rail-width')
     expect(layout).toContain('max-width: 768px')
     expect(source('layouts/side-flyout/components/SideFlyoutHeader.vue')).toContain('<ResponsiveMenuToggle')
     expect(source('layouts/side-flyout/components/SideFlyoutHeader.vue')).toContain('展开菜单')
@@ -199,15 +214,19 @@ describe('布局主题覆盖与工具接入契约', () => {
     expect(source('layouts/side-flyout/components/SideFlyoutHeader.vue')).not.toContain('<span>展开菜单</span>')
     expect(source('layouts/side-flyout/components/SideFlyoutHeader.vue')).not.toContain('<BreadCrumb')
     expect(source('layouts/side-flyout/components/SideFlyoutRail.vue')).not.toContain('<TheLogo')
-    expect(source('layouts/side-flyout/components/SideFlyoutRail.vue')).toContain('variant="rail"')
-    expect(source('layouts/side-flyout/components/SideFlyoutRail.vue')).toContain('<MenuCollapse')
+    const rail = source('layouts/side-flyout/components/SideFlyoutRail.vue')
+    expect(rail).toContain('variant="rail"')
+    expect(rail).toContain('<MenuCollapse')
+    expect(rail).toContain('v-if="!store.activeMenu && !widths.isNarrow" kind="rail"')
+    const panel = source('layouts/business-workbench/components/WorkbenchMegaPanel.vue')
+    expect(panel).toContain('v-if="panelKind && !widths.isNarrow" :kind="panelKind"')
     const css = source('layouts/side-flyout/side-flyout.css')
     expect(css).toContain('background: var(--layout-header-bg-color')
     expect(css).toContain('background: var(--side-menu-bg-color)')
     expect(css).toContain('color: var(--layout-header-text-color')
-    expect(css).toContain('transition: width 0.2s ease')
-    expect(css).toContain('is-flyout-open:not(.is-collapsed)')
-    expect(css).toContain('prefers-reduced-motion: reduce')
+    expect(css).not.toMatch(/transition:\s*width/)
+    expect(css).toContain('width: var(--side-flyout-rail-width, 84px)')
+    expect(source('layouts/business-workbench/workbench.css')).toContain('prefers-reduced-motion: reduce')
   })
 
   it.each([

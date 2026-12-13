@@ -1,17 +1,18 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { useMenu } from '@/composables/useMenu'
 import { usePermissionStore } from '@/store'
 import { resolveSidebarMenuContext } from '../sidebar-menu-context'
 
 export function useSidebarVisibility() {
   const route = useRoute()
   const permissionStore = usePermissionStore()
+  const { activeTrail } = useMenu()
 
   const sidebarMenuContext = computed(() => {
     if (!permissionStore.menuDataLoaded)
       return null
-    const menus = permissionStore.allMenus?.length ? permissionStore.allMenus : permissionStore.menus
-    return resolveSidebarMenuContext(menus, route)
+    return resolveSidebarMenuContext(permissionStore.menus, route, activeTrail.value)
   })
 
   const showSidebar = computed(() => Boolean(sidebarMenuContext.value?.hasParent))

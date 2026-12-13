@@ -11,7 +11,7 @@
         class="forge-top-menu-dropdown-item forge-top-menu-dropdown-group"
         type="button"
         role="menuitem"
-        :aria-current="isItemActive(item) ? 'page' : undefined"
+        :aria-current="isItemActive(item) ? 'true' : undefined"
         aria-haspopup="menu"
         @click="selectItem(item)"
       >
@@ -127,7 +127,7 @@ function selectItem(item) {
   padding: 0 11px;
   border: 0;
   border-radius: 6px;
-  color: var(--text-secondary);
+  color: var(--side-menu-text-color);
   background: transparent;
   font-size: 13px;
   text-align: left;
@@ -138,14 +138,18 @@ function selectItem(item) {
     transform var(--transition-fast);
 }
 
-.forge-top-menu-dropdown-item:hover,
+.forge-top-menu-dropdown-item:hover {
+  color: var(--side-menu-text-color-hover);
+  background: var(--side-menu-bg-color-hover);
+}
 .forge-top-menu-branch-item.is-active > .forge-top-menu-dropdown-item {
   color: var(--side-menu-text-color-active);
   background: var(--side-menu-bg-color-active);
 }
 
-.forge-top-menu-dropdown-item:hover {
-  transform: translateX(3px);
+.forge-top-menu-dropdown-item:focus-visible {
+  outline: 2px solid var(--side-menu-focus-color, var(--primary-color));
+  outline-offset: -2px;
 }
 
 .forge-top-menu-dropdown-item:active {
@@ -223,7 +227,7 @@ function selectItem(item) {
   padding: 6px;
   border: 1px solid var(--border-light);
   border-radius: 8px;
-  background: var(--bg-primary);
+  background: var(--side-menu-bg-color);
   box-shadow: var(--shadow-lg);
 }
 

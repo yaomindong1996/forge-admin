@@ -154,20 +154,43 @@ describe('租户外观保存兼容', () => {
 })
 
 describe('顶部菜单选中横条', () => {
-  it.each([false, true])('模式 %s 未设置时跟随品牌主色，与可读文字色独立', (dark) => {
-    const source = updateNavigationBases(defaultThemeConfig, { primary: '#2F6FED', header: '#FFFFFF' }, dark)
+  it.each([false, true])('模式 %s 横条采用有对比度的导航主色或顶栏前景', (dark) => {
+    const source = updateNavigationBases(defaultThemeConfig, { primary: '#2F6FED', header: '#2F6FED' }, dark)
     const rendered = resolveNavigationTheme(source, defaultThemeConfig, dark)
-    expect(rendered.topMenu.textColorActive).not.toBe(rendered.header.backgroundColor)
+    expect(rendered.primaryColor).toBe(defaultThemeConfig.primaryColor.toLowerCase())
+    expect(rendered.topMenu.textColorActive.toLowerCase()).toBe('#ffffff')
     applyThemeConfig(source, dark)
+    expect(document.documentElement.style.getPropertyValue('--top-menu-active-bar-color')).toBe('#ffffff')
+    const highContrast = updateNavigationBases(source, { header: '#ffffff' }, dark)
+    applyThemeConfig(highContrast, dark)
     expect(document.documentElement.style.getPropertyValue('--top-menu-active-bar-color')).toBe('#2f6fed')
-    applyThemeConfig({ ...source, primaryColor: '#B91C1C', header: { ...source.header, backgroundColor: '#FFFFFF' } }, dark)
+    applyThemeConfig(updateNavigationBases(highContrast, { primary: '#B91C1C' }, dark), dark)
     expect(document.documentElement.style.getPropertyValue('--top-menu-active-bar-color')).toBe('#b91c1c')
   })
 
-  it.each([false, true])('模式 %s 顶栏与主色同色时横条自动改对比色', (dark) => {
-    const source = updateNavigationBases(defaultThemeConfig, { primary: '#2F6FED', header: '#2F6FED' }, dark)
-    applyThemeConfig(source, dark)
-    expect(document.documentElement.style.getPropertyValue('--top-menu-active-bar-color')).toBe('#ffffff')
+  it('浅灰蓝方案只改导航，生成可辨识的白色横条与图标底托', () => {
+    const preset = navigationPresets.find(item => item.key === 'soft-blue')
+    const config = updateNavigationBases(defaultThemeConfig, preset)
+    const theme = resolveNavigationTheme(config, defaultThemeConfig)
+    const dark = resolveNavigationTheme(config, defaultThemeConfig, true)
+    expect(theme.header.backgroundColor).toBe('#3472d7')
+    expect(theme.sideMenu.backgroundColor).toBe('#f1f5fc')
+    expect(theme.navigationIndicatorColor).toBe('#ffffff')
+    expect(contrastRatio(theme.header.textColor, theme.header.backgroundColor)).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(theme.sideMenuDecorations.iconColor, theme.sideMenuDecorations.iconBg))
+      .toBeGreaterThanOrEqual(4.5)
+    expect(dark.sideMenu).toEqual(resolveNavigationTheme(defaultThemeConfig, defaultThemeConfig, true).sideMenu)
+    expect(config.primaryColor).toBe(defaultThemeConfig.primaryColor)
+  })
+
+  it.each([false, true])('旧主题模式 %s 跟随全局主色', (dark) => {
+    const config = {
+      ...defaultThemeConfig,
+      primaryColor: '#B91C1C',
+      [dark ? 'headerDark' : 'header']: { backgroundColor: '#ffffff' },
+    }
+    applyThemeConfig(config, dark)
+    expect(document.documentElement.style.getPropertyValue('--top-menu-active-bar-color')).toBe('#b91c1c')
   })
 
   it.each(['auto', 'custom'])('%s 配色保留独立浅/深横条，基础色与预设更新不覆盖它', (mode) => {

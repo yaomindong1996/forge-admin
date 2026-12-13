@@ -18,7 +18,7 @@ function normalizeMenuPath(path) {
 
   const [pathWithoutHash] = value.split('#')
   const [pathname] = pathWithoutHash.split('?')
-  const normalized = pathname.replace(/\/+/g, '/')
+  const normalized = pathname.replace(/\/+/g, '/').replace(/(.+)\/$/, '$1')
   if (!normalized || normalized === '/')
     return normalized
   return normalized.startsWith('/') ? normalized : `/${normalized}`
@@ -116,6 +116,25 @@ export function processTopMenus(menuItems) {
   })
 }
 
+function toMenuOption(item, index, children) {
+  const menuItem = {
+    id: item.id,
+    key: String(item.key ?? item.id ?? generateUniqueId(`item_key_${index}_`)),
+    routeName: item.routeName,
+    label: item.name || item.label || item.meta?.title || '',
+    type: item.type,
+  }
+  if (typeof item.icon === 'function')
+    menuItem.icon = item.icon
+  else if (typeof item.icon === 'string' && item.icon.trim() && item.icon !== '-1')
+    menuItem.icon = () => h(IconRenderer, { icon: item.icon })
+  if (item.path && item.type !== 'module')
+    menuItem.path = item.path
+  if (children.length)
+    menuItem.children = children
+  return menuItem
+}
+
 /**
  * 处理菜单数据，转换为适合显示的格式
  * @param {Array} menuItems 菜单数据
@@ -126,62 +145,18 @@ export function processMenuData(menuItems) {
     return []
   }
 
-  // 展平处理：过滤掉 type 为 subapp 的菜单项，但保留其 children
-  const flattenedItems = menuItems.reduce((acc, item) => {
-    if (item.type === 'subapp') {
-      // 如果是 subapp 类型，将其 children 提升到当前层级
-      if (item.children && item.children.length > 0) {
-        acc.push(...item.children)
-      }
-    }
-    else {
-      // 不是 subapp 类型，正常保留
-      acc.push(item)
-    }
-    return acc
-  }, [])
+  return menuItems.flatMap((item, index) => {
+    if (item.meta?.hidden || item.visible === 0 || item.menuStatus === 0)
+      return []
+    const children = processMenuData(item.children)
+    if (item.type === 'subapp')
+      return children
+    const isModule = item.type === 'module'
+    if (!children.length && (isModule || !(item.path || item.subAppURL || item.ssoEnabled)))
+      return []
 
-  return flattenedItems
-    .filter((item) => {
-      if (item.type === 'module' && (!item.children || item.children.length === 0)) {
-        return false
-      }
-      return true
-    })
-    .map((item, index) => {
-    // 确保每个菜单项都有唯一ID和label
-      const isModule = item.type === 'module'
-      const menuItem = {
-        key: String(item.key || item.id || generateUniqueId(`item_key_${index}_`)),
-        label: item.name || item.label || '',
-      }
-
-      // 设置图标 - 处理字符串和函数两种情况
-      if (item.icon) {
-        if (typeof item.icon === 'function') {
-          menuItem.icon = item.icon
-        }
-        else if (typeof item.icon === 'string' && item.icon.trim() !== '' && item.icon !== '-1') {
-          menuItem.icon = () => h(IconRenderer, {
-            icon: item.icon,
-          })
-        }
-      }
-
-      if (item.path && !isModule) {
-        menuItem.path = item.path
-      }
-
-      // 处理子菜单
-      if (item.children && item.children.length > 0) {
-        const children = processMenuData(item.children)
-        if (children.length > 0) {
-          menuItem.children = children
-        }
-      }
-
-      return menuItem
-    })
+    return [toMenuOption(item, index, children)]
+  })
 }
 
 /**
@@ -227,15 +202,12 @@ export function findMenuItem(menuItems, key) {
   if (!menuItems || !Array.isArray(menuItems))
     return null
 
-  const matchKey = (itemKey, searchKey) => {
-    return itemKey === searchKey
-      || String(itemKey) === String(searchKey)
-      || Number(itemKey) === Number(searchKey)
-  }
+  if (key == null || key === '')
+    return null
 
   for (const item of menuItems) {
-    const itemId = item.key || item.id
-    if (matchKey(itemId, key)) {
+    // 雪花 ID 超出 JS 安全整数范围，只按原字符串比较。
+    if ([item.key, item.id].some(value => value != null && String(value) === String(key))) {
       return item
     }
     if (item.children && item.children.length > 0) {
