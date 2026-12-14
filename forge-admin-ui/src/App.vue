@@ -165,7 +165,6 @@ const permissionStore = usePermissionStore()
 const userStore = useUserStore()
 const downloadsStore = useRecentDownloadsStore()
 const downloadsNarrow = useMediaQuery('(max-width: 768px)')
-const { showSidebar: downloadsSidebarVisible } = useSidebarVisibility()
 
 // 用 pending + URL 推断，避免进入设计态时仍渲染系统侧栏一帧
 const routeShellLayout = computed(() => resolveShellLayoutName({
@@ -176,13 +175,13 @@ const routeShellLayout = computed(() => resolveShellLayoutName({
 }))
 const activeShellLayout = computed(() => normalizeLayoutName(routeShellLayout.value || appStore.layout))
 const LayoutComponent = computed(() => getLayout(activeShellLayout.value))
-const downloadsLayout = computed(() => activeShellLayout.value)
-const downloadsDockAvailable = computed(() => hasDownloadDock(downloadsLayout.value, {
+const { showSidebar: downloadsSidebarVisible } = useSidebarVisibility(activeShellLayout)
+const downloadsDockAvailable = computed(() => hasDownloadDock(activeShellLayout.value, {
   narrow: downloadsNarrow.value,
   collapsed: appStore.collapsed,
   showSidebar: downloadsSidebarVisible.value,
 }))
-watch([() => route.fullPath, downloadsLayout, () => appStore.collapsed, downloadsNarrow], () => {
+watch([() => route.fullPath, activeShellLayout, () => appStore.collapsed, downloadsNarrow], () => {
   downloadsStore.open = false
 })
 const isSystemRoute = computed(() => route.path.startsWith('/system/'))

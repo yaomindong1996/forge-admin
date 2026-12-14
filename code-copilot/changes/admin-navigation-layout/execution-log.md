@@ -71,3 +71,18 @@ git diff --check
 - Vitest 共 26 个文件、245 项相关测试通过，涵盖布局、外观、宽度、授权菜单、路由、租户界面及客户端目标地址。差异 ESLint、生产构建、开源边界检查、文档检查和差异质量门禁通过。
 - 用 Chromium 加载合并后的生产构建，9 组场景全部通过。覆盖键盘操作、浏览器后退和标签切换、空布局恢复、不同租户和账号的宽度隔离、受限菜单、主题及工作台横向滚动。账号、租户和接口响应均为模拟。
 - 完整质量门禁的两处已有复杂度告警，在原主线和提交候选中一致（`LowcodeOnlineDdlPolicy::isSafeOnlineDdl`、`useRoleAuthorization.js::loadAuthorization`）。扩大工具测试范围时，数据集列表的字典断言在原主线和提交候选中均失败。
+
+## 2026-12-14 最近下载入口修复复验
+
+- 在 `db8aac4e3` 的顶部加侧面布局访问带有效子菜单 `menuKey` 的首页，复现了两个“最近下载”。悬浮按钮位于左下角，36 × 36 px 的点击区完全落入折叠按钮。新增的 `sidebar-menu-context.spec.js` 用例在修复前失败。
+- 顶侧布局与全局下载入口共用 `useSidebarVisibility` 的授权子菜单判断。修复后 Chromium 158 加载生产构建，使用模拟账号、菜单及下载记录接口，21 个场景通过。展开和折叠时分别测得 11 px 和 4 px 的按钮间距。点击下载只打开一个面板，关闭后收起和展开可用。另覆盖刷新、布局切换、普通首页、768 和 769 px 分界。验证结束时已关闭浏览器。
+- 前端 Node 20.19.0，以下 Vitest 命令通过 30 个文件、285 项测试。本轮文件 ESLint、Vite 生产构建和 `git diff --check` 均通过。仓库根执行 `python3 scripts/quality-gate.py check --changed-only` 通过。全库检查仍报告原有 2 处复杂度告警和 452 个过期基线条目。
+
+```bash
+node node_modules/vitest/vitest.mjs run src/layouts src/stores/layout \
+  src/stores/system/__tests__/recentDownloads{Store,Utils}.spec.js src/api/system/__tests__/downloads.spec.js \
+  src/utils/__tests__/{file-download,navigation-theme,app-theme,tenant-config-appearance,sso-target}.spec.js \
+  src/components/common/appearance/__tests__ src/components/common/__tests__/{system-navigation,AuthImage}.spec.js \
+  src/router/__tests__/shell-layout.spec.js src/router/guards/__tests__/permission-guard.spec.js \
+  src/views/system/__tests__/tenant-workspace-ux.spec.js
+```

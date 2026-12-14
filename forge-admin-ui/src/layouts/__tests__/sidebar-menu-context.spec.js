@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { reactive, ref } from 'vue'
+import { hasDownloadDock } from '@/stores/system/recentDownloadsUtils'
+import { useSidebarVisibility } from '../composables/useSidebarVisibility'
 import { resolveSidebarMenuContext } from '../sidebar-menu-context'
 
 const menus = [
@@ -14,6 +17,11 @@ const menus = [
   },
   { key: 'profile', path: '/profile', type: 'menu' },
 ]
+
+const homeRoute = reactive({ path: '/home', query: {} })
+vi.mock('vue-router', () => ({ useRoute: () => homeRoute, useRouter: () => ({}) }))
+vi.mock('@/store', () => ({ usePermissionStore: () => ({ menus, allMenus: [], menuDataLoaded: true }) }))
+vi.mock('@/utils', () => import('@/utils/is'))
 
 describe('resolveSidebarMenuContext', () => {
   it('hides the sidebar for home and top-level direct menus', () => {
@@ -89,4 +97,27 @@ describe('resolveSidebarMenuContext', () => {
   it('does not retain a previous menu when the current route is unknown', () => {
     expect(resolveSidebarMenuContext(menus, { path: '/unknown' })).toBeNull()
   })
+})
+
+it('顶部加侧面布局的首页定位到子菜单时，最近下载跟随侧栏，避免遮挡折叠按钮', () => {
+  const layout = ref('top-side-menu')
+  const { showSidebar, sideMenuOptions } = useSidebarVisibility(layout)
+  const hasDock = (options = {}) => hasDownloadDock(layout.value, {
+    showSidebar: showSidebar.value,
+    ...options,
+  })
+
+  expect(hasDock()).toBe(false)
+  homeRoute.query.menuKey = 'user'
+  expect(hasDock()).toBe(true)
+  expect(sideMenuOptions.value.map(item => item.key)).toEqual(['user', 'client'])
+  expect(hasDock({ collapsed: true })).toBe(true)
+  expect(hasDock({ narrow: true })).toBe(false)
+
+  layout.value = 'full'
+  expect(hasDock()).toBe(false)
+  layout.value = 'top-side-menu'
+  expect(hasDock()).toBe(true)
+  homeRoute.query = {}
+  expect(hasDock()).toBe(false)
 })

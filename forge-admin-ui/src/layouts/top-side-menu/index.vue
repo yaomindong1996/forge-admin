@@ -47,7 +47,6 @@ import { AppCard } from '@/components/common'
 import TheLogo from '@/components/common/TheLogo.vue'
 import TheTitle from '@/components/common/TheTitle.vue'
 import DemoBanner from '@/components/DemoBanner.vue'
-import { useMenu } from '@/composables'
 import {
   AppTab,
   PageRefresh,
@@ -55,6 +54,7 @@ import {
 import HeaderTools from '@/layouts/components/HeaderTools.vue'
 import ResponsiveMenuToggle from '@/layouts/components/ResponsiveMenuToggle.vue'
 import SidebarNavigation from '@/layouts/components/SidebarNavigation.vue'
+import { useSidebarVisibility } from '@/layouts/composables/useSidebarVisibility'
 import { useAppStore } from '@/store'
 import { useNavigationWidthsStore } from '@/stores/layout/navigationWidths'
 import { isFlowTaskListPath } from '@/utils/flow-task-layout'
@@ -65,9 +65,7 @@ const isNarrow = useMediaQuery('(max-width: 768px)')
 const route = useRoute()
 const isFlowTaskListPage = computed(() => isFlowTaskListPath(route.path))
 const widths = useNavigationWidthsStore()
-const { activeTrail } = useMenu()
-const sideMenuOptions = computed(() => activeTrail.value[0]?.children || [])
-const showSidebar = computed(() => sideMenuOptions.value.length > 0)
+const { showSidebar, sideMenuOptions } = useSidebarVisibility('top-side-menu')
 </script>
 
 <style scoped src="../components/top-navigation-layout.css"></style>
