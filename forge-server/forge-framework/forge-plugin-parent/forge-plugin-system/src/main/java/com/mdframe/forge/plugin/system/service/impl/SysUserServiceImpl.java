@@ -526,6 +526,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         fresh.setLoginTime(loginUser.getLoginTime());
         fresh.setLoginIp(loginUser.getLoginIp());
         fresh.setUserClient(loginUser.getUserClient());
+        fresh.retainPasswordExpiryFrom(loginUser);
         SessionHelper.setLoginUser(fresh);
     }
 

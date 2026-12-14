@@ -136,6 +136,7 @@ public class SysOrgServiceImpl extends ServiceImpl<SysOrgMapper, SysOrg> impleme
         switchedUser.setLoginTime(currentUser.getLoginTime());
         switchedUser.setLoginIp(currentUser.getLoginIp());
         switchedUser.setUserClient(currentUser.getUserClient());
+        switchedUser.retainPasswordExpiryFrom(currentUser);
         SessionHelper.setLoginUser(switchedUser);
         return switchedUser;
     }
