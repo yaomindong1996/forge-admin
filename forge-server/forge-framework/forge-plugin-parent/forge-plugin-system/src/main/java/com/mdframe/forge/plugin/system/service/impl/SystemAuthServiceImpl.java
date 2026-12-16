@@ -795,7 +795,12 @@ public class SystemAuthServiceImpl implements IAuthService {
             throw new RuntimeException("用户已被禁用或锁定");
         }
 
-        LoginUser loginUser = loadUserByUsername(user.getUsername(), payload.getTenantId());
+        // 用户名只在归属租户内唯一。票据已经带了用户主键，再按用户名和工作区租户重查时，
+        // selectByUsernameForLogin 会把该工作区的同名账号排在前面，换票就会登成另一个人。
+        LoginUser loginUser = loadUserByUserId(payload.getUserId(), payload.getTenantId());
+        if (loginUser == null || !Objects.equals(loginUser.getUserId(), payload.getUserId())) {
+            throw new RuntimeException("SSO票据用户无效");
+        }
         loginUser.setUserClient(payload.getTargetClient());
         return loginUser;
     }

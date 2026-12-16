@@ -1,5 +1,7 @@
 package com.mdframe.forge.plugin.system.service.impl;
 
+import cn.dev33.satoken.SaManager;
+import cn.dev33.satoken.config.SaTokenConfig;
 import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
@@ -137,7 +139,7 @@ class SystemAuthServiceImplSsoClientAccessTest {
         IUserLoadService userLoadService = mock(IUserLoadService.class);
         SysUser stored = user(7L, "pc");
         when(userMapper.selectById(7L)).thenReturn(stored);
-        when(userLoadService.loadUserByUsername("alice", 1L)).thenReturn(loginUser(7L));
+        when(userLoadService.loadUserByUserId(7L, 1L)).thenReturn(loginUser(7L));
 
         SsoTicketPayload payload = new SsoTicketPayload();
         payload.setTicket("ticket-1");
@@ -161,6 +163,98 @@ class SystemAuthServiceImplSsoClientAccessTest {
             assertThatThrownBy(() -> service.exchangeSsoTicket(request))
                     .isInstanceOf(RuntimeException.class)
                     .hasMessage("该账号未授权此客户端登录权限");
+            stp.verify(() -> StpUtil.login(any(), any(SaLoginParameter.class)), never());
+        }
+        verify(userLoadService, never()).loadUserByUsername(anyString(), anyLong());
+    }
+
+    @Test
+    void exchangeSsoTicketKeepsTicketUserWhenWorkspaceHasSameUsername() {
+        SysUserMapper userMapper = mock(SysUserMapper.class);
+        ICacheService cacheService = mock(ICacheService.class);
+        IUserLoadService userLoadService = mock(IUserLoadService.class);
+        SysUser stored = user(7L, null);
+        stored.setUsername("admin");
+        stored.setTenantId(1L);
+        when(userMapper.selectById(7L)).thenReturn(stored);
+
+        LoginUser ticketUser = loginUser(7L);
+        ticketUser.setUsername("admin");
+        ticketUser.setTenantId(2L);
+        when(userLoadService.loadUserByUserId(7L, 2L)).thenReturn(ticketUser);
+        LoginUser collided = loginUser(99L);
+        collided.setUsername("admin");
+        collided.setTenantId(2L);
+        when(userLoadService.loadUserByUsername("admin", 2L)).thenReturn(collided);
+
+        SsoTicketPayload payload = new SsoTicketPayload();
+        payload.setTicket("ticket-2");
+        payload.setSourceToken("source-token");
+        payload.setTargetClient("forge_report");
+        payload.setUserId(7L);
+        payload.setUsername("admin");
+        payload.setTenantId(2L);
+        when(cacheService.get("auth:sso:ticket:ticket-2", SsoTicketPayload.class)).thenReturn(payload);
+        when(cacheService.delete("auth:sso:ticket:ticket-2")).thenReturn(true);
+
+        SaSession sourceSession = mock(SaSession.class);
+        LoginUser sourceUser = loginUser(7L);
+        sourceUser.setTenantId(2L);
+        when(sourceSession.get("loginUser")).thenReturn(sourceUser);
+
+        SysClient reportClient = client("forge_report");
+        reportClient.setConcurrentLogin(true);
+        SystemAuthServiceImpl service = service(userMapper, cacheService, reportClient, userLoadService);
+        SsoExchangeRequest request = new SsoExchangeRequest();
+        request.setTicket("ticket-2");
+
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class);
+             MockedStatic<SaManager> saManager = mockStatic(SaManager.class);
+             MockedStatic<SessionHelper> session = mockStatic(SessionHelper.class)) {
+            stp.when(() -> StpUtil.getTokenSessionByToken("source-token")).thenReturn(sourceSession);
+            stp.when(StpUtil::getTokenValue).thenReturn("target-token");
+            saManager.when(SaManager::getConfig).thenReturn(new SaTokenConfig());
+
+            service.exchangeSsoTicket(request);
+
+            stp.verify(() -> StpUtil.login(eq(7L), any(SaLoginParameter.class)));
+            stp.verify(() -> StpUtil.login(eq(99L), any(SaLoginParameter.class)), never());
+            session.verify(() -> SessionHelper.setLoginUser(ticketUser));
+        }
+        verify(userLoadService).loadUserByUserId(7L, 2L);
+        verify(userLoadService, never()).loadUserByUsername(anyString(), anyLong());
+    }
+
+    @Test
+    void exchangeSsoTicketRejectsRebuiltUserThatIsNotTicketUser() {
+        SysUserMapper userMapper = mock(SysUserMapper.class);
+        ICacheService cacheService = mock(ICacheService.class);
+        IUserLoadService userLoadService = mock(IUserLoadService.class);
+        when(userMapper.selectById(7L)).thenReturn(user(7L, null));
+        when(userLoadService.loadUserByUserId(7L, 2L)).thenReturn(loginUser(99L));
+
+        SsoTicketPayload payload = new SsoTicketPayload();
+        payload.setTicket("ticket-3");
+        payload.setSourceToken("source-token");
+        payload.setTargetClient("forge_report");
+        payload.setUserId(7L);
+        payload.setUsername("admin");
+        payload.setTenantId(2L);
+        when(cacheService.get("auth:sso:ticket:ticket-3", SsoTicketPayload.class)).thenReturn(payload);
+        when(cacheService.delete("auth:sso:ticket:ticket-3")).thenReturn(true);
+
+        SaSession sourceSession = mock(SaSession.class);
+        when(sourceSession.get("loginUser")).thenReturn(loginUser(7L));
+
+        SystemAuthServiceImpl service = service(userMapper, cacheService, client("forge_report"), userLoadService);
+        SsoExchangeRequest request = new SsoExchangeRequest();
+        request.setTicket("ticket-3");
+
+        try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
+            stp.when(() -> StpUtil.getTokenSessionByToken("source-token")).thenReturn(sourceSession);
+            assertThatThrownBy(() -> service.exchangeSsoTicket(request))
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessage("SSO票据用户无效");
             stp.verify(() -> StpUtil.login(any(), any(SaLoginParameter.class)), never());
         }
     }
