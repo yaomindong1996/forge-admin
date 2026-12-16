@@ -1,0 +1,691 @@
+{
+  "kind": "form",
+  "name": "费用报销表单",
+  "version": "1.0.0",
+  "payload": {
+    "schemaVersion": 1,
+    "formKey": "market_expense_form",
+    "formName": "费用报销单",
+    "usage": [
+      "create",
+      "edit",
+      "approve"
+    ],
+    "layout": {
+      "labelPlacement": "left",
+      "labelAlign": "right",
+      "labelWidth": "110px",
+      "size": "medium",
+      "modalType": "drawer",
+      "showFeedback": true,
+      "gridColumns": 2,
+      "rowGap": 16,
+      "columnGap": 16
+    },
+    "components": [
+      {
+        "id": "cmp_claim_no",
+        "componentKey": "input",
+        "label": "报销单号",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "claimNo",
+          "columnName": "claim_no",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "可空，保存后系统生成或手工填写"
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": false
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_title",
+        "componentKey": "input",
+        "label": "报销标题",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "title",
+          "columnName": "title",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "如：3月华东差旅报销"
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": true,
+          "requiredMessage": "请填写报销标题"
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_applicant",
+        "componentKey": "input",
+        "label": "申请人",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "applicantName",
+          "columnName": "applicant_name",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "姓名"
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": true,
+          "requiredMessage": "请填写申请人"
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_emp_no",
+        "componentKey": "input",
+        "label": "工号",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "employeeNo",
+          "columnName": "employee_no",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "员工工号"
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": false
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_dept",
+        "componentKey": "input",
+        "label": "所属部门",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "department",
+          "columnName": "department",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "部门全称"
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": true,
+          "requiredMessage": "请填写所属部门"
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_phone",
+        "componentKey": "input",
+        "label": "联系电话",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "mobile",
+          "columnName": "mobile",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "便于财务联系"
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": false
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_expense_type",
+        "componentKey": "select",
+        "label": "费用类型",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "expenseType",
+          "columnName": "expense_type",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "请选择",
+          "options": [
+            {
+              "label": "差旅费",
+              "value": "travel"
+            },
+            {
+              "label": "交通费",
+              "value": "transport"
+            },
+            {
+              "label": "招待费",
+              "value": "entertainment"
+            },
+            {
+              "label": "办公费",
+              "value": "office"
+            },
+            {
+              "label": "通讯费",
+              "value": "telecom"
+            },
+            {
+              "label": "培训费",
+              "value": "training"
+            },
+            {
+              "label": "其他",
+              "value": "other"
+            }
+          ]
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": true,
+          "requiredMessage": "请填写费用类型"
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_cost_center",
+        "componentKey": "input",
+        "label": "成本中心",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "costCenter",
+          "columnName": "cost_center",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "成本中心 / 预算单元"
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": false
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_project",
+        "componentKey": "input",
+        "label": "关联项目",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "projectName",
+          "columnName": "project_name",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "项目名称（选填）"
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": false
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_currency",
+        "componentKey": "select",
+        "label": "币种",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "currency",
+          "columnName": "currency",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "请选择",
+          "options": [
+            {
+              "label": "人民币 CNY",
+              "value": "CNY"
+            },
+            {
+              "label": "美元 USD",
+              "value": "USD"
+            },
+            {
+              "label": "港币 HKD",
+              "value": "HKD"
+            }
+          ]
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": true,
+          "requiredMessage": "请填写币种"
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_total",
+        "componentKey": "number",
+        "label": "报销合计",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "totalAmount",
+          "columnName": "total_amount",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "min": 0,
+          "step": 0.01,
+          "placeholder": "明细合计"
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": true,
+          "requiredMessage": "请填写报销合计"
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_invoice_count",
+        "componentKey": "number",
+        "label": "发票张数",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "invoiceCount",
+          "columnName": "invoice_count",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "min": 0,
+          "step": 1,
+          "placeholder": "张"
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": false
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_occur",
+        "componentKey": "date",
+        "label": "费用发生日",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "occurDate",
+          "columnName": "occur_date",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "type": "date",
+          "clearable": true
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": true,
+          "requiredMessage": "请填写费用发生日"
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_pay_method",
+        "componentKey": "select",
+        "label": "收款方式",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "payMethod",
+          "columnName": "pay_method",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "请选择",
+          "options": [
+            {
+              "label": "银行转账",
+              "value": "bank"
+            },
+            {
+              "label": "现金",
+              "value": "cash"
+            },
+            {
+              "label": "冲借款",
+              "value": "offset_loan"
+            }
+          ]
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": false
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_bank",
+        "componentKey": "input",
+        "label": "收款账号",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "bankAccount",
+          "columnName": "bank_account",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "银行卡号 / 账户名"
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": false
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_urgent",
+        "componentKey": "select",
+        "label": "加急报销",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "urgentFlag",
+          "columnName": "urgent_flag",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "是否加急",
+          "options": [
+            {
+              "label": "否",
+              "value": "0"
+            },
+            {
+              "label": "是",
+              "value": "1"
+            }
+          ]
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": false
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_reason",
+        "componentKey": "textarea",
+        "label": "报销事由",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "reason",
+          "columnName": "reason",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "rows": 3,
+          "placeholder": "说明业务背景、出差行程或费用用途"
+        },
+        "layout": {
+          "span": 24
+        },
+        "validation": {
+          "required": true,
+          "requiredMessage": "请填写报销事由"
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_status",
+        "componentKey": "select",
+        "label": "业务状态",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "status",
+          "columnName": "status",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "单据状态",
+          "options": [
+            {
+              "label": "草稿",
+              "value": "DRAFT"
+            },
+            {
+              "label": "已提交",
+              "value": "SUBMITTED"
+            },
+            {
+              "label": "审批中",
+              "value": "APPROVING"
+            },
+            {
+              "label": "已通过",
+              "value": "APPROVED"
+            },
+            {
+              "label": "已驳回",
+              "value": "REJECTED"
+            },
+            {
+              "label": "已取消",
+              "value": "CANCELED"
+            }
+          ]
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": false
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_flow_status",
+        "componentKey": "select",
+        "label": "流程状态",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "flowStatus",
+          "columnName": "flow_status",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "审批引擎状态（独立字段）",
+          "options": [
+            {
+              "label": "未发起",
+              "value": "NONE"
+            },
+            {
+              "label": "流转中",
+              "value": "RUNNING"
+            },
+            {
+              "label": "已通过",
+              "value": "APPROVED"
+            },
+            {
+              "label": "已驳回",
+              "value": "REJECTED"
+            },
+            {
+              "label": "已取消",
+              "value": "CANCELED"
+            }
+          ]
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": false
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_approver",
+        "componentKey": "input",
+        "label": "当前审批人",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "currentApprover",
+          "columnName": "current_approver",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "placeholder": "审批办理时填写"
+        },
+        "layout": {
+          "span": 12
+        },
+        "validation": {
+          "required": false
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_approve_remark",
+        "componentKey": "textarea",
+        "label": "审批意见",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "approveRemark",
+          "columnName": "approve_remark",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "rows": 2,
+          "placeholder": "通过 / 驳回说明"
+        },
+        "layout": {
+          "span": 24
+        },
+        "validation": {
+          "required": false
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_remark",
+        "componentKey": "textarea",
+        "label": "备注",
+        "fieldBinding": {
+          "mode": "field",
+          "fieldCode": "remark",
+          "columnName": "remark",
+          "createIfMissing": true,
+          "source": "field_asset"
+        },
+        "props": {
+          "rows": 2,
+          "placeholder": "补充说明（选填）"
+        },
+        "layout": {
+          "span": 24
+        },
+        "validation": {
+          "required": false
+        },
+        "visibility": {}
+      },
+      {
+        "id": "cmp_lines",
+        "componentKey": "subTable",
+        "label": "费用明细",
+        "props": {
+          "header": "费用明细",
+          "relationKey": "expense_lines",
+          "targetObjectCode": "expense_claim_line",
+          "displayMode": "inline_grid",
+          "allowCreate": true,
+          "allowSelectExisting": false,
+          "columns": [
+            {
+              "fieldCode": "expenseItem",
+              "fieldLabel": "费用项目"
+            },
+            {
+              "fieldCode": "expenseDate",
+              "fieldLabel": "发生日期"
+            },
+            {
+              "fieldCode": "amount",
+              "fieldLabel": "金额"
+            },
+            {
+              "fieldCode": "taxAmount",
+              "fieldLabel": "税额"
+            },
+            {
+              "fieldCode": "invoiceNo",
+              "fieldLabel": "发票号"
+            },
+            {
+              "fieldCode": "lineRemark",
+              "fieldLabel": "明细说明"
+            }
+          ]
+        },
+        "layout": {
+          "span": 24,
+          "align": "left"
+        },
+        "validation": {
+          "required": false
+        },
+        "visibility": {}
+      }
+    ]
+  }
+}
