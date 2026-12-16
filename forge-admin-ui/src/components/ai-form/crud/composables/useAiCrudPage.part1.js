@@ -603,6 +603,16 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
         iconComponent: TimeOutline,
       })
     }
+    if (props.showListPrint !== false) {
+      options.push({
+        label: '打印',
+        key: 'list-print',
+        disabled: !(dataSource.value || []).length,
+        buttonType: 'default',
+        secondary: true,
+        iconComponent: PrintOutline,
+      })
+    }
     return options
   })
 
@@ -1987,7 +1997,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
     childToolbarActionContext, childToolbarItemSelected, childToolbarQuantity, offlineFormRuntime, offlineDraftId, offlineBaseRecordVersion, offlineDraftNotice, offlineDraftHydrating,
     offlineReplayLoading, commandActionTitle, commandActionFormSchema, commandActionFormContext, childToolbarActionTitle, childToolbarQuantityLabel, childToolbarItemOptions, childToolbarQuantityMax,
     visibleToolbarActions, visibleDetailActions, visibleFormActions, maxActionButtons, rowKeyFn, tableRowKeyFn, resolvedCustomQueryConfigKey, toolbarOverflowOptions,
-    toolbarDropdownOptions, activeSourceColumns, formContext, normalizedExpandConfig, hasExpandConfig, resolvedResizable, inlineSwitchUpdatingMap, tableColumns,
+    toolbarDropdownOptions, resolvedColumns, activeSourceColumns, formContext, normalizedExpandConfig, hasExpandConfig, resolvedResizable, inlineSwitchUpdatingMap, tableColumns,
     isEmbeddedTreeTable, resolveEmbeddedTreeConfig, embeddedTreeChildrenField, effectiveShowPagination, effectiveTableProps, collectEmbeddedTreeExpandKeys,
     paginationConfig, searchSlots, tableSlots, formSlots, isDetailMode, resolvedFormOpenMode, usesInlineFormWorkspace, isTabWorkspaceMode,
     inlineWorkspaceVisible, showInlineListPane, showInlineFormWorkspacePane, tiledEditGridCols, activeInlineFormTab, activeInlineFormTitle, inlineFormModeLabel, showInlineFormModeTag,

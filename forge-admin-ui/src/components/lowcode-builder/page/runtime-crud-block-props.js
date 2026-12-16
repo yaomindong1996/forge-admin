@@ -379,6 +379,8 @@ export function buildRuntimeCrudBlockProps({
     showExport: blockProps.showExport ?? runtimeProps.showExport ?? true,
     // 与属性面板 isAiCrudToolbarSwitchOn（!== false）默认亮起对齐
     showExportTasks: blockProps.showExportTasks ?? runtimeProps.showExportTasks ?? true,
+    showListPrint: blockProps.showListPrint ?? runtimeProps.showListPrint ?? true,
+    listPrintTitle: blockProps.listPrintTitle || runtimeProps.listPrintTitle || '',
     enableCustomQuery: blockProps.enableCustomQuery ?? runtimeProps.enableCustomQuery ?? true,
     customQueryConfigKey: blockProps.customQueryConfigKey
       || runtimeProps.customQueryConfigKey

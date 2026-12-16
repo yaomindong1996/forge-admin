@@ -623,6 +623,24 @@ export const aiCrudPageProps = {
     default: false,
   },
 
+  /**
+   * 是否显示列表打印（当前页筛选结果轻量打印）
+   * @type {boolean}
+   */
+  showListPrint: {
+    type: Boolean,
+    default: true,
+  },
+
+  /**
+   * 列表打印标题；空则用 exportFileName / 默认「列表打印」
+   * @type {string}
+   */
+  listPrintTitle: {
+    type: String,
+    default: '',
+  },
+
   /** 发布运行配置附带的标准操作权限。 */
   operationAccess: {
     type: Object,

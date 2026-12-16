@@ -1781,6 +1781,7 @@ function createDefaultAiCrudPageProps() {
     showImport: true,
     showExport: true,
     showExportTasks: true,
+    showListPrint: true,
     enableCustomQuery: true,
     addButtonText: '新增',
     exportButtonText: '导出',

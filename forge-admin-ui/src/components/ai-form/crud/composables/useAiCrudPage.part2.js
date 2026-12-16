@@ -33,6 +33,7 @@ import {
 import AuthImage from '@/components/common/AuthImage.vue'
 import SystemTableCell from '@/components/common/SystemTableCell.vue'
 import DictTag from '@/components/DictTag.vue'
+import { openListPrintWindow } from '@/components/lowcode-builder/page/listPagePrint'
 import { flattenOptionNodes, isSameOptionValue } from '../../aiFormItemUtils'
 
 export function applyAiCrudPagePart2(props, emit, deps = {}) {
@@ -61,6 +62,8 @@ export function applyAiCrudPagePart2(props, emit, deps = {}) {
     userStore,
     slots,
     commandActionFormRef,
+    dataSource,
+    resolvedColumns,
     selectedKeys,
     modalStatus,
     formData,
@@ -932,7 +935,29 @@ export function applyAiCrudPagePart2(props, emit, deps = {}) {
     }
     if (key === 'export-tasks') {
       handleOpenExportTasks()
+      return
     }
+    if (key === 'list-print') {
+      handleListPrint()
+    }
+  }
+
+  function handleListPrint() {
+    if (props.showListPrint === false)
+      return
+    const rows = Array.isArray(dataSource.value) ? dataSource.value : []
+    if (!rows.length) {
+      window.$message?.warning?.('当前没有可打印的列表数据')
+      return
+    }
+    const title = String(props.listPrintTitle || props.exportFileName || '列表打印').trim() || '列表打印'
+    const ok = openListPrintWindow({
+      title,
+      columns: resolvedColumns.value,
+      rows,
+    })
+    if (!ok)
+      window.$message?.warning?.('浏览器拦截了打印窗口，请允许弹窗后重试')
   }
 
   function getColumnKey(col) {
@@ -1905,6 +1930,7 @@ export function applyAiCrudPagePart2(props, emit, deps = {}) {
   __impl.resolveFormDefaultValues = resolveFormDefaultValues
   __impl.resolveSubmitDefaultParams = resolveSubmitDefaultParams
   __impl.handleToolbarOverflowSelect = handleToolbarOverflowSelect
+  __impl.handleListPrint = handleListPrint
   __impl.getColumnKey = getColumnKey
   __impl.isActionColumnConfig = isActionColumnConfig
   __impl.shouldDefaultActionFixedRight = shouldDefaultActionFixedRight

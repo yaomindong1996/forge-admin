@@ -139,13 +139,18 @@ public class BusinessApplicationBundleCompanionImporter {
                             text(item.get("formType")), "dynamic"));
                     payload.put("bpmnXml", bpmnXml);
                     payload.put("notifyType", "redis");
-                    FlowResult<Map<String, Object>> createdResult = flowClient.createModel(payload);
+                    // 优先 restore-or-create：软删同 key 会恢复并写 BPMN，避免 uk 静默失败
+                    FlowResult<Map<String, Object>> createdResult = flowClient.restoreOrCreateModel(payload);
+                    if (createdResult == null || !createdResult.isSuccess()
+                            || createdResult.getData() == null) {
+                        createdResult = flowClient.createModel(payload);
+                    }
                     if (createdResult == null || !createdResult.isSuccess()
                             || createdResult.getData() == null) {
                         String failMsg = createdResult == null ? "无返回" : createdResult.getMsg();
                         // 软删残留会导致 uk_flow_model_tenant_key 冲突，而 getByKey 又查不到
                         if (failMsg != null && failMsg.contains("已存在")) {
-                            warnings.add("流程模型编码已存在（可能含已删除记录，需在流程库清理后重导）: "
+                            warnings.add("流程模型编码已存在但无法恢复软删记录，请在流程模型管理清理后重导: "
                                     + modelKey);
                         }
                         else {

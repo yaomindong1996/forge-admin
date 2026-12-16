@@ -41,6 +41,10 @@ public interface FlowModelMapper extends BaseMapper<FlowModel> {
     FlowModel selectByModelKeyAndTenantId(@Param("modelKey") String modelKey,
                                           @Param("tenantId") Long tenantId);
 
+    /** 按租户和 Key 查询含软删的最新模型（用于导入恢复 uk_flow_model_tenant_key）。 */
+    FlowModel selectByModelKeyAndTenantIdIncludingDeleted(@Param("modelKey") String modelKey,
+                                                          @Param("tenantId") Long tenantId);
+
     /** 按租户检查未删除模型 Key。 */
     long countByModelKeyAndTenantId(@Param("modelKey") String modelKey,
                                     @Param("tenantId") Long tenantId,

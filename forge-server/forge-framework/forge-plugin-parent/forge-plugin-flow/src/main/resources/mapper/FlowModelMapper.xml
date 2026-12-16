@@ -102,6 +102,15 @@
         LIMIT 1
     </select>
 
+    <select id="selectByModelKeyAndTenantIdIncludingDeleted" resultType="com.mdframe.forge.starter.flow.entity.FlowModel">
+        SELECT m.*
+        FROM sys_flow_model m
+        WHERE m.model_key = #{modelKey}
+          AND m.tenant_id = #{tenantId}
+        ORDER BY m.del_flag ASC, m.update_time DESC, m.create_time DESC
+        LIMIT 1
+    </select>
+
     <select id="countByModelKeyAndTenantId" resultType="long">
         SELECT COUNT(1)
         FROM sys_flow_model m

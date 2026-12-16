@@ -990,8 +990,18 @@
                             @update:value="updateAiCrudToolbarSwitch('exportTasks', $event)"
                           />
                         </div>
+                        <div class="switch-line toolbar-toggle-row">
+                          <span class="switch-line-text">
+                            <strong>列表打印</strong>
+                            <small>打印当前页筛选结果（轻量表格视图，不走模板中心）。</small>
+                          </span>
+                          <n-switch
+                            :value="isAiCrudToolbarSwitchOn(selectedBlock, 'listPrint')"
+                            @update:value="updateAiCrudToolbarSwitch('listPrint', $event)"
+                          />
+                        </div>
                         <div class="field-help">
-                          新增单独显示；批量删除、导入、导出、导出任务收进工具栏「更多」。自定义查询是旁边的独立入口，需要能从列表接口解析出对象编码。若「查询与列表字段 → 显示项」关掉了工具栏，整排都不会出现。
+                          新增单独显示；批量删除、导入、导出、导出任务、打印收进工具栏「更多」。自定义查询是旁边的独立入口，需要能从列表接口解析出对象编码。若「查询与列表字段 → 显示项」关掉了工具栏，整排都不会出现。
                         </div>
                       </div>
                     </n-form-item>

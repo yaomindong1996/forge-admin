@@ -19,6 +19,12 @@ class FlowModelMapperSqlContractTest {
         assertTenantBoundary(statement(xml, "selectModelPage"));
         assertTenantBoundary(statement(xml, "selectStatusStatistics"));
         assertTenantBoundary(statement(xml, "selectByIdAndTenant"));
+
+        String includingDeleted = statement(xml, "selectByModelKeyAndTenantIdIncludingDeleted");
+        assertTrue(includingDeleted.contains("m.tenant_id = #{tenantId}"),
+                "including-deleted lookup must still filter tenant");
+        assertTrue(includingDeleted.contains("ORDER BY m.del_flag ASC"),
+                "including-deleted lookup should prefer active rows first");
     }
 
     private static void assertTenantBoundary(String statement) {

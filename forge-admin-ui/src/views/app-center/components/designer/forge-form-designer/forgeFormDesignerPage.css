@@ -896,6 +896,11 @@
   color: var(--text-secondary);
 }
 @media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
   /* 隐藏页面所有常规元素 */
   body > *:not(.n-modal-container),
   .n-modal-container .n-card-header,
@@ -910,6 +915,10 @@
   .n-modal-overlay,
   .n-modal-mask {
     display: none !important;
+  }
+
+  .designer-preview-runtime-form {
+    pointer-events: none !important;
   }
 
   body,
