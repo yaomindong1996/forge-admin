@@ -51,6 +51,27 @@ describe('lowcode runtime visibility rules', () => {
     expect(resolveRuntimeControl(target, { formData: { deliveryMode: 'PICKUP' } }).visible).toBe(true)
   })
 
+  it('shows only when all AND conditions match', () => {
+    const target = {
+      field: 'fieldInput7',
+      props: {
+        runtimeRules: [{
+          mode: 'all',
+          conditions: [
+            { source: 'formData', field: 'fieldInput5', operator: 'eq', value: '1' },
+            { source: 'formData', field: 'fieldInput6', operator: 'eq', value: '1' },
+          ],
+          effect: { visible: true, whenUnmatched: 'hidden' },
+        }],
+      },
+    }
+
+    expect(resolveRuntimeControl(target, { formData: { fieldInput5: '1', fieldInput6: '1' } }).visible).toBe(true)
+    expect(resolveRuntimeControl(target, { formData: { fieldInput5: '1', fieldInput6: '' } }).visible).toBe(false)
+    expect(resolveRuntimeControl(target, { formData: { fieldInput5: '', fieldInput6: '1' } }).visible).toBe(false)
+    expect(resolveRuntimeControl(target, { formData: {} }).visible).toBe(false)
+  })
+
   it('does not treat function disabled/readonly as statically disabled', () => {
     const target = {
       field: 'dictType',
