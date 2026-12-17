@@ -25,6 +25,14 @@ class FlowModelMapperSqlContractTest {
                 "including-deleted lookup must still filter tenant");
         assertTrue(includingDeleted.contains("ORDER BY m.del_flag ASC"),
                 "including-deleted lookup should prefer active rows first");
+
+        String restore = updateStatement(xml, "restoreSoftDeleted");
+        assertTrue(restore.contains("del_flag = 0"),
+                "restore must clear the logical delete flag; updateById omits it");
+        assertTrue(restore.contains("tenant_id = #{tenantId}"),
+                "restore must stay inside the trusted tenant");
+        assertTrue(restore.contains("del_flag &lt;&gt; 0") || restore.contains("del_flag <> 0"),
+                "restore must only touch logically deleted rows");
     }
 
     private static void assertTenantBoundary(String statement) {
@@ -49,6 +57,15 @@ class FlowModelMapperSqlContractTest {
         int start = xml.indexOf(startToken);
         assertTrue(start >= 0, () -> "Missing mapper statement: " + id);
         int end = xml.indexOf("</select>", start);
+        assertTrue(end > start, () -> "Unclosed mapper statement: " + id);
+        return xml.substring(start, end);
+    }
+
+    private static String updateStatement(String xml, String id) {
+        String startToken = "<update id=\"" + id + "\"";
+        int start = xml.indexOf(startToken);
+        assertTrue(start >= 0, () -> "Missing mapper statement: " + id);
+        int end = xml.indexOf("</update>", start);
         assertTrue(end > start, () -> "Unclosed mapper statement: " + id);
         return xml.substring(start, end);
     }

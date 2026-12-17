@@ -45,6 +45,12 @@ public interface FlowModelMapper extends BaseMapper<FlowModel> {
     FlowModel selectByModelKeyAndTenantIdIncludingDeleted(@Param("modelKey") String modelKey,
                                                           @Param("tenantId") Long tenantId);
 
+    /**
+     * 把软删模型恢复为未删除并覆盖导入字段。
+     * 不能走 updateById：逻辑删除字段不会进入 SET，WHERE 仍要求 del_flag=0，更新 0 行也会被当成成功。
+     */
+    int restoreSoftDeleted(FlowModel model);
+
     /** 按租户检查未删除模型 Key。 */
     long countByModelKeyAndTenantId(@Param("modelKey") String modelKey,
                                     @Param("tenantId") Long tenantId,
