@@ -109,4 +109,56 @@ describe('lowcode runtime visibility rules', () => {
     expect(resolveRuntimeControl(target, { formData: { fieldSwitch: 1 } }).visible).toBe(true)
     expect(resolveRuntimeControl(target, { formData: { fieldSwitch: 'true' } }).visible).toBe(true)
   })
+
+  it('requires all conditions when mode is all', () => {
+    const target = {
+      field: 'input3',
+      runtimeRules: [{
+        mode: 'all',
+        conditions: [
+          { source: 'formData', field: 'input1', operator: 'eq', value: '1' },
+          { source: 'formData', field: 'input2', operator: 'eq', value: '1' },
+        ],
+        effect: { visible: true, whenUnmatched: 'hidden' },
+      }],
+    }
+
+    expect(resolveRuntimeControl(target, { formData: { input1: '1', input2: '0' } }).visible).toBe(false)
+    expect(resolveRuntimeControl(target, { formData: { input1: '1', input2: '1' } }).visible).toBe(true)
+  })
+
+  it('matches any condition when mode is any', () => {
+    const target = {
+      field: 'input3',
+      runtimeRules: [{
+        mode: 'any',
+        conditions: [
+          { source: 'formData', field: 'input1', operator: 'eq', value: '1' },
+          { source: 'formData', field: 'input2', operator: 'eq', value: '1' },
+        ],
+        effect: { visible: true, whenUnmatched: 'hidden' },
+      }],
+    }
+
+    expect(resolveRuntimeControl(target, { formData: { input1: '0', input2: '0' } }).visible).toBe(false)
+    expect(resolveRuntimeControl(target, { formData: { input1: '1', input2: '0' } }).visible).toBe(true)
+  })
+
+  it('negates the combined condition result', () => {
+    const target = {
+      field: 'input3',
+      runtimeRules: [{
+        mode: 'all',
+        negate: true,
+        conditions: [
+          { source: 'formData', field: 'input1', operator: 'eq', value: '1' },
+          { source: 'formData', field: 'input2', operator: 'eq', value: '1' },
+        ],
+        effect: { visible: true, whenUnmatched: 'hidden' },
+      }],
+    }
+
+    expect(resolveRuntimeControl(target, { formData: { input1: '1', input2: '1' } }).visible).toBe(false)
+    expect(resolveRuntimeControl(target, { formData: { input1: '1', input2: '0' } }).visible).toBe(true)
+  })
 })

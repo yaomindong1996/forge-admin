@@ -799,11 +799,16 @@ export function resolveFieldControl(field = {}, context = {}) {
 
 export function matchRule(rule = {}, context = {}) {
   const conditions = Array.isArray(rule.conditions) ? rule.conditions : []
+  let matched = true
   if (!conditions.length && rule.field)
-    return matchCondition(rule, context)
-  if (!conditions.length) return true
-  const mode = String(rule.mode || 'all').toLowerCase() === 'any' ? 'any' : 'all'
-  return mode === 'any' ? conditions.some(condition => matchCondition(condition, context)) : conditions.every(condition => matchCondition(condition, context))
+    matched = matchCondition(rule, context)
+  else if (conditions.length) {
+    const mode = String(rule.mode || 'all').toLowerCase() === 'any' ? 'any' : 'all'
+    matched = mode === 'any'
+      ? conditions.some(condition => matchCondition(condition, context))
+      : conditions.every(condition => matchCondition(condition, context))
+  }
+  return rule?.negate === true ? !matched : matched
 }
 
 function matchCondition(condition = {}, context = {}) {

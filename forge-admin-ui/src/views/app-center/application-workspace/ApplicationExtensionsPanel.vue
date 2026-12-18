@@ -4,9 +4,40 @@
       <header v-if="!embedded" class="panel-heading">
         <div>
           <h2>动作与增强</h2>
-          <p>配置业务规则、页面脚本、样式与 Java 服务；保存并测试通过后启用。</p>
+          <p>按类型与场景分开管理业务规则、页面 JS、页面 CSS 和 Java 服务；保存并测试通过后启用。</p>
         </div>
       </header>
+
+      <div v-if="!showCreateEmpty" class="extension-nav">
+        <div class="extension-nav__tabs" role="tablist" aria-label="增强类型">
+          <button
+            v-for="tab in typeTabs"
+            :key="tab.value || 'all'"
+            type="button"
+            role="tab"
+            class="extension-nav__tab"
+            :class="{ active: filters.extensionType === tab.value }"
+            :aria-selected="filters.extensionType === tab.value"
+            @click="selectTypeTab(tab.value)"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
+        <div class="extension-nav__scenes" role="tablist" aria-label="增强场景">
+          <button
+            v-for="scene in sceneTabs"
+            :key="scene.value"
+            type="button"
+            role="tab"
+            class="extension-nav__scene"
+            :class="{ active: sceneFilter === scene.value }"
+            :aria-selected="sceneFilter === scene.value"
+            @click="sceneFilter = scene.value"
+          >
+            {{ scene.label }}
+          </button>
+        </div>
+      </div>
 
       <div class="list-toolbar">
         <div class="list-toolbar__filters">
@@ -16,14 +47,6 @@
             clearable
             size="small"
             placeholder="搜索名称或编码"
-          />
-          <DictSelect
-            v-if="!showCreateEmpty"
-            v-model:value="filters.extensionType"
-            dict-type="ai_business_extension_type"
-            placeholder="类型"
-            clearable
-            size="small"
           />
           <DictSelect
             v-if="!showCreateEmpty"
@@ -62,8 +85,8 @@
               配置对象动作
             </n-button>
           </n-dropdown>
-          <n-button type="primary" size="small" :loading="editorDependencyLoading" @click="openCreate()">
-            新建增强
+          <n-button type="primary" size="small" :loading="editorDependencyLoading" @click="openCreate(filters.extensionType)">
+            新建{{ currentTypeLabel }}
           </n-button>
         </n-space>
       </div>
@@ -284,6 +307,7 @@ const startWithTest = ref(false)
 const versionVisible = ref(false)
 const versionExtension = ref(null)
 const onlyCurrentPage = ref(Boolean(props.contextPageId))
+const sceneFilter = ref('all')
 let filterReloadTimer = null
 const filters = reactive({
   keyword: '',
@@ -298,6 +322,34 @@ const createTypeChoices = [
   { value: 'SCOPED_CSS', title: '页面 CSS', description: '限定在指定页面内的样式调整' },
   { value: 'SERVER_BINDING', title: 'Java 服务', description: '调用已注册的后端业务处理器' },
 ]
+
+const typeTabs = [
+  { value: null, label: '全部' },
+  { value: 'VISUAL_RULE', label: '业务规则' },
+  { value: 'CLIENT_JS', label: '页面 JS' },
+  { value: 'SCOPED_CSS', label: '页面 CSS' },
+  { value: 'SERVER_BINDING', label: 'Java 服务' },
+]
+
+const sceneTabs = [
+  { value: 'all', label: '全部场景' },
+  { value: 'form', label: '表单' },
+  { value: 'list', label: '列表' },
+]
+
+/** 列表场景钩子；其余写入/页面交互默认归入表单场景 */
+const LIST_SCENE_HOOKS = new Set(['BEFORE_LIST', 'AFTER_LIST', 'ROW_ACTION'])
+const LIST_SCENE_DEFAULT_HOOK = {
+  CLIENT_JS: 'ROW_ACTION',
+  SERVER_BINDING: 'BEFORE_LIST',
+  VISUAL_RULE: 'BEFORE_LIST',
+}
+const FORM_SCENE_DEFAULT_HOOK = {
+  CLIENT_JS: 'FORM_CHANGE',
+  SCOPED_CSS: 'PAGE_INIT',
+  SERVER_BINDING: 'BEFORE_SUBMIT',
+  VISUAL_RULE: 'BEFORE_SUBMIT',
+}
 
 const objectActionOptions = computed(() => objects.value.map(item => ({
   label: item.objectName || item.objectCode,
@@ -320,8 +372,14 @@ const hasActiveFilters = computed(() => Boolean(
   filters.keyword?.trim()
   || filters.extensionType
   || filters.hookCode
-  || filters.status,
+  || filters.status
+  || sceneFilter.value !== 'all',
 ))
+
+const currentTypeLabel = computed(() => {
+  const tab = typeTabs.find(item => item.value === filters.extensionType)
+  return tab?.value ? tab.label : '增强'
+})
 
 const displayedExtensions = computed(() => {
   let list = extensions.value
@@ -330,6 +388,10 @@ const displayedExtensions = computed(() => {
     list = list.filter(item => extensionMatchesPage(item, pageId, pageContext.value)
       || matchesCurrentPage(item, pageId))
   }
+  if (sceneFilter.value === 'list')
+    list = list.filter(item => LIST_SCENE_HOOKS.has(String(item.hookCode || '')))
+  else if (sceneFilter.value === 'form')
+    list = list.filter(item => !LIST_SCENE_HOOKS.has(String(item.hookCode || '')))
   return list
 })
 
@@ -344,11 +406,16 @@ const filterEmptyDescription = computed(() => {
   return '当前页面还没有增强'
 })
 
+function selectTypeTab(value) {
+  filters.extensionType = value || null
+}
+
 function clearFilters() {
   filters.keyword = ''
   filters.extensionType = null
   filters.hookCode = null
   filters.status = null
+  sceneFilter.value = 'all'
 }
 
 function rowTooltip(item) {
@@ -467,6 +534,15 @@ function buildCreateDefaults(extensionType = null) {
   const defaults = {}
   if (extensionType)
     defaults.extensionType = extensionType
+  if (sceneFilter.value === 'list' || sceneFilter.value === 'form')
+    defaults.scene = sceneFilter.value
+  const sceneDefaults = sceneFilter.value === 'list'
+    ? LIST_SCENE_DEFAULT_HOOK
+    : sceneFilter.value === 'form'
+      ? FORM_SCENE_DEFAULT_HOOK
+      : null
+  if (sceneDefaults && extensionType && sceneDefaults[extensionType])
+    defaults.hookCode = sceneDefaults[extensionType]
   const context = pageContext.value
   if (context) {
     defaults.scopeKey = context.scopeKey
@@ -728,6 +804,48 @@ function lifecycleHint(item) {
   margin: 2px 0 0;
   color: var(--text-tertiary, #86909c);
   font-size: 12px;
+}
+
+.extension-nav {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.extension-nav__tabs,
+.extension-nav__scenes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.extension-nav__tab,
+.extension-nav__scene {
+  padding: 4px 10px;
+  border: 1px solid var(--border-light, #e5e6eb);
+  border-radius: 999px;
+  background: var(--bg-secondary, #f7f8fa);
+  color: var(--text-secondary, #4e5969);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.extension-nav__tab:hover,
+.extension-nav__scene:hover {
+  border-color: var(--primary-color, #165dff);
+  color: var(--primary-color, #165dff);
+}
+
+.extension-nav__tab.active,
+.extension-nav__scene.active {
+  border-color: var(--primary-color, #165dff);
+  background: color-mix(in srgb, var(--primary-color, #165dff) 10%, var(--bg-primary, #fff));
+  color: var(--primary-color, #165dff);
+  font-weight: 600;
 }
 
 .list-toolbar {

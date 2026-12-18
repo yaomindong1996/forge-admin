@@ -3,7 +3,7 @@
     <div class="runtime-rules-head">
       <div>
         <strong>{{ title }}</strong>
-        <span>设置在什么条件下显示、隐藏或锁定这个组件。</span>
+        <span>设置在什么条件下显示、隐藏或锁定这个组件。多条件可选「且 / 或」，并可对整组结果取反。</span>
       </div>
       <n-button size="tiny" type="primary" secondary @click="addRule">
         添加规则
@@ -11,7 +11,7 @@
     </div>
 
     <div v-if="!localRules.length" class="runtime-rules-empty">
-      暂无规则。常见用法：两个字段都等于某值时才显示（条件关系选「且」，添加两个条件）；或状态为“已支付”时金额只读。
+      暂无规则。常见用法：两个字段都等于某值时才显示（条件关系选「且」，添加两个条件）；需要「非」时打开结果取反；或状态为“已支付”时金额只读。
     </div>
 
     <div v-for="(rule, index) in localRules" :key="rule.id || index" class="runtime-rule-card">
@@ -45,6 +45,14 @@
             :options="conditionModeOptions"
             size="small"
             @update:value="patchRule(index, { mode: $event === 'any' ? 'any' : 'all' })"
+          />
+        </label>
+        <label class="runtime-rule-negate">
+          <span>结果取反（非）</span>
+          <n-switch
+            size="small"
+            :value="rule.negate === true"
+            @update:value="patchRule(index, { negate: $event || false })"
           />
         </label>
         <n-button size="tiny" secondary @click="addCondition(index)">
@@ -254,6 +262,7 @@ function addRule() {
       id: `rule_${Date.now()}`,
       enabled: true,
       mode: 'all',
+      negate: false,
       conditions: [createEmptyCondition()],
       effect: { visible: true, whenUnmatched: 'hidden' },
     },
@@ -428,15 +437,20 @@ function emitRules(rules = []) {
 
 .runtime-rule-conditions-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 8px;
   align-items: end;
 }
 
-.runtime-rule-conditions-head label {
+.runtime-rule-conditions-head label,
+.runtime-rule-negate {
   display: grid;
   gap: 5px;
   min-width: 0;
+}
+
+.runtime-rule-negate {
+  align-content: end;
 }
 
 .runtime-rule-conditions-head span {
