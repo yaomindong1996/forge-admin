@@ -191,7 +191,7 @@ function resolveTenantBrandingKey(tenantConfig = {}) {
   ].join('|')
 }
 
-export async function applyTenantConfig(tenantConfig, appStore) {
+export async function applyTenantConfig(tenantConfig, appStore, options = {}) {
   // 无配置才回默认；有配置时直接替换外观，避免先闪系统默认色再套租户主题。
   if (!tenantConfig) {
     appStore.resetAccountState()
@@ -201,7 +201,9 @@ export async function applyTenantConfig(tenantConfig, appStore) {
   }
 
   // 登录与外观恢复共用解析器，历史 systemTheme=light 不得覆盖 JSON 内合法主色。
-  appStore.restoreTenantAppearance(tenantConfig)
+  // 当前会话已手动切换布局时，刷新和补齐品牌都不能把布局改回租户默认。
+  const applyLayout = options.applyLayout ?? appStore.layoutSessionOverride !== true
+  appStore.restoreTenantAppearance(tenantConfig, { applyLayout })
 
   const pageBaseTitle = normalizePageTitle(tenantConfig.browserTitle) || normalizePageTitle(tenantConfig.systemName)
   if (pageBaseTitle) {

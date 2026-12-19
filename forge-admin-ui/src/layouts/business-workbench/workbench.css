@@ -150,7 +150,8 @@
   display: grid;
   place-items: center;
   width: 30px;
-  height: 30px;
+  height: auto;
+  align-self: stretch;
   flex-shrink: 0;
   border: 1px solid color-mix(in srgb, var(--top-menu-text-color, var(--chrome-text, #fff)) 58%, transparent);
   border-radius: 4px;

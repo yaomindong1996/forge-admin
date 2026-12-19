@@ -331,7 +331,7 @@ async function handleSubmitSuccess() {
   const tenantStore = useTenantStore()
   const config = await tenantStore.loadTenantConfig(userStore.userInfo?.tenantId)
   if (config) {
-    await applyTenantConfig(config, useAppStore())
+    await applyTenantConfig(config, useAppStore(), { applyLayout: true })
     window.$message.success('主题配置已更新')
   }
 }

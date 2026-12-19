@@ -58,7 +58,7 @@ import LayoutPicker from './appearance/LayoutPicker.vue'
 defineProps({ showTrigger: { type: Boolean, default: true } })
 const appStore = useAppStore()
 const activeTab = ref('layout')
-const layout = computed({ get: () => appStore.layout, set: value => appStore.setLayout(value) })
+const layout = computed({ get: () => appStore.layout, set: value => appStore.chooseLayout(value) })
 const theme = computed({ get: () => appStore.themeConfig, set: value => appStore.setThemeConfig(value) })
 
 const tipText = computed(() => {

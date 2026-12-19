@@ -89,6 +89,23 @@ function menuTreeContainsKey(items = [], key) {
  * 解析大面板左侧当前应高亮的二级：预览 > 路由所属二级。
  * 无匹配时不回退到首项，避免一打开一级菜单就默认蓝底第一个子菜单。
  */
+/**
+ * 无悬停设备没有“先预览再点入口”的路径。
+ * 带下级的分组在点击时直接进入，由菜单跳转落到该分组第一个可访问页面。
+ */
+export function shouldNavigateMegaSection(section, { hoverCapable = true } = {}) {
+  if (!section)
+    return false
+  if (!section.hasChildren)
+    return true
+  return hoverCapable !== true
+}
+
+/** 侧栏弹出面板，以及无悬停打开的顶栏面板，右侧不能停在空态。 */
+export function shouldFallbackMegaSection({ hoverCapable = true, panelKind = null } = {}) {
+  return panelKind === 'panel' || hoverCapable !== true
+}
+
 export function resolveMegaActiveSection(sections = [], { previewKey = null, routeSectionKey = '', activeKey = '' } = {}) {
   const visible = Array.isArray(sections) ? sections : []
   if (!visible.length)

@@ -18,14 +18,32 @@ describe('外观会话状态', () => {
     const store = useAppStore()
     store.appearanceOpen = true
     store.setThemeConfig({ primaryColor: '#b91c1c' })
+    store.chooseLayout('normal')
     store.resetAccountState()
     expect(store.appearanceOpen).toBe(false)
     expect(store.themeConfig).toEqual(defaultThemeConfig)
+    expect(store.layoutSessionOverride).toBe(false)
   })
 
   it('兼容旧租户 8 位和短写透明色主色，传调色板前规范为实色', () => {
     expect(solidColor('#4266F7FF')).toBe('#4266f7')
     expect(solidColor('#fff8')).toBe('#ffffff')
+  })
+
+  it('个人切换布局后，刷新套用租户配置不覆盖会话布局', () => {
+    const store = useAppStore()
+    store.restoreTenantAppearance({ systemLayout: 'side-flyout', systemTheme: '#0f766e' })
+    store.chooseLayout('business-workbench')
+    store.restoreTenantAppearance(
+      { systemLayout: 'side-flyout', systemTheme: '#b91c1c' },
+      { applyLayout: false },
+    )
+    expect(store.layout).toBe('business-workbench')
+    expect(store.layoutSessionOverride).toBe(true)
+    expect(store.primaryColor).toBe('#b91c1c')
+    store.restoreTenantAppearance({ systemLayout: 'side-flyout', systemTheme: '#0f766e' })
+    expect(store.layout).toBe('side-flyout')
+    expect(store.layoutSessionOverride).toBe(false)
   })
 
   it('恢复租户外观同时恢复布局，保留原配置及身份相关会话状态', () => {
