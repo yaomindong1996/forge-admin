@@ -111,6 +111,26 @@
         LIMIT 1
     </select>
 
+    <!-- 恢复软删行。updateById 既不写 del_flag，又附带 del_flag=0，匹配不到已删除行。 -->
+    <update id="restoreSoftDeleted">
+        UPDATE sys_flow_model
+        SET del_flag = 0,
+            model_name = #{modelName},
+            description = #{description},
+            category = #{category},
+            flow_type = #{flowType},
+            designer_type = #{designerType},
+            form_type = #{formType},
+            notify_type = #{notifyType},
+            bpmn_xml = #{bpmnXml},
+            status = #{status},
+            last_update_by = #{lastUpdateBy},
+            update_time = #{updateTime}
+        WHERE id = #{id}
+          AND tenant_id = #{tenantId}
+          AND del_flag &lt;&gt; 0
+    </update>
+
     <select id="countByModelKeyAndTenantId" resultType="long">
         SELECT COUNT(1)
         FROM sys_flow_model m

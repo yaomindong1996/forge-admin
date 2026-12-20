@@ -260,10 +260,14 @@ public class FlowModelServiceImpl extends ServiceImpl<FlowModelMapper, FlowModel
         if (incoming.getBpmnXml() != null && !incoming.getBpmnXml().isBlank()) {
             existing.setBpmnXml(normalizeBpmnXml(incoming.getBpmnXml(), "恢复软删流程模型"));
         }
+        existing.setTenantId(tenantId);
         existing.setStatus(FlowModelStatus.DESIGNING.getCode());
         existing.setUpdateTime(LocalDateTime.now());
         existing.setLastUpdateBy(SessionHelper.getLoginUser().getUsername());
-        updateById(existing);
+        int affected = getBaseMapper().restoreSoftDeleted(existing);
+        if (affected != 1) {
+            throw new BusinessException("恢复软删流程模型失败：" + modelKey);
+        }
         log.info("恢复软删流程模型成功：{}", modelKey);
         return existing;
     }
