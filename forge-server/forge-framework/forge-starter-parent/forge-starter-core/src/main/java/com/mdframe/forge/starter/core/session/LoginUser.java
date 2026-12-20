@@ -190,4 +190,15 @@ public class LoginUser implements Serializable {
     public boolean isTenantAdmin() {
         return userType != null && userType == 1;
     }
+
+    /**
+     * 密码过期只存在于登录会话，库内重建不会带出。
+     * 切换租户、切换组织或刷新用户信息后要续上，否则强制改密会被清掉。
+     */
+    public void retainPasswordExpiryFrom(LoginUser previous) {
+        if (previous != null && Boolean.TRUE.equals(previous.getPasswordExpired())) {
+            setPasswordExpired(true);
+            setForcePasswordChange(true);
+        }
+    }
 }

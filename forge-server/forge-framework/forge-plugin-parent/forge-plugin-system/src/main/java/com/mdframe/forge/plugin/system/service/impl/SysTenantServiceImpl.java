@@ -253,6 +253,7 @@ public class SysTenantServiceImpl extends ServiceImpl<SysTenantMapper, SysTenant
         switchedUser.setLoginTime(currentUser.getLoginTime());
         switchedUser.setLoginIp(currentUser.getLoginIp());
         switchedUser.setUserClient(currentUser.getUserClient());
+        switchedUser.retainPasswordExpiryFrom(currentUser);
         SessionHelper.setLoginUser(switchedUser);
         TenantContextHolder.setTenantId(tenantId);
         return switchedUser;
