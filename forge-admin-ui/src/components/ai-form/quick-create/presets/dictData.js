@@ -1,3 +1,4 @@
+import { buildDictValueFields } from '@/utils/dict-value-fields'
 import { clearDictCache } from '@/composables/useDict'
 import { resolveCreatedDictDataRecord } from '../resolveCreatedRecord'
 import { submitQuickCreateApi } from '../submitApi'
@@ -118,30 +119,7 @@ function buildDictDataSchema(ctx = {}, { lockValue = false } = {}) {
       defaultValue: dictType,
       props: { disabled: true, placeholder: dictType },
     },
-    {
-      field: 'dictLabel',
-      label: '字典标签',
-      type: 'input',
-      rules: [{ required: true, message: '请输入字典标签', trigger: 'blur' }],
-      props: { placeholder: '请输入字典标签' },
-    },
-    {
-      field: 'dictValue',
-      label: '字典键值',
-      type: 'input',
-      rules: [{ required: true, message: '请输入字典键值', trigger: 'blur' }],
-      props: {
-        placeholder: lockValue ? '编辑时不可改键值' : '请输入字典键值',
-        disabled: lockValue,
-      },
-    },
-    {
-      field: 'dictSort',
-      label: '排序',
-      type: 'number',
-      defaultValue: 0,
-      props: { placeholder: '排序值', min: 0 },
-    },
+    ...buildDictValueFields({ lockValue }),
     {
       field: 'dictStatus',
       label: '状态',

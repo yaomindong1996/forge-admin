@@ -1,149 +1,208 @@
 <template>
-  <AiCrudPage
-    ref="crudRef"
-    class="data-scope-page"
-    api="/system/dataScopeConfig"
-    :api-config="apiConfig"
-    :search-schema="searchSchema"
-    :columns="tableColumns"
-    :edit-schema="editSchema"
-    :before-render-form="beforeRenderForm"
-    :before-submit="beforeSubmit"
-    row-key="id"
-    add-button-text="新增规则"
-    :show-render-mode-switch="false"
-    :table-props="{ showRefresh: false }"
-    :load-detail-on-edit="true"
-    :edit-grid-cols="24"
-    edit-label-placement="top"
-    edit-label-align="left"
-    :edit-x-gap="16"
-    :edit-y-gap="8"
-    edit-form-class="system-edit-form"
-    edit-size="small"
-    form-open-mode="drawer"
-    :modal-width="isNarrow ? '100vw' : '960px'"
-    :hide-form-section-nav="true"
-    :hide-selection="true"
-    :hide-batch-delete="true"
-    :scroll-x="isNarrow ? 334 : 920"
-    :search-grid-cols="isNarrow ? 1 : 3"
-    :search-max-visible-fields="2"
-    :search-y-gap="8"
-    search-label-width="84"
-    @submit-success="handleSaved"
-  >
-    <template #toolbar-end>
-      <NTooltip trigger="hover">
-        <template #trigger>
-          <NButton size="small" :loading="refreshing" :disabled="refreshing" @click="refreshPermissions">
-            <template #icon>
-              <span class="i-lucide:refresh-cw" aria-hidden="true" />
-            </template>
-            刷新数据权限
-          </NButton>
+  <div class="data-permission-workbench">
+    <NTabs v-model:value="activeTab" type="line" class="data-permission-tabs">
+      <NTabPane name="scope" class="data-permission-pane" display-directive="show:lazy">
+        <template #tab>
+          <span class="data-permission-tab-label">
+            <span class="data-permission-tab-icon i-lucide:list-filter" aria-hidden="true" />
+            数据范围接入
+          </span>
         </template>
-        配置保存后自动更新。相关页面仍显示旧的数据范围时，可手动刷新，再重新查询。
-      </NTooltip>
-    </template>
-    <template #toolbar-right-start>
-      <span class="permission-update-hint" role="status">{{ refreshHint }}</span>
-      <NButton size="small" quaternary @click="crudRef?.refresh()">
-        刷新列表
-      </NButton>
-    </template>
-
-    <template #form-resourceCode="{ value, updateValue, formData }">
-      <NSelect
-        :value="value"
-        filterable
-        tag
-        clearable
-        :options="pageOptions"
-        placeholder="选择要设置数据范围的页面"
-        @update:value="(next) => handlePageChange(next, updateValue, formData)"
-      />
-    </template>
-
-    <template #form-technicalConfig="{ formData }">
-      <NCollapse v-model:expanded-names="expandedTechnical">
-        <NCollapseItem name="technical" title="技术配置">
-          <template #header-extra>
-            <span class="technical-summary">{{ formData.mapperMethod ? '已绑定查询方法' : '待完善 · 必填' }}</span>
+        <AiCrudPage
+          ref="crudRef"
+          class="data-scope-page"
+          api="/system/dataScopeConfig"
+          :api-config="apiConfig"
+          :search-schema="searchSchema"
+          :columns="tableColumns"
+          :edit-schema="editSchema"
+          :before-render-form="beforeRenderForm"
+          :before-submit="beforeSubmit"
+          row-key="id"
+          add-button-text="新增接入"
+          :show-render-mode-switch="false"
+          :table-props="{ showRefresh: false }"
+          :load-detail-on-edit="true"
+          :edit-grid-cols="24"
+          edit-label-placement="top"
+          edit-label-align="left"
+          :edit-x-gap="16"
+          :edit-y-gap="8"
+          edit-form-class="system-edit-form"
+          edit-size="small"
+          form-open-mode="drawer"
+          :modal-width="isNarrow ? '100vw' : '960px'"
+          :hide-form-section-nav="true"
+          :hide-selection="true"
+          :hide-batch-delete="true"
+          :scroll-x="isNarrow ? 334 : 920"
+          :search-grid-cols="isNarrow ? 1 : 3"
+          :search-max-visible-fields="2"
+          :search-y-gap="8"
+          search-label-width="84"
+          @submit-success="handleSaved"
+        >
+          <template #toolbar-end>
+            <NTooltip trigger="hover">
+              <template #trigger>
+                <NButton size="small" :loading="refreshing" :disabled="refreshing" @click="refreshPermissions">
+                  <template #icon>
+                    <span class="i-lucide:refresh-cw" aria-hidden="true" />
+                  </template>
+                  刷新数据权限
+                </NButton>
+              </template>
+              配置保存后自动更新。相关页面仍显示旧的数据范围时，可手动刷新，再重新查询。
+            </NTooltip>
           </template>
-          <div class="technical-fields">
-            <p class="technical-intro">
-              由技术人员绑定查询方法和数据库字段。日常启停无需修改。
-            </p>
-            <label class="technical-field">
-              <span>查询方法 <span class="required-mark">*</span></span>
-              <div class="mapper-field">
-                <NInput
-                  :value="formData.mapperMethod"
-                  type="textarea"
-                  :autosize="{ minRows: 2, maxRows: 4 }"
-                  placeholder="完整方法名，必须与 XML 中 namespace.方法名 一致，例如：&#10;com.mdframe.forge.plugin.system.mapper.SysUserMapper.selectUserPage"
-                  @update:value="value => patchForm(formData, 'mapperMethod', value)"
-                />
-                <div class="mapper-field__hint">
-                  必须与后台查询方法一致，选择适用页面不会自动完成绑定。
-                </div>
-                <div class="mapper-field__examples">
-                  <button
-                    v-for="item in mapperExamples"
-                    :key="item.value"
-                    type="button"
-                    class="mapper-example"
-                    @click="patchForm(formData, 'mapperMethod', item.value)"
-                  >
-                    <span>{{ item.label }}</span>
-                    <code>{{ shortMapper(item.value) }}</code>
-                  </button>
-                </div>
-              </div>
-            </label>
-            <label class="technical-field">
-              <span>主表别名</span>
-              <NInput :value="formData.tableAlias" placeholder="如 t，查询无别名可留空" @update:value="value => patchForm(formData, 'tableAlias', value)" />
-            </label>
-            <div class="technical-field-grid">
-              <label class="technical-field">
-                <span>用户区划字段（选填）</span>
-                <NInput :value="formData.userRegionColumn" placeholder="关联用户表时使用" @update:value="value => patchForm(formData, 'userRegionColumn', value)" />
-              </label>
-              <label class="technical-field">
-                <span>用户表别名（选填）</span>
-                <NInput :value="formData.userTableAlias" placeholder="如 u" @update:value="value => patchForm(formData, 'userTableAlias', value)" />
-              </label>
-            </div>
-          </div>
-        </NCollapseItem>
-      </NCollapse>
-    </template>
+          <template #toolbar-right-start>
+            <span class="permission-update-hint" role="status">{{ refreshHint }}</span>
+            <NButton size="small" quaternary @click="crudRef?.refresh()">
+              刷新列表
+            </NButton>
+          </template>
 
-    <template #form-scopeRules="{ formData }">
-      <DataScopeRuleEditor :form-data="formData" @update="(field, value) => patchForm(formData, field, value)" />
-    </template>
-  </AiCrudPage>
+          <template #form-resourceCode="{ value, updateValue, formData }">
+            <NTreeSelect
+              :value="value || null"
+              filterable
+              clearable
+              check-strategy="child"
+              :options="pageTreeOptions"
+              key-field="value"
+              label-field="label"
+              children-field="children"
+              placeholder="选择要设置数据范围的页面"
+              @update:value="(next) => handlePageChange(next, updateValue, formData)"
+            />
+          </template>
+
+          <template #form-technicalConfig="{ formData }">
+            <NCollapse v-model:expanded-names="expandedTechnical">
+              <NCollapseItem name="technical" title="技术配置">
+                <template #header-extra>
+                  <span class="technical-summary">{{ formData.mapperMethod ? '已绑定查询方法' : '待完善 · 必填' }}</span>
+                </template>
+                <div class="technical-fields">
+                  <p class="technical-intro">
+                    由技术人员绑定查询方法和数据库字段。日常启停无需修改。
+                  </p>
+                  <label class="technical-field">
+                    <span>查询方法 <span class="required-mark">*</span></span>
+                    <div class="mapper-field">
+                      <NInput
+                        :value="formData.mapperMethod"
+                        type="textarea"
+                        :autosize="{ minRows: 2, maxRows: 4 }"
+                        placeholder="完整方法名，必须与 XML 中 namespace.方法名 一致，例如：&#10;com.mdframe.forge.plugin.system.mapper.SysUserMapper.selectUserPage"
+                        @update:value="value => patchForm(formData, 'mapperMethod', value)"
+                      />
+                      <div class="mapper-field__hint">
+                        必须与后台查询方法一致，选择适用页面不会自动完成绑定。
+                      </div>
+                      <div class="mapper-field__examples">
+                        <button
+                          v-for="item in mapperExamples"
+                          :key="item.value"
+                          type="button"
+                          class="mapper-example"
+                          @click="patchForm(formData, 'mapperMethod', item.value)"
+                        >
+                          <span>{{ item.label }}</span>
+                          <code>{{ shortMapper(item.value) }}</code>
+                        </button>
+                      </div>
+                    </div>
+                  </label>
+                  <label class="technical-field">
+                    <span>主表别名</span>
+                    <NInput :value="formData.tableAlias" placeholder="如 t，查询无别名可留空" @update:value="value => patchForm(formData, 'tableAlias', value)" />
+                  </label>
+                  <div class="technical-field-grid">
+                    <label class="technical-field">
+                      <span>用户区划字段（选填）</span>
+                      <NInput :value="formData.userRegionColumn" placeholder="关联用户表时使用" @update:value="value => patchForm(formData, 'userRegionColumn', value)" />
+                    </label>
+                    <label class="technical-field">
+                      <span>用户表别名（选填）</span>
+                      <NInput :value="formData.userTableAlias" placeholder="如 u" @update:value="value => patchForm(formData, 'userTableAlias', value)" />
+                    </label>
+                  </div>
+                </div>
+              </NCollapseItem>
+            </NCollapse>
+          </template>
+
+          <template #form-scopeRules="{ formData }">
+            <DataScopeRuleEditor :form-data="formData" @update="(field, value) => patchForm(formData, field, value)" />
+          </template>
+        </AiCrudPage>
+      </NTabPane>
+      <NTabPane name="field" class="data-permission-pane" display-directive="show:lazy">
+        <template #tab>
+          <span class="data-permission-tab-label">
+            <span class="data-permission-tab-icon i-lucide:eye-off" aria-hidden="true" />
+            字段权限
+          </span>
+        </template>
+        <FieldPermissionPanel>
+          <template #toolbar-end="{ role, objectCode, dirty }">
+            <NButton
+              v-if="canOpenRoleManagement"
+              size="small"
+              :disabled="dirty"
+              :title="dirty ? '请先保存或取消当前修改' : '打开此角色的字段权限'"
+              @click="openRoleFields(role.id, objectCode)"
+            >
+              在角色中配置
+            </NButton>
+          </template>
+        </FieldPermissionPanel>
+      </NTabPane>
+    </NTabs>
+  </div>
 </template>
 
 <script setup>
 import { useMediaQuery } from '@vueuse/core'
-import { NButton, NCollapse, NCollapseItem, NDropdown, NInput, NSelect, NTooltip } from 'naive-ui'
-import { computed, h, onMounted, ref } from 'vue'
+import { NButton, NCollapse, NCollapseItem, NDropdown, NInput, NSelect, NTabPane, NTabs, NTooltip, NTreeSelect } from 'naive-ui'
+import { computed, h, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { AiCrudPage } from '@/components/ai-form'
 import SystemTableCell from '@/components/common/SystemTableCell.vue'
 import { useDict } from '@/composables/useDict'
+import { usePermissionStore } from '@/store'
 import { toNumberDictOptions } from '@/utils/dict-options'
 import { request } from '@/utils/request'
 import DataScopeRuleEditor from './components/DataScopeRuleEditor.vue'
 import DataScopeStatusSwitch from './components/DataScopeStatusSwitch.vue'
+import FieldPermissionPanel from './components/FieldPermissionPanel.vue'
 
 defineOptions({ name: 'DataScopeConfig' })
 
+const route = useRoute()
+const router = useRouter()
+const ROLE_MANAGEMENT_PATH = '/system/role'
+const permissionStore = usePermissionStore()
+const canOpenRoleManagement = computed(() => permissionStore.accessRoutes.some(item => item.path === ROLE_MANAGEMENT_PATH))
+const activeTab = ref(route.query.tab === 'field' ? 'field' : 'scope')
 const crudRef = ref(null)
+
+watch(activeTab, (tab) => {
+  const nextQuery = { ...route.query }
+  if (tab === 'field')
+    nextQuery.tab = 'field'
+  else
+    delete nextQuery.tab
+  router.replace({ query: nextQuery })
+})
+
+watch(() => route.query.tab, (tab) => {
+  activeTab.value = tab === 'field' ? 'field' : 'scope'
+})
 const isNarrow = useMediaQuery('(max-width: 640px)')
-const pageOptions = ref([])
+const pageTreeOptions = ref([])
+const pageOptionMap = ref(new Map())
 const refreshing = ref(false)
 const expandedTechnical = ref([])
 const refreshHint = ref('保存后自动更新权限')
@@ -208,29 +267,51 @@ const tableColumns = computed(() => [
   {
     prop: 'action',
     label: '操作',
-    width: isNarrow.value ? 64 : 150,
+    width: isNarrow.value ? 64 : 206,
     fixed: isNarrow.value ? undefined : 'right',
     render: isNarrow.value ? renderMobileActions : undefined,
     actions: isNarrow.value
       ? undefined
       : [
           { label: '编辑', key: 'edit', type: 'primary', onClick: row => crudRef.value?.showEdit(row) },
+          { label: '配置角色', key: 'authorize', visible: canConfigureRole, onClick: openRoleScope },
           { label: '删除', key: 'delete', type: 'error', onClick: handleDelete },
         ],
   },
 ].filter(column => !isNarrow.value || !['scopeFields', 'remark'].includes(column.prop)))
 
 function renderMobileActions(row) {
+  const actions = {
+    edit: () => crudRef.value?.showEdit(row),
+    authorize: () => openRoleScope(row),
+    delete: () => handleDelete(row),
+  }
   return h(NDropdown, {
     trigger: 'click',
-    options: [{ label: '编辑', key: 'edit' }, { label: '删除', key: 'delete' }],
-    onSelect: key => key === 'edit' ? crudRef.value?.showEdit(row) : handleDelete(row),
+    options: [
+      { label: '编辑', key: 'edit' },
+      ...(canConfigureRole(row) ? [{ label: '配置角色', key: 'authorize' }] : []),
+      { label: '删除', key: 'delete' },
+    ],
+    onSelect: key => actions[key]?.(),
   }, {
     default: () => h(NButton, {
       'text': true,
       'aria-label': `${row.resourceName || '此规则'}的更多操作`,
     }, { default: () => h('span', { 'class': 'i-lucide:ellipsis', 'aria-hidden': true }) }),
   })
+}
+
+function canConfigureRole(row) {
+  return canOpenRoleManagement.value && Number(row.enabled) === 1 && !!row.resourceCode
+}
+
+function openRoleScope(row) {
+  router.push({ path: ROLE_MANAGEMENT_PATH, query: { permissionModule: row.resourceCode, permissionPageName: row.resourceName } })
+}
+
+function openRoleFields(roleId, objectCode) {
+  router.push({ path: ROLE_MANAGEMENT_PATH, query: { authorizeRole: roleId, permissionObject: objectCode } })
 }
 
 const editSchema = computed(() => [
@@ -328,7 +409,7 @@ function patchForm(formData, field, value) {
 
 function handlePageChange(next, updateValue, formData) {
   updateValue(next)
-  const matched = pageOptions.value.find(item => item.value === next)
+  const matched = pageOptionMap.value.get(next)
   if (matched?.resourceName)
     formData.resourceName = matched.resourceName
 }
@@ -355,8 +436,9 @@ function beforeRenderForm(row) {
 }
 
 function beforeSubmit(formData) {
-  if (!hasValue(formData.userIdColumn) && !hasValue(formData.orgIdColumn)) {
-    window.$message?.error('至少配置「按本人限制」或「按组织限制」')
+  const filteringColumns = [formData.userIdColumn, formData.orgIdColumn, formData.regionCodeColumn, formData.tenantIdColumn]
+  if (!filteringColumns.some(hasValue) && Number(formData.flowRelatedVisible) !== 1) {
+    window.$message?.error('至少配置一个数据范围过滤字段，或开启流程经手可见')
     return false
   }
   if (!hasValue(formData.mapperMethod)) {
@@ -429,47 +511,140 @@ function handleDelete(row) {
   })
 }
 
-function flattenPages(nodes = [], parentName = '', result = []) {
-  nodes.forEach((node) => {
-    const type = Number(node.resourceType)
-    const name = node.resourceName || node.perms || node.path || ''
-    const label = parentName && type !== 2 ? `${parentName} / ${name}` : name
-    if ((type === 2 || type === 3 || type === 4) && node.perms) {
-      result.push({
-        label,
-        value: node.perms,
-        resourceName: node.resourceName || name,
-      })
+function isSelectablePage(node) {
+  const type = Number(node?.resourceType)
+  return (type === 2 || type === 3 || type === 4) && !!node?.perms
+}
+
+function buildDuplicatePageDirectory(node, perms, children) {
+  if (!children.length)
+    return null
+  const key = `dir:${node.id}`
+  return {
+    label: node.resourceName || node.perms || node.path || perms,
+    value: key,
+    key,
+    disabled: true,
+    children,
+  }
+}
+
+function buildPageTree(nodes = [], seen = new Set()) {
+  return (Array.isArray(nodes) ? nodes : []).map((node) => {
+    const children = buildPageTree(node.children || [], seen)
+    const selectable = isSelectablePage(node)
+    const perms = selectable ? String(node.perms) : ''
+    if (selectable && seen.has(perms))
+      return buildDuplicatePageDirectory(node, perms, children)
+    if (!selectable && !children.length)
+      return null
+    const value = selectable ? perms : `dir:${node.id}`
+    const label = node.resourceName || node.perms || node.path || value
+    const option = {
+      label,
+      value,
+      key: value,
+      disabled: !selectable,
+      resourceName: node.resourceName || label,
+      children: children.length ? children : undefined,
     }
-    if (Array.isArray(node.children) && node.children.length)
-      flattenPages(node.children, type === 1 || type === 2 ? name : parentName, result)
-  })
-  return result
+    if (selectable) {
+      seen.add(perms)
+      pageOptionMap.value.set(perms, option)
+    }
+    return option
+  }).filter(Boolean)
 }
 
 async function loadPageOptions() {
   try {
     const res = await request.get('/system/resource/tree')
     const list = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : [])
-    const seen = new Set()
-    pageOptions.value = flattenPages(list).filter((item) => {
-      if (!item.value || seen.has(item.value))
-        return false
-      seen.add(item.value)
-      return true
-    })
+    pageOptionMap.value = new Map()
+    pageTreeOptions.value = buildPageTree(list)
   }
   catch (error) {
-    console.error('加载列表选项失败', error)
+    console.error('加载页面树失败', error)
   }
 }
 
-onMounted(() => {
-  loadPageOptions()
-})
+watch(activeTab, (tab) => {
+  if (tab === 'scope' && !pageTreeOptions.value.length)
+    loadPageOptions()
+}, { immediate: true })
 </script>
 
 <style scoped>
+.data-permission-workbench {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 0;
+}
+
+.data-permission-tabs {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 12px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  background: var(--bg-primary);
+}
+
+.data-permission-tabs :deep(.n-tabs-nav) {
+  flex: none;
+  min-height: 48px;
+}
+
+.data-permission-tabs :deep(.n-tabs-nav-scroll-content) {
+  min-height: 48px;
+}
+
+.data-permission-tabs :deep(.data-permission-pane) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  padding-top: 12px;
+  overflow: hidden;
+}
+
+.data-scope-page {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.data-permission-tabs :deep(.n-tabs-tab-pad) {
+  width: 28px;
+}
+
+.data-permission-tabs :deep(.n-tabs-tab) {
+  padding: 12px 8px;
+  font-size: 15px;
+  line-height: 24px;
+}
+
+.data-permission-tabs :deep(.n-tabs-tab__label) {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.data-permission-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.data-permission-tab-icon {
+  font-size: 16px;
+}
+
 .empty-text {
   color: var(--text-tertiary);
   font-size: 12px;

@@ -6,7 +6,7 @@
 /**
  * 默认主题配置
  */
-import { resolveNavigationTheme, resolveTopMenuActiveBarColor, solidColor } from '@/utils/navigation-theme'
+import { resolveNavigationTheme } from '@/utils/navigation-theme'
 
 export const defaultThemeConfig = {
   navigationMode: 'auto',
@@ -148,11 +148,9 @@ function applyMenuVariables(root, prefix, properties) {
   }
 }
 
-function applyTopMenuConfig(root, menu, primary, headerBackground) {
-  // 横条空值跟随品牌主色；与顶栏同色时自动换对比色，避免深色顶栏上看不见。
-  const activeBar = resolveTopMenuActiveBarColor(menu?.activeBarColor, primary, headerBackground)
+function applyTopMenuConfig(root, menu, indicatorColor) {
   applyMenuVariables(root, 'top-menu', {
-    'active-bar-color': activeBar,
+    'active-bar-color': indicatorColor,
     'text-color': menu.textColor,
     'text-color-hover': menu.textColorHover || menu.textColorActive || menu.textColor,
     'text-color-active': menu.textColorActive,
@@ -169,7 +167,7 @@ function applyTopMenuConfig(root, menu, primary, headerBackground) {
   })
 }
 
-function applySideMenuConfig(root, menu) {
+function applySideMenuConfig(root, menu, decorations) {
   applyMenuVariables(root, 'side-menu', {
     'bg-color': menu.backgroundColor,
     'text-color': menu.textColor,
@@ -183,7 +181,10 @@ function applySideMenuConfig(root, menu) {
     'font-size': menu.fontSize,
     'font-weight': menu.fontWeight,
     'icon-color': menu.iconColor,
-    'icon-color-active': menu.iconColorActive,
+    'icon-color-active': decorations.iconColor,
+    'icon-bg-active': decorations.iconBg,
+    'focus-color': decorations.focus,
+    'logo-background': decorations.logoBg,
     'collapsed-width': menu.collapsedWidth,
     'width': menu.width,
   })
@@ -236,18 +237,20 @@ export function applyThemeConfig(config, isDark = false) {
     root.style.setProperty('--layout-header-font-size', headerConfig.fontSize)
     root.style.setProperty('--layout-header-height', headerConfig.height)
     root.style.setProperty('--layout-header-border-color', headerConfig.borderColor)
-    root.style.setProperty('--layout-header-hover-color', `color-mix(in srgb, ${headerConfig.textColor} 8%, transparent)`)
+    root.style.setProperty('--layout-header-hover-color', config.headerDecorations.hover)
+    root.style.setProperty('--layout-header-link-active-color', config.headerDecorations.linkActive)
+    root.style.setProperty('--layout-header-link-hover-color', config.headerDecorations.linkHover)
   }
 
   // 4. 应用顶部菜单配置
   const topMenuConfig = config.topMenu
   if (topMenuConfig) {
-    applyTopMenuConfig(root, topMenuConfig, config.primaryColor, headerConfig?.backgroundColor)
+    applyTopMenuConfig(root, topMenuConfig, config.navigationIndicatorColor)
   }
 
   // 5. 应用侧边菜单配置
   const sideMenuConfig = config.sideMenu
   if (sideMenuConfig) {
-    applySideMenuConfig(root, sideMenuConfig)
+    applySideMenuConfig(root, sideMenuConfig, config.sideMenuDecorations)
   }
 }

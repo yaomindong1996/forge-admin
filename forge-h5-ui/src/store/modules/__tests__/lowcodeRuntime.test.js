@@ -54,3 +54,22 @@ test('resets list and record state when a standalone page is remounted', () => {
   assert.deepEqual(store.mainData, {})
   assert.deepEqual(store.searchData, {})
 })
+
+test('uses published write permissions and record scope to expose editing', () => {
+  const store = createStore()
+  store.initializeRoute({ configKey: 'purchase_order', mode: 'detail', recordId: '1' })
+  store.applyConfig({ operationAccess: { create: false, update: false } })
+  store.applyDetail({ id: '1', status: 'DRAFT' })
+  assert.equal(store.canEdit, false)
+
+  store.applyConfig({ operationAccess: { create: false, update: true } })
+  store.applyDetail({ id: '1', status: 'DRAFT', _dataScopeWritable: false })
+  assert.equal(store.canEdit, false)
+  store.applyDetail({ id: '1', status: 'DRAFT', _dataScopeWritable: true })
+  assert.equal(store.canEdit, true)
+
+  store.openEdit()
+  assert.equal(store.canSave, true)
+  store.openCreate()
+  assert.equal(store.canSave, false)
+})

@@ -8,8 +8,10 @@ import com.mdframe.forge.plugin.generator.mapper.BusinessAppMapper;
 import com.mdframe.forge.plugin.generator.service.businessprocess.BusinessProcessRuntimeActionProjectionService;
 import com.mdframe.forge.plugin.generator.vo.businessapp.BusinessApplicationRuntimeVO;
 import com.mdframe.forge.starter.core.exception.BusinessException;
+import com.mdframe.forge.starter.core.session.LoginUser;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
@@ -17,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * 将应用级运行交互叠加到对象级 CRUD 配置。
@@ -24,6 +27,7 @@ import java.util.Map;
  * <p>对象可以被多个应用复用，因而 flowInteraction 不能写回 AiCrudConfig 全局配置；
  * 只有携带业务应用入口上下文时，才从该应用的正式快照读取并叠加。</p>
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class BusinessApplicationRuntimeConfigOverlayService {
@@ -56,9 +60,17 @@ public class BusinessApplicationRuntimeConfigOverlayService {
             return renderConfig;
         }
         Long applicationId = resolveApplicationId(configKey, appId, requestedApplicationId);
-        overlayFlowInteraction(configKey, appId, applicationId, renderConfig);
+        overlayFlowInteraction(appId, applicationId, renderConfig, runtimeService::runtimeById);
         overlayProcessActions(configKey, renderConfig, applicationId, designPreview);
         return renderConfig;
+    }
+
+    public void overlayForPermissionPreview(String configKey, Long appId, Long requestedApplicationId,
+                                            AiCrudConfigRenderVO renderConfig, LoginUser subject) {
+        Long applicationId = resolveApplicationId(configKey, appId, requestedApplicationId);
+        overlayFlowInteraction(appId, applicationId, renderConfig,
+                id -> runtimeService.runtimeForPermissionPreview(id, subject));
+        overlayProcessActions(configKey, renderConfig, applicationId, false);
     }
 
     private Long resolveApplicationId(String configKey, Long appId, Long requestedApplicationId) {
@@ -80,16 +92,16 @@ public class BusinessApplicationRuntimeConfigOverlayService {
     }
 
     private void overlayFlowInteraction(
-            String configKey,
             Long appId,
             Long applicationId,
-            AiCrudConfigRenderVO renderConfig) {
+            AiCrudConfigRenderVO renderConfig,
+            Function<Long, BusinessApplicationRuntimeVO> runtimeLoader) {
         if (applicationId == null) {
             return;
         }
         BusinessApplicationRuntimeVO runtime;
         try {
-            runtime = runtimeService.runtimeById(applicationId);
+            runtime = runtimeLoader.apply(applicationId);
         } catch (BusinessException ignored) {
             return;
         }
@@ -119,12 +131,21 @@ public class BusinessApplicationRuntimeConfigOverlayService {
         if (processActionProjectionService == null) {
             return;
         }
-        List<Map<String, Object>> compiled = processActionProjectionService.compileForRender(
-                configKey,
-                renderConfig.getObjectCode(),
-                renderConfig.getModelSchema(),
-                applicationId,
-                designPreview);
+        List<Map<String, Object>> compiled;
+        try {
+            compiled = processActionProjectionService.compileForRender(
+                    configKey,
+                    renderConfig.getObjectCode(),
+                    renderConfig.getModelSchema(),
+                    applicationId,
+                    designPreview);
+        }
+        catch (RuntimeException ex) {
+            // 流程草稿投影失败时不能拖垮整个 designPreview render，否则前端会回落已发布操作列
+            log.warn("[RuntimeConfigOverlay] 流程按钮投影失败, configKey={}, designPreview={}, err={}",
+                    configKey, designPreview, ex.getMessage());
+            return;
+        }
         if (compiled.isEmpty()) {
             return;
         }

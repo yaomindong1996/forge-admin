@@ -32,6 +32,7 @@ import com.mdframe.forge.starter.core.session.SessionHelper;
 import com.mdframe.forge.starter.crypto.desensitize.strategy.DesensitizeStrategyFactory;
 import com.mdframe.forge.starter.crypto.persistence.PersistentCryptoService;
 import com.mdframe.forge.starter.datascope.context.DataScopeContext;
+import com.mdframe.forge.starter.datascope.service.IFieldPermissionService;
 import com.mdframe.forge.starter.trans.spi.DictValueProvider;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -101,7 +102,8 @@ public class DynamicCrudService {
             StoredFormulaRuntime storedFormulaRuntime,
             VirtualFormulaRuntime virtualFormulaRuntime,
             LowcodeRuntimeDataSourceResolver runtimeDataSourceResolver,
-            DataAuditCaptureService dataAuditCaptureService) {
+            DataAuditCaptureService dataAuditCaptureService,
+            IFieldPermissionService fieldPermissionService) {
         this.repository = repository;
         this.configService = configService;
         this.dynamicDataScopeService = dynamicDataScopeService;
@@ -118,7 +120,8 @@ public class DynamicCrudService {
                 desensitizeStrategyFactory,
                 persistentCryptoService,
                 encryptConfigParser,
-                virtualFormulaRuntime
+                virtualFormulaRuntime,
+                fieldPermissionService
         );
         this.runtimeRelationPlanner = new DynamicCrudRuntimeRelationPlanner(repository, objectMapper);
         this.writeFieldPolicy = new DynamicCrudWriteFieldPolicy(

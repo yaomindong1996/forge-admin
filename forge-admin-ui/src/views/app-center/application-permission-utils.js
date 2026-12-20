@@ -19,6 +19,7 @@ export function normalizeRolePermission(grant = {}) {
     roleName: grant.roleName || '',
     roleKey: grant.roleKey || '',
     defaultDataScope: grant.defaultDataScope == null ? null : Number(grant.defaultDataScope),
+    customOrgSelection: Boolean(grant.customOrgSelection),
     resourceIds: uniqueIds(grant.resourceIds),
     moduleScopes: normalizeModuleScopes(grant.moduleScopes),
   }
@@ -174,6 +175,7 @@ export function buildApplicationDataScopeSettings(workspace = {}, grant = {}) {
   const normalized = normalizeRolePermission(grant)
   return {
     defaultDataScope: normalized.defaultDataScope,
+    customOrgSelection: normalized.customOrgSelection,
     modules: (workspace.objects || [])
       .filter(object => object.dataScopeReady && object.moduleCode)
       .map((object) => {

@@ -43,7 +43,7 @@ export function createUserRoles(state, runtime, workspace) {
       minWidth: 140,
     },
     {
-      title: '角色类型',
+      title: '分组',
       key: 'roleType',
       width: 110,
       render: row => renderDictTag(

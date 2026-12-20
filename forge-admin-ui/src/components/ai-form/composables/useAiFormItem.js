@@ -559,6 +559,7 @@ export function useAiFormItem(props, emit) {
         formData: props.formData,
         field,
         context: props.context,
+        remoteOptions: remoteOptions.value,
       })
 
       // 如果返回的是 Promise，需要在外部处理

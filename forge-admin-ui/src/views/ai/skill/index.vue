@@ -1,5 +1,5 @@
 <template>
-  <div class="skill-page">
+  <div class="skill-page ai-resource-page">
     <!-- 顶部工具条 -->
     <div class="tool-bar">
       <div>
@@ -565,33 +565,14 @@ async function handleAiOptimize() {
 loadList()
 </script>
 
+<style scoped src="../ai-resource-page.css"></style>
+
 <style scoped>
 .skill-page {
-  --page-bg: #f3f6fa;
-  --panel-bg: var(--bg-primary);
-  --panel-subtle: #f8fafc;
-  --panel-border: #dfe6ee;
-  --text-strong: #111827;
-  --text-body: #475569;
-  --text-muted: #64748b;
-  --accent: #0369a1;
-  --accent-soft: #eaf4fb;
-  min-height: 100%;
-  padding: 20px;
-  color: var(--text-body);
   background: radial-gradient(circle at 100% 0, rgba(14, 116, 144, 0.07), transparent 340px), var(--page-bg);
 }
 
 :global(.dark) .skill-page {
-  --page-bg: #0d1420;
-  --panel-bg: #151f2d;
-  --panel-subtle: #111a27;
-  --panel-border: #2c3a4d;
-  --text-strong: #f1f5f9;
-  --text-body: #cbd5e1;
-  --text-muted: #94a3b8;
-  --accent: #38bdf8;
-  --accent-soft: rgba(14, 165, 233, 0.12);
   background: radial-gradient(circle at 100% 0, rgba(14, 165, 233, 0.08), transparent 360px), var(--page-bg);
 }
 

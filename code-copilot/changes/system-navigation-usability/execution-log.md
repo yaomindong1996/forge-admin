@@ -100,3 +100,26 @@ node --max-old-space-size=8192 node_modules/vite/bin/vite.js build。
 - 截图 /private/tmp/forge-workbench-menu-state.png；本轮标签 15 已关闭，临时 Vite PID 57268 已 Ctrl+C 停止，
   3032 无监听，没有停止其它服务。
   用户 .DS_Store 与 main 工作区 .ci-tools/ 保留，不纳入提交；仅本轮源码、回归测试和文档合入 main。
+
+## T06–T07 2026-12-04 菜单管理工作台
+
+- `git fetch --no-tags origin` 后本地 `main` 与 `origin/main` 均为 `821c0bd11`。菜单目录、工具栏、表格和编辑抽屉分别拆出。默认显示当前目录的直属资源，筛选时查询当前子树。每行留下「编辑」与更多操作。
+- Node v20.19.0 下对变更的 Vue、JS 和测试文件运行 `npm run lint:fix`。`npm run test` 的菜单工作台、菜单数据整理、系统页组件契约和角色导航四个文件共 43 项通过，新增用例覆盖目录搜索展开、排序只提交一次、单项移动精确传长 ID 和客户端切换请求顺序。
+- `npm run build -- --outDir /private/tmp/forge-menu-workbench.gJBsHQ/admin-dist-verified` 通过，耗时 48.02 秒。`git diff --check` 和 `python3 scripts/quality-gate.py check --changed-only --allow-stale` 通过。全仓质量门禁仍报告改动范围外的新增或变重条目与过期基线。
+- 使用 ego-browser 打开本机 `127.0.0.1:4328` 的实际菜单页和 AiForm，在示例数据上点通四个客户端、目录搜索、显示状态筛选、批量取消选择、详情转编辑、同页保存回显、新增、排序、显隐、单项和批量移动、删除确认与取消。操作期间页面地址稳定。样例变更已复位，未访问真实资源写接口。
+- 1024×690 下验证树和列表分别滚动以及表头吸顶。390×800 下页面与列表无横向溢出，编辑抽屉宽 390px，保存栏在视口内。桌面表格实测每行两个操作入口。本机 4328 端口保留示例预览，服务 PID 为 88582。截图 `forge-menu-workbench.png` 保存于本轮可视化目录。
+
+## T08 2026-12-04 左侧目录快捷操作
+
+- 左树节点接入新增、编辑、显隐和删除快捷入口，三点菜单接入新增同级、移动、查看详情等操作。浏览器验证发现无已保存宽度时组件把缺失值转成 0，导致左栏按最小宽度渲染。修正后默认目录宽度为配置的 316px，保留保存过的设置。
+- 相关 Vue 与 JS 文件 `npm run lint:fix` 通过。四个相关 Vitest 文件全部通过，共 49 项。覆盖顶级、同级和下级归属，延迟编辑请求与新增抽屉隔离，左树筛选时保留完整子资源校验，以及宽度回读。
+- `npm run build -- --outDir /private/tmp/forge-menu-workbench.gJBsHQ/admin-dist-directory-width` 通过，耗时 57.59 秒。`git diff --check` 及 `python3 scripts/quality-gate.py check --changed-only --allow-stale` 通过。全仓检查仍有改动范围外的既有条目与过期基线。
+- 在独立样例数据上实际验证了从左侧新增顶级、同级和下级、编辑其它目录节点、显隐及删除。筛选只留下父菜单时，仍拦截含两个子资源的删除。右侧目录在编辑保存后保持原位。320px 视口下快捷入口与三点菜单均处于可视范围，页面无横向溢出。
+- 预览保留在 `127.0.0.1:4328`，本轮专用样例已复位。截图 `forge-menu-directory-actions.png` 保存于本轮可视化目录。
+
+## 2026-12-04 菜单管理提交前复验
+
+- 从 `821c0bd11` 导出 Admin UI，在临时副本叠加本次菜单文件，复用已安装的依赖。用 Node v20.19.0 执行 `npm run lint:fix`，整理一处菜单刷新按钮的 CSS 格式。
+- `npm run test -- src/views/system/__tests__/menu-workspace.spec.js src/views/system/__tests__/menu-interaction-utils.spec.js src/views/system/__tests__/system-management-ui-contract.spec.js src/views/system/__tests__/role-permission-navigation.spec.js` 共 47 项通过。
+- 补齐副本中构建依赖的发行脚本、POM 和客户端版本清单后，`npm run build -- --outDir /private/tmp/forge-menu-commit.hCGGO7/dist` 成功，耗时 40.33 秒。
+- `git diff --check` 在菜单提交范围内通过，`python3 scripts/quality-gate.py check --changed-only --allow-stale` 通过。真实租户接口仍以 T08 的本地示例交互验证为边界。本轮没有启动额外服务。

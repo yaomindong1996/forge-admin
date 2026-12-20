@@ -17,6 +17,8 @@ export const useAppStore = defineStore('app', {
     appearanceOpen: false, // 跨布局切换时保留设置面板，不写入会话缓存。
     isDark: useDark(),
     layout: normalizeLayout(import.meta.env.VITE_DEFAULT_LAYOUT || defaultLayout),
+    // 个人在布局面板里改过布局后，刷新仍保留；恢复租户外观或重新登录时清掉。
+    layoutSessionOverride: false,
     primaryColor: defaultPrimaryColor,
     naiveThemeOverrides: cloneConfig(naiveThemeOverrides),
     selectedTopMenuId: null, // 当前选中的顶部菜单ID
@@ -35,6 +37,10 @@ export const useAppStore = defineStore('app', {
     },
     setLayout(v) {
       this.layout = normalizeLayout(v)
+    },
+    chooseLayout(v) {
+      this.setLayout(v)
+      this.layoutSessionOverride = true
     },
     setPrimaryColor(color) {
       this.primaryColor = color
@@ -56,9 +62,13 @@ export const useAppStore = defineStore('app', {
     setSelectedTopMenuId(id) {
       this.selectedTopMenuId = id
     },
-    restoreTenantAppearance(config) {
+    restoreTenantAppearance(config, options = {}) {
       // 仅恢复本会话外观，不调用租户切换，不触碰权限或保存配置。
-      this.setLayout(config?.systemLayout || defaultLayout)
+      // 刷新时若用户已选过布局，只回租户配色，不把会话布局盖回租户默认。
+      if (options.applyLayout !== false) {
+        this.setLayout(config?.systemLayout || defaultLayout)
+        this.layoutSessionOverride = false
+      }
       this.themeConfig = readTenantAppearance(config)
       this.setThemeConfig(this.themeConfig)
     },
@@ -70,6 +80,7 @@ export const useAppStore = defineStore('app', {
       const preserveAppearance = options?.preserveAppearance === true
       this.appearanceOpen = false
       this.selectedTopMenuId = null
+      this.layoutSessionOverride = false
       // 登录成功清理会话时保留登录页已套好的租户色，避免按钮先闪默认蓝再跳回主题色。
       if (preserveAppearance)
         return
@@ -121,7 +132,7 @@ export const useAppStore = defineStore('app', {
   persist: {
     key: `${import.meta.env.VITE_TENANT || 'default'}_app`,
     // 配色不落会话：永久以租户管理为准；布局抽屉内改色只作用于当前内存，刷新后回租户默认。
-    pick: ['collapsed', 'layout'],
+    pick: ['collapsed', 'layout', 'layoutSessionOverride'],
     storage: sessionStorage,
   },
 })

@@ -1,12 +1,12 @@
 <template>
   <!-- 恢复动作仅针对当前会话，系统初始配色与租户外观明确分离 -->
   <div class="appearance-restore-actions">
-    <n-button @click="restoreTenant">
+    <n-button secondary @click="restoreTenant">
       恢复租户外观
     </n-button>
     <n-popconfirm @positive-click="restoreSystem">
       <template #trigger>
-        <n-button text class="restore-system-trigger">
+        <n-button type="primary">
           恢复系统配色
         </n-button>
       </template>
@@ -33,13 +33,10 @@ function restoreSystem() {
 <style scoped>
 .appearance-restore-actions {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
-}
-.restore-system-trigger {
-  color: var(--text-tertiary);
-  font-size: 12px;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
 }
 </style>

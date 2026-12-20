@@ -23,6 +23,7 @@ import org.springframework.core.annotation.Order;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Method;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -102,8 +103,11 @@ public class ForgeCacheAspect {
             }
         }
         Object result = joinPoint.proceed();
-        afterCommit(annotation.cacheName(), "写入", () ->
-                cacheManager.put(invocation.definition(), key.get(), result));
+        // 空集合不落缓存：避免租户引导前的 miss 把 [] 毒化，引导补数后仍长期命中空结果。
+        if (!isEmptyCacheValue(result)) {
+            afterCommit(annotation.cacheName(), "写入", () ->
+                    cacheManager.put(invocation.definition(), key.get(), result));
+        }
         return result;
     }
 
@@ -114,6 +118,9 @@ public class ForgeCacheAspect {
             return result;
         }
         try {
+            if (isEmptyCacheValue(result)) {
+                return result;
+            }
             Invocation invocation = invocation(joinPoint, annotation.cacheName());
             Optional<String> key = keyResolver.resolve(
                     invocation.method(), joinPoint.getTarget(), joinPoint.getArgs(), annotation.key(),
@@ -168,6 +175,25 @@ public class ForgeCacheAspect {
         Method method = AopUtils.getMostSpecificMethod(signatureMethod, joinPoint.getTarget().getClass());
         CacheDefinition definition = definitionResolver.resolve(joinPoint.getTarget().getClass(), cacheName);
         return new Invocation(method, definition);
+    }
+
+    static boolean isEmptyCacheValue(Object value) {
+        if (value == null) {
+            return true;
+        }
+        if (value instanceof Collection<?> collection) {
+            return collection.isEmpty();
+        }
+        if (value instanceof Map<?, ?> map) {
+            return map.isEmpty();
+        }
+        if (value instanceof Optional<?> optional) {
+            return optional.isEmpty();
+        }
+        if (value.getClass().isArray()) {
+            return Array.getLength(value) == 0;
+        }
+        return false;
     }
 
     /**

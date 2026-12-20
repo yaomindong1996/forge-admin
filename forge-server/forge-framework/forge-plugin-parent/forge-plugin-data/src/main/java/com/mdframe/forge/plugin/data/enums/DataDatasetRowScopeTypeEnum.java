@@ -13,7 +13,8 @@ public enum DataDatasetRowScopeTypeEnum {
     ORG_AND_CHILD(4, "本组织及子组织数据"),
     SELF(5, "本人数据"),
     TENANT_ALL_LEGACY(6, "租户全部数据"),
-    REGION(7, "本行政区划数据");
+    REGION(7, "本行政区划数据"),
+    CUSTOM(8, "自定义组织");
 
     private final Integer code;
 

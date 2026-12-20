@@ -34,14 +34,14 @@
         <n-tab-pane name="login">
           <template #tab>
             <div class="tab-header">
-              <i class="i-material-symbols:login tab-icon" />
+              <i class="tab-icon i-material-symbols:login" />
               <span>登录配置</span>
             </div>
           </template>
           <div class="config-section">
             <div class="section-header">
               <div class="section-title">
-                <i class="i-material-symbols:login section-icon" />
+                <i class="section-icon i-material-symbols:login" />
                 登录配置
               </div>
               <div class="section-desc">
@@ -125,6 +125,7 @@
                     </div>
                     <div class="config-help">
                       打开后，Gitee 登录会校验仓库 Star，新用户进入隔离体验租户。关闭后仍可用账号密码登录。
+                      协作连接里 Gitee OAuth scope 须含 <code>user_info,projects</code>，与开放平台勾选一致；改 scope 后用户需重新授权。
                     </div>
                   </div>
                   <n-switch v-model:value="configForms.login.giteeCommunityEnabled" />
@@ -136,7 +137,7 @@
                       要求仓库 Star
                     </div>
                     <div class="config-help">
-                      未点 Star 的 Gitee 账号不能登录，也不会自动建号。
+                      未点 Star 的 Gitee 账号不能登录，也不会自动建号。Star 列表接口依赖 projects 权限。
                     </div>
                   </div>
                   <n-switch v-model:value="configForms.login.giteeCommunityRequireStar" />
@@ -187,7 +188,7 @@
                       官网交流群看板地址
                     </div>
                     <div class="config-help">
-                      填 website 公开接口（须含生产网关前缀）。示例：https://你的域名/forge-official-api/api/community/wechat-groups。配置后登录页优先展示官网「当前开放群」与历史满员群；拉取失败再回退下方本地二维码。
+                      填 website 公开接口（须含生产网关前缀）。示例：https://你的域名/forge-official-api/api/community/wechat-groups。配置后登录页优先展示官网公众号/开放群；拉取失败再回退下方本地二维码。固定验证码与公众号二维码在 Website「微信交流群」页配置。
                     </div>
                   </div>
                   <n-input
@@ -254,15 +255,18 @@
                 <div v-if="configForms.login.groupQrcodeEnabled" class="config-item">
                   <div class="config-label">
                     <i class="i-material-symbols:password-outline" />
-                    群验证码
+                    群验证码（本地回退）
                   </div>
                   <n-input
                     v-model:value="configForms.login.groupCaptchaCode"
                     type="password"
                     show-password-on="click"
-                    placeholder="固定码，管理员定期更新"
+                    placeholder="官网看板可达时以 Website「固定验证码」为准"
                     class="config-input"
                   />
+                  <div class="config-help" style="margin-top: 6px;">
+                    已配置官网看板地址时，优先校验 Website 后台「微信交流群 → 社区登录验证码」；仅官网不可达时才用此处本地码。
+                  </div>
                 </div>
                 <div v-if="configForms.login.groupQrcodeEnabled" class="config-item full-width">
                   <div class="config-label">
@@ -459,14 +463,14 @@
         <n-tab-pane name="security">
           <template #tab>
             <div class="tab-header">
-              <i class="i-material-symbols:security tab-icon" />
+              <i class="tab-icon i-material-symbols:security" />
               <span>安全配置</span>
             </div>
           </template>
           <div class="config-section">
             <div class="section-header">
               <div class="section-title">
-                <i class="i-material-symbols:security section-icon" />
+                <i class="section-icon i-material-symbols:security" />
                 安全配置
               </div>
               <div class="section-desc">
@@ -518,13 +522,6 @@
                 </div>
                 <div class="config-item">
                   <div class="config-label">
-                    <i class="i-material-symbols:header-outline" />
-                    读取Header Token
-                  </div>
-                  <n-switch v-model:value="configForms.security.saToken.isReadHeader" />
-                </div>
-                <div class="config-item">
-                  <div class="config-label">
                     <i class="i-material-symbols:cookie-outline" />
                     读取Cookie Token
                   </div>
@@ -532,17 +529,10 @@
                 </div>
                 <div class="config-item">
                   <div class="config-label">
-                    <i class="i-material-symbols:tag-outline" />
-                    Token前缀
+                    <i class="i-material-symbols:header-outline" />
+                    会话认证请求头
                   </div>
-                  <n-input v-model:value="configForms.security.saToken.tokenPrefix" class="config-input-full" />
-                </div>
-                <div class="config-item">
-                  <div class="config-label">
-                    <i class="i-material-symbols:label-outline" />
-                    Token名称
-                  </div>
-                  <n-input v-model:value="configForms.security.saToken.tokenName" class="config-input-full" />
+                  <n-input value="Authorization: Bearer <token>" readonly class="config-input-full" />
                 </div>
               </div>
             </div>
@@ -638,7 +628,7 @@
         <n-tab-pane name="crypto">
           <template #tab>
             <div class="tab-header">
-              <i class="i-material-symbols:lock tab-icon" />
+              <i class="tab-icon i-material-symbols:lock" />
               <span>加解密配置</span>
               <DictTag
                 :options="enableDisableOptions"
@@ -652,7 +642,7 @@
           <div class="config-section">
             <div class="section-header">
               <div class="section-title">
-                <i class="i-material-symbols:lock section-icon" />
+                <i class="section-icon i-material-symbols:lock" />
                 加解密配置
               </div>
               <div class="section-desc">
@@ -773,14 +763,14 @@
         <n-tab-pane name="auth">
           <template #tab>
             <div class="tab-header">
-              <i class="i-material-symbols:key tab-icon" />
+              <i class="tab-icon i-material-symbols:key" />
               <span>认证配置</span>
             </div>
           </template>
           <div class="config-section">
             <div class="section-header">
               <div class="section-title">
-                <i class="i-material-symbols:key section-icon" />
+                <i class="section-icon i-material-symbols:key" />
                 认证配置
               </div>
               <div class="section-desc">
@@ -1074,10 +1064,7 @@ const configForms = ref({
       isConcurrent: false,
       isShare: false,
       isReadBody: true,
-      isReadHeader: true,
       isReadCookie: false,
-      tokenPrefix: 'Bearer',
-      tokenName: 'Authorization',
     },
     passwordPolicy: {
       minLength: 8,

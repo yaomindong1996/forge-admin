@@ -12,7 +12,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import draggable from 'vuedraggable'
-import { useListDesignerStore } from '@/store'
+import { useListDesignerStore } from '@/store/modules/designer/listDesigner'
 import {
   alignOptions,
   buildCrudFieldListPatch,

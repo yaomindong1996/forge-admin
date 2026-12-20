@@ -83,7 +83,7 @@
 
 <script setup>
 import { computed, inject, ref } from 'vue'
-import { useFormDesignerStore } from '@/store'
+import { useFormDesignerStore } from '@/store/modules/designer/formDesigner'
 import {
   resolveChildTableRelationKey,
   safeKey,

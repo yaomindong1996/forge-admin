@@ -295,8 +295,9 @@ export function applyForgeFormDesignerPagePart1(props, emit, expose) {
       emit('moreSelect', key)
   }
 
-  /** 打开预览并触发浏览器打印，像 Word 一样输出当前表单设计稿 */
+  /** 打开预览并触发浏览器打印：轻量版 = AiForm 只读 + 打印 CSS + 基础纸型设置 */
   function openPrintPreview() {
+    previewMode.value = 'detail'
     previewDialogVisible.value = true
     nextTick(() => {
       setTimeout(() => window.print(), 400)
@@ -792,6 +793,9 @@ export function applyForgeFormDesignerPagePart1(props, emit, expose) {
       return componentKey
     if (isCrudRuntimeComponent(componentKey))
       return 'AiCrudPage'
+    // 挂件/未接入布局：显式标 widget，预览走 PageWidgetRenderer，避免落成「空 input」
+    if (isPageWidgetComponentKey(componentKey))
+      return 'widget'
     return ''
   }
 
@@ -832,11 +836,16 @@ export function applyForgeFormDesignerPagePart1(props, emit, expose) {
           }
         : {}),
       children,
-      ...(isWidget ? { fieldBinding: { ...(component.fieldBinding || {}), mode: component.fieldBinding?.mode || 'virtual' } } : {}),
+      ...(isWidget
+        ? {
+            nodeType: 'widget',
+            fieldBinding: { ...(component.fieldBinding || {}), mode: component.fieldBinding?.mode || 'virtual' },
+          }
+        : {}),
     }
     if (nodeType) {
       result.nodeType = nodeType
-      if (nodeType !== 'field') {
+      if (nodeType !== 'field' && nodeType !== 'widget') {
         delete result.field
         delete result.prop
         delete result.path

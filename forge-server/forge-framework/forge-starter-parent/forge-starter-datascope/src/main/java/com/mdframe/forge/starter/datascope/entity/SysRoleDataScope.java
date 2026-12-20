@@ -37,6 +37,11 @@ public class SysRoleDataScope implements Serializable {
      * 组织ID
      */
     private Long orgId;
+
+    /**
+     * 管理员已确认该组织选择，数据集兼容模式可使用此范围。
+     */
+    private Integer explicitSelection;
     
     /**
      * 创建时间

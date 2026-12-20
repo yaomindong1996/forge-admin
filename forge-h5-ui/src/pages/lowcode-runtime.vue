@@ -108,7 +108,7 @@
           />
         </template>
         <LowcodeRuntimeFooter
-          v-if="!hasComposedBottomBar" :mode="mode" :saving="saving" :can-edit="canEdit"
+          v-if="!hasComposedBottomBar" :mode="mode" :saving="saving" :can-edit="canEdit" :can-save="canSave"
           @cancel="goList" @save="save" @edit="openEdit" @flow-action="runDocumentFlowAction"
         />
       </template>
@@ -140,7 +140,7 @@
           @child-toolbar-action="payload => handleToolbarAction(payload.action, payload.child)"
         />
         <LowcodeRuntimeFooter
-          v-if="!hasConfiguredBottomBar" :mode="mode" :saving="saving" :can-edit="canEdit"
+          v-if="!hasConfiguredBottomBar" :mode="mode" :saving="saving" :can-edit="canEdit" :can-save="canSave"
           @cancel="goList" @save="save" @edit="openEdit" @flow-action="runDocumentFlowAction"
         />
       </template>
@@ -176,7 +176,7 @@
         />
 
         <LowcodeRuntimeFooter
-          :mode="mode" :saving="saving" :can-edit="canEdit"
+          :mode="mode" :saving="saving" :can-edit="canEdit" :can-save="canSave"
           @cancel="goList" @save="save" @edit="openEdit" @flow-action="runDocumentFlowAction"
         />
       </template>
@@ -235,7 +235,7 @@ const {
   searchExpanded, bottomActionLoading, formDesignerSchema, runtimePageZones, hasComposedPageZones,
   mainFields, mainNodes, searchFields, visibleColumns, hasPageSections, pageSections, flowInteraction,
   bottomBar, fieldLinkages, allChildren, visibleChildren, currentFlowNodeKey, currentFlowTaskId,
-  currentProcessInstanceId, hasConfiguredBottomBar, canEdit, pageChrome,
+  currentProcessInstanceId, hasConfiguredBottomBar, canEdit, canSave, pageChrome,
 } = storeToRefs(runtimeStore)
 const { routeQuery, searchData, mainData, childData, dictOptions } = runtimeStore
 const pageSize = runtimeStore.pageSize
@@ -375,6 +375,7 @@ function runtimeZoneActions(zone = {}) {
   return source
     .map(action => typeof action === 'string' ? resolveActionDefinition(config.value, { actionCode: action }) : resolveActionDefinition(config.value, action))
     .filter(action => action && actionVisible(action, mainData))
+    .filter(action => canSave.value || String(action.type).toLowerCase() !== 'save')
     .map(action => resolveActionPermission(action, authStore.permissions))
     .filter(Boolean)
 }
@@ -417,7 +418,7 @@ function goBack() {
 
 function openCreate() { runtimeStore.openCreate(); initializeForm() }
 function openDetail(row) { runtimeStore.openDetail(row); loadDetail(currentId.value).catch(handleError) }
-function openEdit() { runtimeStore.openEdit() }
+function openEdit() { if (canEdit.value) runtimeStore.openEdit() }
 function goList() { runtimeStore.goList(); loadList().catch(handleError) }
 function changePage(delta) { runtimeStore.changePage(delta); loadList().catch(handleError) }
 function toggleSearch() { runtimeStore.toggleSearch() }
@@ -428,6 +429,8 @@ async function save() {
 function runDocumentFlowAction(button) { return documentFlow.run(button) }
 
 async function persistRecord({ validate = true, navigate = true, notify = true, requireRecordId = false } = {}) {
+  if (!canSave.value)
+    return null
   if (validate && !validateForms())
     return null
   saving.value = true

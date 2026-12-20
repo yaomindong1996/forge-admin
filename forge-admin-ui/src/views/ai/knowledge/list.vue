@@ -1,5 +1,5 @@
 <template>
-  <div class="ai-knowledge-page">
+  <div class="ai-knowledge-page ai-resource-page">
     <div class="kb-layout">
       <!-- 左侧：知识库列表 -->
       <aside class="kb-list-panel">
@@ -597,4 +597,5 @@ export default {
 }
 </script>
 
+<style scoped src="../ai-resource-page.css"></style>
 <style scoped src="./knowledgeList.css"></style>

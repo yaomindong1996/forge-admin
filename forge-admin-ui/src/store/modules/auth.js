@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { useAppStore, usePermissionStore, useRouterStore, useTabStore, useTenantStore, useUserStore } from '@/store'
+import { useDictStore } from '@/stores/system/dictStore'
 import { resetKeyExchange } from '@/utils/crypto'
 import { resetSessionKeepalive } from '@/utils/http/session-keepalive'
 import { lStorage } from '@/utils/storage'
@@ -78,6 +79,7 @@ export const useAuthStore = defineStore('auth', {
       resetTabs()
       // 重置租户配置和账号相关的布局状态
       clearTenantConfig()
+      useDictStore().clear()
       // 登录成功（resetAuth=false）保留当前外观：登录页已按租户主题着色，
       // 若此处先 reset 成默认色，会在拉菜单/租户配置完成前闪一下系统蓝。
       appStore.resetAccountState({ preserveAppearance: !resetAuth })

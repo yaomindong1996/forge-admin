@@ -6,6 +6,10 @@ import { request } from '@/utils'
 
 const BASE = '/employee'
 
+export function getEmployeeExportAvailability() {
+  return request.get(`${BASE}/export/availability`, { needTip: false })
+}
+
 /** 分页查询 */
 export function getEmployeePage(params) {
   return request.get(`${BASE}/page`, { params })

@@ -20,6 +20,7 @@ import com.mdframe.forge.plugin.system.service.ISysResourceService;
 import com.mdframe.forge.starter.core.session.LoginUser;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import com.mdframe.forge.starter.datascope.mapper.SysDataScopeConfigMapper;
+import com.mdframe.forge.starter.datascope.mapper.SysRoleDataScopeMapper;
 import com.mdframe.forge.starter.datascope.mapper.SysRoleModuleDataScopeMapper;
 import com.mdframe.forge.starter.datascope.service.IDataScopeService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -210,6 +211,7 @@ class SysRoleServiceImplBindResourcesTest {
                     userTenantMapper,
                     resourceMapper,
                     dataScopeConfigMapper,
+                    mock(SysRoleDataScopeMapper.class),
                     roleModuleDataScopeMapper,
                     dataScopeService,
                     resourceService);

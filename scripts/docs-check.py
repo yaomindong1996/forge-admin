@@ -22,7 +22,7 @@ SCOPED_FILES = (
     "CLAUDE.md",
     "CONTEXT.md",
     "CONTEXT-MAP.md",
-    "AGENT_READY_ASSESSMENT.md",
+    "docs/architecture/agent-ready-assessment.md",
 )
 SCOPED_DIR_PREFIXES = (
     "docs/guides/",

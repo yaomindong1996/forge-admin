@@ -1,121 +1,18 @@
 /**
  * 四向锚点连线：支持手动 dock（边上任意点）+ 用户拐点（自由折线）。
  */
-import { resolveDockPoints } from './edge-dock.js'
+import { resolveDockPoints, sideCenterDock } from './edge-dock.js'
+import { returnDockSide, routeBetweenDocks } from './edge-route.js'
 
-function route(start, end, offset = 0) {
-  const sameX = Math.abs(start.x - end.x) < 1
-  const sameY = Math.abs(start.y - end.y) < 1
-  if (sameX || sameY) {
-    return {
-      type: 'straight',
-      points: [
-        { x: start.x, y: start.y },
-        { x: end.x, y: end.y },
-      ],
-    }
-  }
-
-  const verticalStart = start.side === 'top' || start.side === 'bottom'
-  const verticalEnd = end.side === 'top' || end.side === 'bottom'
-
-  if (verticalStart && verticalEnd) {
-    const midY = (start.y + end.y) / 2 + offset
-    return {
-      type: 'orthogonal',
-      points: [
-        { x: start.x, y: start.y },
-        { x: start.x, y: midY },
-        { x: end.x, y: midY },
-        { x: end.x, y: end.y },
-      ],
-    }
-  }
-
-  if (!verticalStart && !verticalEnd) {
-    const midX = (start.x + end.x) / 2 + offset
-    return {
-      type: 'orthogonal',
-      points: [
-        { x: start.x, y: start.y },
-        { x: midX, y: start.y },
-        { x: midX, y: end.y },
-        { x: end.x, y: end.y },
-      ],
-    }
-  }
-
-  if (verticalStart) {
-    return {
-      type: 'orthogonal',
-      points: [
-        { x: start.x, y: start.y },
-        { x: start.x, y: end.y },
-        { x: end.x, y: end.y },
-      ],
-    }
-  }
-  return {
-    type: 'orthogonal',
-    points: [
-      { x: start.x, y: start.y },
-      { x: end.x, y: start.y },
-      { x: end.x, y: end.y },
-    ],
-  }
-}
-
-/**
- * 接入结束节点顶边：始终从上方落入，禁止从侧面/底下绕一圈再抬头。
- */
-function routeToEndTop(start, end) {
-  const approachY = end.y - 32
-  const sameX = Math.abs(start.x - end.x) < 1
-
-  if (sameX) {
-    // 已在正上方或正下方：竖直接入；若在下方先抬到 approach 再落下
-    if (start.y <= end.y) {
-      return {
-        type: 'straight',
-        points: [
-          { x: start.x, y: start.y },
-          { x: end.x, y: end.y },
-        ],
-      }
-    }
-    return {
-      type: 'orthogonal',
-      points: [
-        { x: start.x, y: start.y },
-        { x: start.x, y: approachY },
-        { x: end.x, y: approachY },
-        { x: end.x, y: end.y },
-      ],
-    }
-  }
-
-  // 起点已在顶边之上：横移到顶心正上再竖直落下
-  if (start.y <= approachY) {
-    return {
-      type: 'orthogonal',
-      points: [
-        { x: start.x, y: start.y },
-        { x: end.x, y: start.y },
-        { x: end.x, y: end.y },
-      ],
-    }
-  }
-
-  // 起点偏下或侧面齐平：先抬到顶边上方，再横移，再落入（避免绕底）
-  return {
-    type: 'orthogonal',
-    points: [
-      { x: start.x, y: start.y },
-      { x: start.x, y: approachY },
-      { x: end.x, y: approachY },
-      { x: end.x, y: end.y },
-    ],
-  }
+function routeDocks(source, target, opts) {
+  const automaticDock = opts.reverse ? sideCenterDock(returnDockSide(source, target)) : null
+  return resolveDockPoints(
+    source,
+    target,
+    opts.sourceDock || automaticDock,
+    opts.targetDock || automaticDock,
+    { endTarget: Boolean(opts.endTarget) },
+  )
 }
 
 /**
@@ -126,19 +23,9 @@ function routeToEndTop(start, end) {
 export function buildOrthogonalPath(source, target, opts = {}) {
   if (!source || !target)
     return { points: [], type: 'orthogonal' }
-  const endTarget = Boolean(opts.endTarget)
-  const { start, end } = resolveDockPoints(
-    source,
-    target,
-    opts.sourceDock,
-    opts.targetDock,
-    { endTarget },
-  )
-  // 结束节点：一律从上方落入顶心，避免侧面齐平横穿或绕底抬头
-  if (endTarget)
-    return routeToEndTop(start, { ...end, side: 'top' })
-  const lane = Number(opts.lane) || 0
-  return route(start, end, lane * 14)
+  const { start, end } = routeDocks(source, target, opts)
+  const points = routeBetweenDocks(start, end, source, target, opts)
+  return { points, type: points.length === 2 ? 'straight' : 'orthogonal' }
 }
 
 /**
@@ -147,13 +34,7 @@ export function buildOrthogonalPath(source, target, opts = {}) {
 export function buildPathWithWaypoints(source, target, waypoints = [], opts = {}) {
   if (!source || !target)
     return { points: [], type: 'orthogonal' }
-  const { start, end } = resolveDockPoints(
-    source,
-    target,
-    opts.sourceDock,
-    opts.targetDock,
-    { endTarget: Boolean(opts.endTarget) },
-  )
+  const { start, end } = routeDocks(source, target, opts)
   const bends = waypoints
     .filter(p => Number.isFinite(p?.x) && Number.isFinite(p?.y))
     .map(p => ({ x: Number(p.x), y: Number(p.y) }))

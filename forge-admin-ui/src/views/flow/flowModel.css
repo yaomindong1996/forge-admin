@@ -313,6 +313,12 @@
   background: var(--bg-secondary);
 }
 
+.flow-design-modal-shell :deep(.designer-async-loader) {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+
 .flow-design-modal-shell :deep(.model-design-page) {
   flex: 1;
   width: 100%;

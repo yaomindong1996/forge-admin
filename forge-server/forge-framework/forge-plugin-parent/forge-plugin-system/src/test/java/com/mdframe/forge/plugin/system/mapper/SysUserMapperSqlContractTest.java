@@ -35,15 +35,13 @@ class SysUserMapperSqlContractTest {
         String page = statement(xml, "selectUserPage");
         String export = statement(xml, "selectExportList");
 
-        // 非租户视图：用户类型升序优先（0 系统管理员、1 租户管理员在前），再按创建时间倒序
+        // 排序、显示和筛选共用同一个生效用户类型。
         for (String query : new String[] { page, export }) {
-            assertTrue(query.contains("ORDER BY u.user_type, u.create_time DESC"),
-                    "user list must sort by user_type (admin types first) before create_time");
-            // 租户视图：排序口径必须与 user_type 显示列一致（租户管理员来自 sut_current.member_type）
-            assertTrue(query.contains(
-                    "ORDER BY CASE WHEN u.user_type = 0 THEN 0 WHEN sut_current.member_type = 1 THEN 1 ELSE 2 END"),
-                    "tenant view must sort with the same user_type expression as displayed");
+            assertTrue(query.contains("ORDER BY <include refid=\"Effective_User_Type\" />, u.create_time DESC"),
+                    "user list must sort with the same effective user_type expression as displayed");
         }
+        assertTrue(xml.contains("<include refid=\"Effective_User_Type\" /> AS user_type"));
+        assertTrue(xml.contains("<include refid=\"Effective_User_Type\" /> = #{query.userType}"));
     }
 
     private String statement(String xml, String id) {

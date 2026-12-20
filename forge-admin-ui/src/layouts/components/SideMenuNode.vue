@@ -1,209 +1,82 @@
 <template>
   <div
     class="forge-side-menu-node"
-    :class="[
-      `forge-side-menu-node--level-${level}`,
-      {
-        'is-active': isSelfActive,
-        'is-child-active': isChildActive,
-        'is-expanded': isExpanded,
-        'has-children': hasChildItems,
-      },
-    ]"
+    :class="{ 'is-active': isCurrent, 'is-trail': isOnTrail, 'is-expanded': isExpanded }"
+    :style="{ '--menu-level': level }"
   >
-    <NPopover
-      v-if="hasChildItems && collapsed"
-      v-model:show="flyoutVisible"
-      trigger="click"
-      placement="right-start"
-      :show-arrow="false"
-      :overlap="false"
-      style="padding: 0"
-      content-class="forge-side-menu-popover-content"
-      content-style="padding: 0; border-radius: 8px; overflow: hidden;"
-    >
-      <template #trigger>
-        <button
-          class="forge-side-menu-item"
-          type="button"
-          :title="collapsedTitle"
-          :style="itemStyle"
-          :aria-current="isSelfActive ? 'page' : undefined"
-          aria-haspopup="menu"
-        >
-          <span class="forge-side-menu-icon">
-            <component :is="item.icon" v-if="item.icon" />
-            <span
-              v-if="badgeText && collapsed"
-              class="forge-side-menu-badge is-corner"
-              :class="`tone-${badgeTone}`"
-            >{{ badgeText }}</span>
-          </span>
-          <span class="forge-side-menu-label">{{ item.label }}</span>
-          <span
-            v-if="badgeText && !collapsed"
-            class="forge-side-menu-badge"
-            :class="`tone-${badgeTone}`"
-          >{{ badgeText }}</span>
-          <span class="forge-side-menu-arrow">
-            <i class="i-material-symbols:keyboard-arrow-down-rounded" />
-          </span>
-        </button>
-      </template>
-
-      <div class="forge-side-menu-flyout" role="menu">
-        <div class="forge-side-menu-flyout-title">
-          {{ item.label }}
-        </div>
-        <button
-          v-for="child in flyoutItems"
-          :key="child.key"
-          class="forge-side-menu-flyout-item"
-          :class="{ 'is-active': normalizeKey(child.key) === normalizeKey(activeKey) }"
-          type="button"
-          role="menuitem"
-          @click="handleFlyoutSelect(child)"
-        >
-          <span v-if="child.icon" class="forge-side-menu-flyout-icon">
-            <component :is="child.icon" />
-          </span>
-          <span class="forge-side-menu-flyout-label">{{ child.flyoutLabel || child.label }}</span>
-          <span
-            v-if="child.badgeText"
-            class="forge-side-menu-badge"
-            :class="`tone-${child.badgeTone || 'muted'}`"
-          >{{ child.badgeText }}</span>
-        </button>
-      </div>
-    </NPopover>
-
+    <!-- 折叠目录使用可键盘访问的浮层，展开目录在原位开合 -->
+    <CollapsedSideMenuGroup
+      v-if="hasChildren && collapsed" :item="item" :current="isCurrent"
+      :active-key="trailKeys.at(-1)" @select="select"
+    />
     <button
-      v-else
-      class="forge-side-menu-item"
-      type="button"
-      :title="collapsedTitle"
-      :style="itemStyle"
-      :aria-current="isSelfActive ? 'page' : undefined"
-      :aria-expanded="hasChildItems ? String(isExpanded) : undefined"
-      @click="$emit('select', item)"
+      v-else class="forge-side-menu-item" type="button" :title="accessibleTitle"
+      :aria-label="collapsed ? accessibleTitle : undefined"
+      :aria-current="isCurrent ? (hasChildren ? 'true' : 'page') : undefined"
+      :aria-expanded="hasChildren ? isExpanded : undefined" :data-menu-current="isCurrent || undefined"
+      @click="handleClick"
     >
+      <span v-if="isCurrent" class="forge-side-menu-selection" aria-hidden="true" />
       <span class="forge-side-menu-icon">
         <component :is="item.icon" v-if="item.icon" />
-        <span
-          v-if="badgeText && collapsed"
-          class="forge-side-menu-badge is-corner"
-          :class="`tone-${badgeTone}`"
-        >{{ badgeText }}</span>
+        <i v-else :class="hasChildren ? 'i-lucide:folder' : 'i-lucide:file-text'" aria-hidden="true" />
+        <span v-if="collapsed && item.badgeText" class="forge-side-menu-badge is-corner" :class="badgeClass">
+          {{ item.badgeText }}
+        </span>
       </span>
-      <span class="forge-side-menu-label">{{ item.label }}</span>
-      <span
-        v-if="badgeText && !collapsed"
-        class="forge-side-menu-badge"
-        :class="`tone-${badgeTone}`"
-      >{{ badgeText }}</span>
-      <span v-if="hasChildItems" class="forge-side-menu-arrow">
-        <i class="i-material-symbols:keyboard-arrow-down-rounded" />
-      </span>
+      <template v-if="!collapsed">
+        <span class="forge-side-menu-label">{{ item.label }}</span>
+        <span v-if="item.badgeText" class="forge-side-menu-badge" :class="badgeClass">{{ item.badgeText }}</span>
+        <span v-if="hasChildren || !item.badgeText" class="forge-side-menu-arrow" aria-hidden="true">
+          <i :class="hasChildren ? 'i-lucide:chevron-down' : 'i-lucide:arrow-up-right'" />
+        </span>
+      </template>
     </button>
 
-    <div v-if="hasChildItems && !collapsed" v-show="isExpanded" class="forge-side-menu-children">
-      <SideMenuNode
-        v-for="child in children"
-        :key="child.key"
-        :item="child"
-        :level="level + 1"
-        :active-key="activeKey"
-        :expanded-keys="expandedKeys"
-        :collapsed="collapsed"
-        @select="$emit('select', $event)"
-      />
+    <!-- inert 立即移除折叠内容的焦点，网格过渡负责显示效果 -->
+    <div
+      v-if="hasChildren && !collapsed" class="forge-side-menu-children"
+      :class="{ 'is-expanded': isExpanded }" :inert="!isExpanded"
+    >
+      <div class="forge-side-menu-branch">
+        <SideMenuNode
+          v-for="child in mountedChildren ? item.children : []" :key="child.key" :item="child" :level="level + 1"
+        />
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { NPopover } from 'naive-ui'
-import { computed, ref } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
+import { menuKeyText, sideMenuContext } from '../navigation-menu'
+import CollapsedSideMenuGroup from './CollapsedSideMenuGroup.vue'
 
 const props = defineProps({
-  item: {
-    type: Object,
-    required: true,
-  },
-  level: {
-    type: Number,
-    required: true,
-  },
-  activeKey: {
-    type: [String, Number],
-    default: '',
-  },
-  expandedKeys: {
-    type: Array,
-    default: () => [],
-  },
-  collapsed: {
-    type: Boolean,
-    default: false,
-  },
+  item: { type: Object, required: true },
+  level: { type: Number, required: true },
 })
+const { collapsed, currentKey, trailKeys, isExpanded: groupExpanded, toggleGroup, select } = inject(sideMenuContext)
+const key = computed(() => menuKeyText(props.item.key))
+const hasChildren = computed(() => Boolean(props.item.children?.length))
+const isExpanded = computed(() => hasChildren.value && groupExpanded(key.value))
+const isCurrent = computed(() => currentKey.value === key.value)
+const isOnTrail = computed(() => trailKeys.value.includes(key.value))
+const accessibleTitle = computed(() => props.item.badgeText
+  ? `${props.item.label}（${props.item.badgeText}）`
+  : props.item.label)
+const badgeClass = computed(() => `tone-${props.item.badgeTone || 'muted'}`)
+const mountedChildren = ref(false)
 
-const emit = defineEmits(['select'])
-const flyoutVisible = ref(false)
+watch([isExpanded, collapsed], ([open, iconOnly]) => {
+  if (open && !iconOnly)
+    mountedChildren.value = true
+}, { immediate: true })
 
-function normalizeKey(key) {
-  return key === undefined || key === null ? '' : String(key)
-}
-
-const children = computed(() => props.item.children || [])
-const itemKey = computed(() => normalizeKey(props.item.key))
-const hasChildItems = computed(() => children.value.length > 0)
-const isExpanded = computed(() => props.expandedKeys.includes(itemKey.value))
-const isSelfActive = computed(() => itemKey.value === normalizeKey(props.activeKey))
-const badgeText = computed(() => props.item.badgeText || '')
-const badgeTone = computed(() => props.item.badgeTone || 'muted')
-const collapsedTitle = computed(() => {
-  if (!props.collapsed)
-    return undefined
-  return badgeText.value ? `${props.item.label}（${badgeText.value}）` : props.item.label
-})
-const itemStyle = computed(() => ({
-  '--menu-level': props.level,
-}))
-const isChildActive = computed(() => {
-  const visit = (items) => {
-    return items.some((item) => {
-      if (normalizeKey(item.key) === normalizeKey(props.activeKey))
-        return true
-      return Array.isArray(item.children) && visit(item.children)
-    })
-  }
-
-  return hasChildItems.value && visit(children.value)
-})
-
-const flyoutItems = computed(() => collectFlyoutItems(children.value))
-
-function collectFlyoutItems(items, parentLabels = []) {
-  return (items || []).flatMap((child) => {
-    const label = child.label || child.name || ''
-    const childItems = Array.isArray(child.children) ? child.children : []
-    const item = {
-      ...child,
-      flyoutLabel: parentLabels.length ? `${parentLabels.join(' / ')} / ${label}` : label,
-    }
-
-    if (childItems.length) {
-      const nested = collectFlyoutItems(childItems, [...parentLabels, label])
-      return child.path ? [item, ...nested] : nested
-    }
-
-    return [item]
-  })
-}
-
-function handleFlyoutSelect(child) {
-  flyoutVisible.value = false
-  emit('select', child)
+function handleClick(event) {
+  if (hasChildren.value)
+    toggleGroup(props.item, event.currentTarget.parentElement)
+  else
+    select(props.item)
 }
 </script>

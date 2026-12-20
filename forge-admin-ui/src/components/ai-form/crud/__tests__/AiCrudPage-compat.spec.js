@@ -117,6 +117,84 @@ afterEach(() => {
 })
 
 describe('aiCrudPage 对外兼容基线', () => {
+  it('按照运行权限隐藏标准详情和导出', async () => {
+    const apiConfig = {
+      detail: 'get@/ai/crud/purchase/:id',
+      export: 'postEncrypt@/ai/crud/purchase/export',
+    }
+    const wrapper = mountPage({
+      apiConfig,
+      loadDetailOnEdit: false,
+      operationAccess: { configKey: 'purchase', detail: false, export: false },
+      showExport: true,
+      showExportTasks: false,
+      hideBatchDelete: true,
+      columns: [{ prop: 'actions', actions: [{ key: 'detail', label: '查看详情' }, { key: 'edit', label: '编辑' }] }],
+    })
+    const renderActionCell = () => {
+      const column = wrapper.findComponent({ name: 'AiTable' }).props('columns').find(col => col.prop === 'actions')
+      const cell = mount({ render: () => column.render({ id: '1' }) })
+      wrappers.push(cell)
+      return cell.text()
+    }
+    const toolbarKeys = () => wrapper.vm.$.setupState.toolbarOverflowOptions.map(option => option.key)
+
+    expect(renderActionCell()).toBe('编辑')
+    expect(toolbarKeys()).not.toContain('export')
+
+    await wrapper.setProps({ operationAccess: { configKey: 'purchase', detail: true, export: true } })
+    expect(renderActionCell()).toContain('查看详情')
+    expect(toolbarKeys()).toContain('export')
+  })
+
+  it('普通角色的运行权限控制新增、编辑、删除和发起流程入口', async () => {
+    const apiConfig = {
+      create: 'post@/ai/crud/purchase',
+      update: 'put@/ai/crud/purchase',
+      delete: 'delete@/ai/crud/purchase/:id',
+    }
+    const wrapper = mountPage({
+      apiConfig,
+      operationAccess: {
+        configKey: 'purchase',
+        create: false,
+        update: false,
+        delete: false,
+        batchDelete: false,
+        flowActions: { 'startProcess:purchase': false },
+      },
+      columns: [{
+        prop: 'actions',
+        actions: [
+          { key: 'edit', label: '编辑' },
+          { key: 'delete', label: '删除' },
+          { key: 'startProcess:purchase', actionType: 'START_PROCESS', label: '发起流程' },
+          { key: 'detail', label: '查看详情' },
+        ],
+      }],
+    })
+    const actionText = () => {
+      const column = wrapper.findComponent({ name: 'AiTable' }).props('columns').find(col => col.prop === 'actions')
+      const cell = mount({ render: () => column.render({ id: '1' }) })
+      wrappers.push(cell)
+      return cell.text()
+    }
+    expect(wrapper.vm.$.setupState.canCreateRuntimeRecord).toBe(false)
+    expect(wrapper.vm.$.setupState.toolbarOverflowOptions.map(option => option.key)).not.toContain('batch-delete')
+    expect(actionText()).toBe('查看详情')
+
+    await wrapper.setProps({ operationAccess: {
+      configKey: 'purchase',
+      create: true,
+      update: true,
+      delete: true,
+      batchDelete: true,
+      flowActions: { 'startProcess:purchase': true },
+    } })
+    expect(wrapper.vm.$.setupState.canCreateRuntimeRecord).toBe(true)
+    expect(actionText()).toContain('编辑')
+  })
+
   it('保持 props、事件及全部公开方法', () => {
     const wrapper = mountPage()
     expect(AiCrudPage.props).toBe(aiCrudPageProps)

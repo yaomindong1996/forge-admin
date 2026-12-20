@@ -6,5 +6,15 @@ export const useDictStore = defineStore('system-dict', () => {
   const dictCache = shallowReactive(new Map())
   const dictPendingCache = markRaw(new Map())
 
-  return { dictCache, dictPendingCache }
+  function clear(dictType) {
+    if (dictType) {
+      dictCache.delete(dictType)
+      dictPendingCache.delete(dictType)
+      return
+    }
+    dictCache.clear()
+    dictPendingCache.clear()
+  }
+
+  return { dictCache, dictPendingCache, clear }
 })

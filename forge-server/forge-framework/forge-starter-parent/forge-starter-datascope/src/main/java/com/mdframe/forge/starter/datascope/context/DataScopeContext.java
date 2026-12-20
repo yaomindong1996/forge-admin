@@ -1,5 +1,7 @@
 package com.mdframe.forge.starter.datascope.context;
 
+import com.mdframe.forge.starter.datascope.enums.DataScopeType;
+import com.mdframe.forge.starter.datascope.model.DataScopeComposition;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -14,6 +16,7 @@ import java.util.Set;
 @NoArgsConstructor
 @AllArgsConstructor
 public class DataScopeContext {
+    private static final int PROVINCE_LEVEL = 1;
     
     /**
      * 用户ID
@@ -36,7 +39,7 @@ public class DataScopeContext {
     private List<Long> roleIds;
     
     /**
-     * 最小数据权限范围（取所有角色中权限范围最小的）
+     * 原始角色编码。兼容原有选择顺序。组合范围以 composition 为准。
      */
     private Integer minDataScope;
     
@@ -64,4 +67,23 @@ public class DataScopeContext {
      * 行政区划祖级编码链（如："150000,150100,150102"）
      */
     private String regionAncestors;
+
+    private DataScopeComposition composition;
+
+    public DataScopeContext(Long userId, List<Long> orgIds, Long activeOrgId, List<Long> roleIds,
+                            Integer minDataScope, Set<Long> customOrgIds, Long tenantId, String regionCode,
+                            Integer regionLevel, String regionAncestors) {
+        this(userId, orgIds, activeOrgId, roleIds, minDataScope, customOrgIds, tenantId, regionCode, regionLevel,
+                regionAncestors, null);
+    }
+
+    public DataScopeType resolveScopeType() {
+        return composition == null
+                ? DataScopeType.getByRoleDataScope(minDataScope)
+                : composition.type();
+    }
+
+    public boolean isLegacyUnrestrictedProvince() {
+        return composition == null && Integer.valueOf(PROVINCE_LEVEL).equals(regionLevel);
+    }
 }

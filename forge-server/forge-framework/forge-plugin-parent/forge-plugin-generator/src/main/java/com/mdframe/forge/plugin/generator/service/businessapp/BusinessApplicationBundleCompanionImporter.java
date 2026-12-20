@@ -2,6 +2,8 @@ package com.mdframe.forge.plugin.generator.service.businessapp;
 
 import com.alibaba.fastjson2.JSON;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mdframe.forge.flow.client.FlowClient;
+import com.mdframe.forge.flow.client.FlowResult;
 import com.mdframe.forge.plugin.generator.domain.entity.AiBusinessTrigger;
 import com.mdframe.forge.plugin.generator.dto.businessapp.BusinessAppDTO;
 import com.mdframe.forge.plugin.generator.dto.businessapp.BusinessBindingDTO;
@@ -25,6 +27,7 @@ import com.mdframe.forge.starter.core.enums.EnableStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -32,6 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 调试包伴随资产导入：尽量还原完整设计态；单项失败记入 warnings，不阻断主流程。
@@ -51,6 +55,7 @@ public class BusinessApplicationBundleCompanionImporter {
     private final PrintTemplateService printTemplateService;
     private final PrintTemplateVersionService printTemplateVersionService;
     private final PrintBindingService printBindingService;
+    private final ObjectProvider<FlowClient> flowClientProvider;
 
     public void restoreDocumentConfig(Long objectId,
                                       Map<String, Object> objectSnapshot,
@@ -81,6 +86,7 @@ public class BusinessApplicationBundleCompanionImporter {
         if (bundle == null) {
             return;
         }
+        restoreFlowModels(listOfMap(bundle.get("flowModels")), warnings);
         restoreEntries(applicationId, listOfMap(bundle.get("entries")), objectCodeMap, warnings);
         restoreBindings(applicationId, applicationCode, listOfMap(bundle.get("bindings")),
                 objectCodeMap, warnings);
@@ -90,6 +96,121 @@ public class BusinessApplicationBundleCompanionImporter {
                 objectCodeMap, objectIdMap, warnings);
         restoreTriggers(listOfMap(bundle.get("triggers")), objectCodeMap, warnings);
         restorePrinting(applicationId, map(bundle.get("printing")), objectCodeMap, warnings);
+    }
+
+    /**
+     * 还原审批/业务流程模型：包内带 bpmnXml 时创建（已存在则保留）并按需发布，
+     * 使市场样例导入后无需再去流程设计器手工建编码。
+     */
+    private void restoreFlowModels(List<Map<String, Object>> flowModels, List<String> warnings) {
+        if (flowModels.isEmpty()) {
+            return;
+        }
+        FlowClient flowClient = flowClientProvider == null ? null : flowClientProvider.getIfAvailable();
+        if (flowClient == null) {
+            warnings.add("流程模型跳过：流程服务未配置（FlowClient 不可用）");
+            return;
+        }
+        for (Map<String, Object> item : flowModels) {
+            String modelKey = text(item.get("modelKey"));
+            String bpmnXml = text(item.get("bpmnXml"));
+            if (StringUtils.isBlank(modelKey) || StringUtils.isBlank(bpmnXml)) {
+                warnings.add("流程模型跳过（缺少 modelKey/bpmnXml）: " + modelKey);
+                continue;
+            }
+            try {
+                boolean deployOnImport = !Boolean.FALSE.equals(item.get("deployOnImport"));
+                FlowResult<Map<String, Object>> current = flowClient.getModelByKey(modelKey);
+                Map<String, Object> model = current == null ? null : current.getData();
+                boolean created = model == null || model.get("id") == null;
+                if (created) {
+                    Map<String, Object> payload = new LinkedHashMap<>();
+                    payload.put("modelKey", modelKey);
+                    payload.put("modelName", StringUtils.defaultIfBlank(
+                            text(item.get("modelName")), modelKey));
+                    payload.put("description", text(item.get("description")));
+                    payload.put("category", StringUtils.defaultIfBlank(
+                            text(item.get("category")), "expense"));
+                    payload.put("flowType", StringUtils.defaultIfBlank(
+                            text(item.get("flowType")), "expense"));
+                    payload.put("designerType", StringUtils.defaultIfBlank(
+                            text(item.get("designerType")), "approval"));
+                    payload.put("formType", StringUtils.defaultIfBlank(
+                            text(item.get("formType")), "dynamic"));
+                    payload.put("bpmnXml", bpmnXml);
+                    payload.put("notifyType", "redis");
+                    // 优先 restore-or-create：软删同 key 会恢复并写 BPMN，避免 uk 静默失败
+                    FlowResult<Map<String, Object>> createdResult = flowClient.restoreOrCreateModel(payload);
+                    if (createdResult == null || !createdResult.isSuccess()
+                            || createdResult.getData() == null) {
+                        createdResult = flowClient.createModel(payload);
+                    }
+                    if (createdResult == null || !createdResult.isSuccess()
+                            || createdResult.getData() == null) {
+                        String failMsg = createdResult == null ? "无返回" : createdResult.getMsg();
+                        // 软删残留会导致 uk_flow_model_tenant_key 冲突，而 getByKey 又查不到
+                        if (failMsg != null && failMsg.contains("已存在")) {
+                            warnings.add("流程模型编码已存在但无法恢复软删记录，请在流程模型管理清理后重导: "
+                                    + modelKey);
+                        }
+                        else {
+                            warnings.add("流程模型创建失败 " + modelKey + ": " + failMsg);
+                        }
+                        continue;
+                    }
+                    model = createdResult.getData();
+                }
+                if (!deployOnImport) {
+                    continue;
+                }
+                Integer status = null;
+                Object rawStatus = model.get("status");
+                if (rawStatus instanceof Number number) {
+                    status = number.intValue();
+                }
+                else if (rawStatus != null) {
+                    try {
+                        status = Integer.valueOf(String.valueOf(rawStatus));
+                    }
+                    catch (Exception ignored) {
+                        status = null;
+                    }
+                }
+                boolean needDeploy = created
+                        || status == null
+                        || status != 1
+                        || StringUtils.isBlank(Objects.toString(model.get("deploymentId"), null));
+                if (!needDeploy) {
+                    continue;
+                }
+                String modelId = Objects.toString(model.get("id"), "");
+                if (StringUtils.isBlank(modelId)) {
+                    warnings.add("流程模型发布跳过（缺少 id）: " + modelKey);
+                    continue;
+                }
+                // 已存在但无 BPMN 时补写后再发；已有设计则直接发，避免覆盖用户改动
+                if (!created && StringUtils.isBlank(text(model.get("bpmnXml")))) {
+                    Map<String, Object> update = new LinkedHashMap<>(model);
+                    update.put("bpmnXml", bpmnXml);
+                    FlowResult<Map<String, Object>> updated = flowClient.updateModel(update);
+                    if (updated == null || !updated.isSuccess() || updated.getData() == null) {
+                        warnings.add("流程模型补写 BPMN 失败 " + modelKey + ": "
+                                + (updated == null ? "无返回" : updated.getMsg()));
+                        continue;
+                    }
+                    modelId = Objects.toString(updated.getData().get("id"), modelId);
+                }
+                FlowResult<String> deployed = flowClient.deployModel(modelId);
+                if (deployed == null || !deployed.isSuccess()) {
+                    warnings.add("流程模型发布失败 " + modelKey + ": "
+                            + (deployed == null ? "无返回" : deployed.getMsg()));
+                }
+            }
+            catch (Exception e) {
+                warnings.add("流程模型还原失败 " + modelKey + ": " + e.getMessage());
+                log.warn("[调试包导入] flowModel 失败 {}: {}", modelKey, e.getMessage());
+            }
+        }
     }
 
     private void restoreEntries(Long applicationId,
@@ -193,7 +314,7 @@ public class BusinessApplicationBundleCompanionImporter {
                     continue;
                 }
                 Object remapped = remapDeep(schema, objectCodeMap, objectIdMap);
-                // 强制主体对象指向新 ID/编码
+                // 强制主体对象指向新 ID/编码；processCode 必须与 create 生成的编码一致，否则草稿保存被 PROCESS_CODE_MISMATCH 拦截
                 if (remapped instanceof Map<?, ?> rawMap) {
                     @SuppressWarnings("unchecked")
                     Map<String, Object> schemaMap = new LinkedHashMap<>((Map<String, Object>) rawMap);
@@ -204,6 +325,9 @@ public class BusinessApplicationBundleCompanionImporter {
                     subjectMap.put("objectId", String.valueOf(subjectObjectId));
                     subjectMap.put("objectCode", newSubjectCode);
                     schemaMap.put("subject", subjectMap);
+                    if (StringUtils.isNotBlank(created.getProcessCode())) {
+                        schemaMap.put("processCode", created.getProcessCode());
+                    }
                     remapped = schemaMap;
                 }
                 BusinessProcessSchemaDTO schemaDto = new BusinessProcessSchemaDTO();

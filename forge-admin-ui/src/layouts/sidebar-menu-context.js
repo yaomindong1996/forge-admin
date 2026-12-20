@@ -50,9 +50,15 @@ function resolveParentMenu(menus, match) {
  * Resolve whether the active route belongs to a nested menu. Hidden child pages
  * use meta.parentKey, which represents their logical menu parent.
  */
-export function resolveSidebarMenuContext(menus, route = {}) {
+export function resolveSidebarMenuContext(menus, route = {}, visibleTrail) {
   if (isHomeRoute(route.path))
     return null
+
+  if (visibleTrail) {
+    const menu = visibleTrail.at(-1)
+    const parent = visibleTrail.at(-2) || null
+    return menu ? { menu, parent, hasParent: Boolean(parent || menu.children?.length) } : null
+  }
 
   if (!Array.isArray(menus) || menus.length === 0)
     return null

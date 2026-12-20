@@ -19,13 +19,17 @@ import com.mdframe.forge.plugin.generator.dto.lowcode.LowcodeRuntimeConfig;
 import com.mdframe.forge.plugin.generator.mapper.AiCrudConfigMapper;
 import com.mdframe.forge.plugin.generator.mapper.AiCrudConfigVersionMapper;
 import com.mdframe.forge.plugin.generator.service.businessapp.BusinessDocumentConfigService;
+import com.mdframe.forge.plugin.generator.service.fieldacl.FieldAclSchemaTrimmer;
 import com.mdframe.forge.plugin.generator.service.lowcode.LowcodeRuntimeConfigBuilder;
 import com.mdframe.forge.starter.core.domain.PageQuery;
 import com.mdframe.forge.starter.core.exception.BusinessException;
 import com.mdframe.forge.starter.core.session.SessionHelper;
+import com.mdframe.forge.starter.datascope.model.FieldAclDecision;
+import com.mdframe.forge.starter.datascope.service.IFieldPermissionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,6 +61,7 @@ public class AiCrudConfigService extends ServiceImpl<AiCrudConfigMapper, AiCrudC
     private final AiCrudConfigVersionMapper versionMapper;
     @Lazy
     private final AiPageTemplateService pageTemplateService;
+    private final ObjectProvider<IFieldPermissionService> fieldPermissionService;
     private final Map<String, CacheEntry<AiCrudConfig>> configCache = new ConcurrentHashMap<>();
 
     @Override
@@ -715,10 +720,15 @@ public class AiCrudConfigService extends ServiceImpl<AiCrudConfigMapper, AiCrudC
     }
 
     AiCrudConfigRenderVO buildDraftRenderConfig(AiCrudConfig config) {
-        return buildRenderConfig(resolveDraftRuntimeConfig(config));
+        // 草稿预览：强制按最新 pageSchema 编译操作列，避免 saveRuntimeDraft 未刷新的 columnsSchema 回落默认编辑/删除
+        return buildRenderConfig(resolveDraftRuntimeConfig(config), true);
     }
 
     public AiCrudConfigRenderVO buildRenderConfig(AiCrudConfig config) {
+        return buildRenderConfig(config, false);
+    }
+
+    AiCrudConfigRenderVO buildRenderConfig(AiCrudConfig config, boolean forceDraftCompile) {
         AiCrudConfigRenderVO vo = new AiCrudConfigRenderVO();
         vo.setConfigKey(config.getConfigKey());
         vo.setTableName(config.getTableName());
@@ -753,7 +763,7 @@ public class AiCrudConfigService extends ServiceImpl<AiCrudConfigMapper, AiCrudC
                 vo.setPageSchema(objectMapper.readValue(config.getPageSchema(), Object.class));
             }
             if (StringUtils.isNotBlank(config.getModelSchema()) && StringUtils.isNotBlank(config.getPageSchema())) {
-                if (hasStoredRuntimeConfig(config)) {
+                if (!forceDraftCompile && hasStoredRuntimeConfig(config)) {
                     applyStoredRuntimeConfig(config, vo);
                 } else {
                     applyLowcodeRuntimeConfig(config, vo);
@@ -766,7 +776,20 @@ public class AiCrudConfigService extends ServiceImpl<AiCrudConfigMapper, AiCrudC
             throw new BusinessException("配置JSON格式错误");
         }
         applyDocumentRuntimeHints(config, vo);
+        applyFieldAclToRender(config, vo);
         return vo;
+    }
+
+    private void applyFieldAclToRender(AiCrudConfig config, AiCrudConfigRenderVO vo) {
+        IFieldPermissionService service = fieldPermissionService.getIfAvailable();
+        if (service == null || config == null || StringUtils.isBlank(config.getConfigKey())) {
+            return;
+        }
+        FieldAclDecision decision = service.resolve(config.getConfigKey());
+        vo.setSearchSchema(FieldAclSchemaTrimmer.trimSearchSchema(vo.getSearchSchema(), decision));
+        vo.setColumnsSchema(FieldAclSchemaTrimmer.trimSchema(vo.getColumnsSchema(), decision));
+        vo.setEditSchema(FieldAclSchemaTrimmer.trimSchema(vo.getEditSchema(), decision));
+        vo.setFieldPermissions(FieldAclSchemaTrimmer.toFieldPermissions(decision));
     }
 
     private boolean hasStoredRuntimeConfig(AiCrudConfig config) {

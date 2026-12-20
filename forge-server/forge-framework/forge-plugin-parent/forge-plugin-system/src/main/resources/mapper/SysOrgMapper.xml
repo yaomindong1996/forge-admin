@@ -217,6 +217,13 @@
         ORDER BY sort ASC, id ASC
     </select>
 
+    <select id="selectDataScopeOrganizations" resultType="com.mdframe.forge.plugin.system.vo.RoleDataScopeSettingsVO$Organization">
+        SELECT id, parent_id AS parentId, org_name AS name
+        FROM sys_org
+        WHERE tenant_id = #{tenantId} AND org_status = 1 AND del_flag = 0
+        ORDER BY sort ASC, id ASC
+    </select>
+
     <select id="selectFlowOrgById" resultMap="BaseResultMap">
         SELECT <include refid="Base_Column_List" />
         FROM sys_org

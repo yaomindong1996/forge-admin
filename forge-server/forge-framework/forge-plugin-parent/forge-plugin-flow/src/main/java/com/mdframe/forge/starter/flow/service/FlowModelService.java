@@ -43,6 +43,12 @@ public interface FlowModelService extends IService<FlowModel> {
     FlowModel createModel(FlowModel flowModel);
 
     /**
+     * 恢复软删同 key 模型并写入 BPMN（市场包导入遇 uk 冲突时使用）。
+     * 若无软删记录则按普通创建处理。
+     */
+    FlowModel restoreOrCreateModel(FlowModel flowModel);
+
+    /**
      * 更新流程模型
      */
     FlowModel updateModel(FlowModel flowModel);

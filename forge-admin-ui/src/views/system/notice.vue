@@ -126,7 +126,6 @@
 import { NStatistic, NTag } from 'naive-ui'
 import { computed, h, onMounted, ref } from 'vue'
 import { AiCrudPage } from '@/components/ai-form'
-import { buildSystemEditCards, SYSTEM_EDIT_FULL_SPAN } from './schemas/systemEditLayout'
 import DictTag from '@/components/DictTag.vue'
 import { useDict } from '@/composables/useDict'
 import { request } from '@/utils'

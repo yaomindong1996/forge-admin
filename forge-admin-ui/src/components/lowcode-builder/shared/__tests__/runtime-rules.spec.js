@@ -51,6 +51,27 @@ describe('lowcode runtime visibility rules', () => {
     expect(resolveRuntimeControl(target, { formData: { deliveryMode: 'PICKUP' } }).visible).toBe(true)
   })
 
+  it('shows only when all AND conditions match', () => {
+    const target = {
+      field: 'fieldInput7',
+      props: {
+        runtimeRules: [{
+          mode: 'all',
+          conditions: [
+            { source: 'formData', field: 'fieldInput5', operator: 'eq', value: '1' },
+            { source: 'formData', field: 'fieldInput6', operator: 'eq', value: '1' },
+          ],
+          effect: { visible: true, whenUnmatched: 'hidden' },
+        }],
+      },
+    }
+
+    expect(resolveRuntimeControl(target, { formData: { fieldInput5: '1', fieldInput6: '1' } }).visible).toBe(true)
+    expect(resolveRuntimeControl(target, { formData: { fieldInput5: '1', fieldInput6: '' } }).visible).toBe(false)
+    expect(resolveRuntimeControl(target, { formData: { fieldInput5: '', fieldInput6: '1' } }).visible).toBe(false)
+    expect(resolveRuntimeControl(target, { formData: {} }).visible).toBe(false)
+  })
+
   it('does not treat function disabled/readonly as statically disabled', () => {
     const target = {
       field: 'dictType',
@@ -87,5 +108,57 @@ describe('lowcode runtime visibility rules', () => {
     expect(resolveRuntimeControl(target, { formData: { fieldSwitch: true } }).visible).toBe(true)
     expect(resolveRuntimeControl(target, { formData: { fieldSwitch: 1 } }).visible).toBe(true)
     expect(resolveRuntimeControl(target, { formData: { fieldSwitch: 'true' } }).visible).toBe(true)
+  })
+
+  it('requires all conditions when mode is all', () => {
+    const target = {
+      field: 'input3',
+      runtimeRules: [{
+        mode: 'all',
+        conditions: [
+          { source: 'formData', field: 'input1', operator: 'eq', value: '1' },
+          { source: 'formData', field: 'input2', operator: 'eq', value: '1' },
+        ],
+        effect: { visible: true, whenUnmatched: 'hidden' },
+      }],
+    }
+
+    expect(resolveRuntimeControl(target, { formData: { input1: '1', input2: '0' } }).visible).toBe(false)
+    expect(resolveRuntimeControl(target, { formData: { input1: '1', input2: '1' } }).visible).toBe(true)
+  })
+
+  it('matches any condition when mode is any', () => {
+    const target = {
+      field: 'input3',
+      runtimeRules: [{
+        mode: 'any',
+        conditions: [
+          { source: 'formData', field: 'input1', operator: 'eq', value: '1' },
+          { source: 'formData', field: 'input2', operator: 'eq', value: '1' },
+        ],
+        effect: { visible: true, whenUnmatched: 'hidden' },
+      }],
+    }
+
+    expect(resolveRuntimeControl(target, { formData: { input1: '0', input2: '0' } }).visible).toBe(false)
+    expect(resolveRuntimeControl(target, { formData: { input1: '1', input2: '0' } }).visible).toBe(true)
+  })
+
+  it('negates the combined condition result', () => {
+    const target = {
+      field: 'input3',
+      runtimeRules: [{
+        mode: 'all',
+        negate: true,
+        conditions: [
+          { source: 'formData', field: 'input1', operator: 'eq', value: '1' },
+          { source: 'formData', field: 'input2', operator: 'eq', value: '1' },
+        ],
+        effect: { visible: true, whenUnmatched: 'hidden' },
+      }],
+    }
+
+    expect(resolveRuntimeControl(target, { formData: { input1: '1', input2: '1' } }).visible).toBe(false)
+    expect(resolveRuntimeControl(target, { formData: { input1: '1', input2: '0' } }).visible).toBe(true)
   })
 })

@@ -19,7 +19,7 @@
 import { computed, defineAsyncComponent, h } from 'vue'
 import DictTag from '@/components/DictTag.vue'
 import { useDict } from '@/composables/useDict'
-import { createAutoCodeSync } from '@/utils'
+import { createAutoCodeSync } from '@/utils/code-from-label'
 import DesignerAsyncLoader from '@/views/app-center/components/designer/DesignerAsyncLoader.vue'
 
 defineOptions({ name: 'FlowSpelTemplate' })

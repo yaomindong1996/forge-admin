@@ -23,6 +23,7 @@ const moreOptions = computed(() => [{ label: '调整本页排序', key: 'sort', 
     <div class="model-toolbar__filters" role="search" aria-label="流程模型查询">
       <NInput
         :value="modelName" placeholder="搜索流程名称或 Key" clearable class="model-toolbar__search"
+        data-assistant-guide="search"
         :disabled="sortMode" :input-props="{ 'aria-label': '流程名称或 Key' }"
         @update:value="emit('update:modelName', $event)" @keyup.enter="emit('search')"
       >
@@ -42,10 +43,10 @@ const moreOptions = computed(() => [{ label: '调整本页排序', key: 'sort', 
       />
       <div class="model-toolbar__query-actions">
         <!-- 列表请求按版本号只认最后一次结果；加载中仍须响应点击，否则首屏慢加载时点查询会被吞掉 -->
-        <NButton secondary :disabled="sortMode" @click="emit('search')">
+        <NButton type="primary" :disabled="sortMode" @click="emit('search')">
           查询
         </NButton>
-        <NButton quaternary :disabled="sortMode" @click="emit('reset')">
+        <NButton secondary :disabled="sortMode" @click="emit('reset')">
           重置
         </NButton>
       </div>
@@ -60,7 +61,7 @@ const moreOptions = computed(() => [{ label: '调整本页排序', key: 'sort', 
         </NButton>
       </template>
       <template v-else>
-        <NButton type="primary" @click="emit('add')">
+        <NButton type="primary" data-assistant-guide="add" @click="emit('add')">
           <template #icon>
             <i class="i-lucide:plus" />
           </template>

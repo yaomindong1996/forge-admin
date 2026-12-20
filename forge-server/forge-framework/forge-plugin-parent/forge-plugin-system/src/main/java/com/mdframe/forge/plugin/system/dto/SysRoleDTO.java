@@ -59,6 +59,11 @@ public class SysRoleDTO implements Serializable {
     private Integer roleStatus;
 
     /**
+     * 是否内置保护（0-否，1-是）。仅超级管理员可写入。
+     */
+    private Integer isSystem;
+
+    /**
      * 备注
      */
     private String remark;

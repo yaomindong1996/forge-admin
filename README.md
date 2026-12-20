@@ -1,647 +1,413 @@
-
-
 <center><img src="images/banner.png" width="800"></center>
 
+<h1 align="center">Forge Admin — AI 原生 & Agent-Ready 企业级开发底座</h1>
+
 <p align="center">
-  🚀 基于 Vue 3 + Spring Boot 4 的企业级中后台管理框架<br>
-  ✨ 插件化架构、AI 代码生成、Flowable 工作流与 AI 数据可视化大屏一体化开箱
+  <b>基于 Spring Boot 4 + Vue 3.5 + Naive UI 的微内核插件化中后台与低代码数据应用平台</b><br>
+  ✨ 内置 <b>AI 智能体引擎</b> · <b>自然语言生成大屏 / BPMN 流程 / 业务应用</b> · <b>13+ 企业级 AI 编程 Skills 护栏</b>
 </p>
 
 <p align="center">
   <a href="https://gitee.com/ForgeLab/forge-admin/stargazers"><img src="https://gitee.com/ForgeLab/forge-admin/badge/star.svg?theme=gvp" alt="Gitee stars"></a>
-  <img src="https://img.shields.io/badge/license-Apache-blue.svg" alt="License">
-  <img src="https://img.shields.io/badge/Spring%20Boot-4.x-green.svg" alt="Spring Boot">
-  <img src="https://img.shields.io/badge/Vue-3.x-brightgreen.svg" alt="Vue3">
-  <img src="https://img.shields.io/badge/Report-AI%20Enhanced-orange.svg" alt="AI Dashboard">
+  <a href="https://gitee.com/ForgeLab/forge-admin/members"><img src="https://gitee.com/ForgeLab/forge-admin/badge/fork.svg?theme=gvp" alt="Gitee forks"></a>
+  <img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License">
+  <img src="https://img.shields.io/badge/Spring%20Boot-4.1-brightgreen.svg" alt="Spring Boot 4.1">
+  <img src="https://img.shields.io/badge/Vue-3.5-42b883.svg" alt="Vue 3.5">
+  <img src="https://img.shields.io/badge/Flowable-8.0-orange.svg" alt="Flowable 8.0">
+  <img src="https://img.shields.io/badge/Agent%20Skills-13%2B%20Built--in-purple.svg" alt="Agent-Ready">
+  <img src="https://img.shields.io/badge/DB-MySQL%20%7C%20PG%20%7C%20MSSQL-informational.svg" alt="Multi-DB">
 </p>
 
 <p align="center">
-  <a href="http://www.dlforgelab.com/"><b>官网</b></a> ·
-  <a href="#-在线演示">在线演示</a> ·
-  <a href="#-项目亮点">项目亮点</a> ·
-  <a href="#-系统截图">系统截图</a> ·
-  <a href="#-ai-数据可视化大屏">AI 大屏</a> ·
-  <a href="#-快速开始">快速开始</a> ·
-  <a href="CHANGELOG.md">更新日志</a>
+  <a href="http://www.dlforgelab.com/"><b>🌐 官方网站</b></a> ·
+  <a href="#-在线演示"><b>📺 在线演示</b></a> ·
+  <a href="#-为什么选择-forge-admin"><b>🔥 核心差异</b></a> ·
+  <a href="#-agent-readyAI-编程护栏体系"><b>🤖 Agent Skills</b></a> ·
+  <a href="#-ai-数据可视化大屏"><b>📊 AI 大屏</b></a> ·
+  <a href="#-快速开始"><b>🚀 5 分钟上手</b></a> ·
+  <a href="CHANGELOG.md"><b>📝 更新日志</b></a>
 </p>
 
----
-
-## ✨ 项目简介
-
-**Forge Admin** 是一套面向企业后台、SaaS 管理端、数据可视化平台和内部低代码工具的中后台框架。它不只提供常见的用户、角色、菜单、字典、文件、日志等基础能力，还把 **AI 代码生成**、**AI 数据大屏**、**AI 智能体管理**、**Flowable 工作流**、**多租户隔离** 做成可持续扩展的工程体系。
-
-只想要若依风格的基础中后台（用户权限、字典、任务、代码生成等），可用精简姊妹项目 **[Forge Lite](https://gitee.com/ForgeLab/forge-lite)**，不含流程 / AI / 低代码 / 打印 / 大屏等重模块。
-
-官网：**[http://www.dlforgelab.com/](http://www.dlforgelab.com/)**（产品介绍与对外入口；下方 `:8084` 为在线演示环境，请区分使用）
-
-如果你正在搭建一个长期演进的后台系统，Forge Admin 更关注三件事：
-
-| 目标 | Forge Admin 提供什么 |
-|------|----------------------|
-| 更快交付业务页面 | AI 表单生成、CRUD 页面配置、代码生成插件、可下载代码包 |
-| 更稳承载企业复杂度 | RBAC、多租户、数据权限、操作日志、动态配置、文件存储、Excel 导入导出 |
-| 更容易扩展新能力 | 微内核 + 插件化架构，业务插件和技术 Starter 分层清晰 |
-
----
-
-## 🌟 项目亮点
-
-| 能力 | 说明 |
-|------|------|
-| 🏗️ **微内核插件化** | 核心框架轻量，系统、生成器、任务、消息、流程、AI 等能力以插件方式组合 |
-| 🤖 **AI 智能体管理** | 内置智能体引擎，支持创建/管理 AI 智能体，覆盖代码生成、流程设计、大屏生成等场景 |
-| 📊 **AI 数据大屏** | 通过自然语言生成大屏，支持组件拖拽、主题定制、真实 API 数据接入和发布 |
-| ⚡ **AI 代码生成** | 面向表单和 CRUD 场景，支持 0 代码配置，也支持下载代码包二次开发 |
-| 🔐 **多租户 + RBAC** | 租户级数据隔离、菜单权限、按钮权限、角色资源绑定等企业后台基础能力 |
-| 🔄 **工作流引擎** | 集成 Flowable，覆盖模型设计、流程发起、待办审批、时间轴追踪 |
-| 🧩 **组件化前端** | Vue 3 + Naive UI + UnoCSS，内置字典、区域、上传、图标选择、AI 表单等组件 |
-| 🔌 **多 AI 供应商** | 支持阿里百炼、OpenAI、DeepSeek、Ollama、智谱、Moonshot 等模型服务 |
-
----
-
-## 🧭 适合场景
-
-- 企业内部管理系统：组织、用户、角色、菜单、配置、文件、日志、通知等通用后台能力。
-- 多租户 SaaS 后台：租户隔离、数据权限、客户独立配置、权限精细化控制。
-- 审批流业务系统：请假、采购、合同、报销、工单等需要流程编排的业务。
-- 数据大屏与驾驶舱：用 AI 快速生成可视化大屏，再接入真实业务 API。
-- 低代码/代码生成平台：通过模板、表单设计器和 AI 生成能力沉淀研发资产。
-
----
-
-## 🏛️ 系统架构
-
-![Forge 系统架构](images/forge-architecture.svg)
-
-后端采用 `forge-framework` + `forge-plugin-parent` + `forge-starter-parent` 的分层方式：Starter 负责认证、缓存、ORM、多租户、数据权限、加解密、日志、文件、Excel 等底层能力；Plugin 负责系统管理、代码生成、任务调度、消息中心、流程和 AI 等业务能力；应用服务按场景聚合插件并对外提供接口。
+> 💡 **开源不易，如果你觉得 Forge Admin 的架构设计、AI 大屏或内置的 `.agents/skills` 对你有启发，请点击右上角 ⭐ Star 支持我们！**  
+> 点亮 Star 后可添加文末作者微信，备注 `Star` 加入技术交流群，交流 **微内核插件开发** 与 **AI Agent 企业级落地实战**。
 
 ---
 
 ## 📺 在线演示
 
-官网与演示请区分：
+> **提示**：官网与在线演示环境分离部署，可直接点击下方链接免安装体验全套功能：
 
-| 入口 | 地址 | 说明 |
+| 终端入口 | 访问地址 | 默认体验账号 | 核心看点 |
+|------|------|------|------|
+| **🏠 产品官网** | [http://www.dlforgelab.com/](http://www.dlforgelab.com/) | 免登录 | 产品矩阵、架构特性与全景介绍 |
+| **💻 后台管理端 (PC)** | [http://www.dlforgelab.com:8084/forge/login](http://www.dlforgelab.com:8084/forge/login) | `admin` / `123456` | RBAC、多租户、低代码中心、AI 智能体、BPMN 流程 |
+| **📊 AI 大屏设计器** | [http://www.dlforgelab.com:8084/forge-report/](http://www.dlforgelab.com:8084/forge-report/) | `admin` / `123456` | 自然语言生成驾驶舱、画布拖拽、动态数据池 |
+| **📱 移动端 H5** | [http://www.dlforgelab.com:8084/forge-h5/](http://www.dlforgelab.com:8084/forge-h5/) | `h5_admin` / `123456` | 移动审批闭环、待办提醒、站内信、租户切换 |
+| **📖 在线文档站** | [http://www.dlforgelab.com:8084/forge-docs/](http://www.dlforgelab.com:8084/forge-docs/) | 免登录 | 架构指南、开发规范、插件手册、二次开发教程 |
+
+### 🔗 仓库选型矩阵（按需选用）
+
+| 仓库版本 | 适用人群与场景 | 仓库地址 |
 |------|------|------|
-| **官网** | [http://www.dlforgelab.com/](http://www.dlforgelab.com/) | 对外产品官网 |
-| 后台管理 | http://www.dlforgelab.com:8084/forge/login | 在线演示 |
-| 移动端 H5 | http://www.dlforgelab.com:8084/forge-h5/ | 在线演示 |
-| 项目文档 | http://www.dlforgelab.com:8084/forge-docs/ | 在线演示 |
-| 大屏设计器 | http://www.dlforgelab.com:8084/forge-report/ | 在线演示 |
-
-默认体验账号：`admin` / `123456` ｜ H5 体验账号：`h5_admin` / `123456`
-
-## 🔗 仓库地址
-
-| 产品 | 说明 | 地址 |
-|------|------|------|
-| **Forge Admin**（本仓库） | 完整社区版：系统管理 + 流程 / AI / 低代码 / 大屏等 | [Gitee](https://gitee.com/ForgeLab/forge-admin) · [GitHub](https://github.com/yaomindong1996/forge-admin) |
-| **[Forge Lite](https://gitee.com/ForgeLab/forge-lite)** | 轻量版：若依风格基础中后台，模块更少、上手更快 | [https://gitee.com/ForgeLab/forge-lite](https://gitee.com/ForgeLab/forge-lite) |
-
-按需选型：要全家桶选本仓库；只要登录鉴权、组织用户角色菜单、字典、定时任务、消息与代码生成，优先 Lite。
+| **Forge Admin**（本仓库） | **完整旗舰开源版**：微内核系统管理 + Flowable 流程 + AI 智能体 + 低代码应用中心 + AI 大屏 + 套打 + 多端 H5 | [Gitee 主仓](https://gitee.com/ForgeLab/forge-admin) · [GitHub 镜像](https://github.com/yaomindong1996/forge-admin) |
+| **Forge Lite**（轻量姊妹版） | **极简若依风格版**：仅保留登录鉴权、组织用户角色菜单、字典、定时任务、消息与基础代码生成，零重型依赖、极速上手 | [Gitee - Forge Lite](https://gitee.com/ForgeLab/forge-lite) |
 
 ---
 
-## 🖼️ 系统截图
+## 🔥 为什么选择 Forge Admin？
 
-以下截图均来自当前测试环境实机页面。
+市面上已经有非常多优秀的传统 Java + Vue 中后台（如 RuoYi、芋道等），**Forge Admin 不是又一个重复造轮子的 CRUD 模板**，而是专门面向 **AI 时代（AI Agent 生成 + Vibe Coding 协同）** 重构的下一代企业应用底座：
 
-### 后台管理系统
+| 对比维度 | 传统开源中后台框架 | 🚀 Forge Admin（本项目） |
+| :--- | :--- | :--- |
+| **AI 业务生成深度** | 仅支持基于数据库已有表做 Velocity/Freemarker 静态代码生成 | 内置 **AI 智能体引擎**：支持从 **自然语言 → 领域模型 → 低代码表单/列表 → Flowable 审批流 → 数据大屏** 全链路生成，且支持一键导出纯净源码包二次开发 |
+| **AI 编程友好度**<br>*(Cursor / Claude Code)* | 缺乏 AI 上下文约束，AI 写业务极易破坏数据权限、乱写 Wrapper 查询、搞乱 Flyway 版本 | **国内罕见的 Agent-Ready 架构**：仓库内置 **13 套企业级 `.agents/skills`** + 渐进式 `AGENTS.md` + 踩坑记忆库 + `quality-gate` 复杂度/重复率门禁，让 AI 写出 100% 合规代码 |
+| **工作流引擎体验** | 需开发人员手画复杂 BPMN 连线、手写 `${approvalResult == 'reject'}` 等 SPEL 表达式 | **Flowable 8.0 + AI BPMN 生成助手 + 业务向导配置**：一句话生成 BPMN 流程，驳回/退回/会签/按岗选人全向导化配置 |
+| **数据可视化大屏** | 无内置大屏，或仅集成简单静态 ECharts 看板，需额外部署第三方报表系统 | 内置 **Forge Report AI 大屏平台**：对话生成大屏布局，内置 30+ 图表/3D/地图/装饰组件，支持真实 HTTP/数据池接入与一键发布 |
+| **架构解耦与扩展** | 模块高度耦合，删减功能需到处注释代码 | **微内核 + 插件化架构**：`forge-starter-*`（技术底座）与 `forge-plugin-*`（业务插件）严格隔离，支持 `pnpm forge:plugin` 按需装配，支持 `npx forge-create` 一键初始化新工程 |
+| **多数据库工程化** | 仅维护一份 MySQL 脚本，切换 PG / SQL Server 需手工改写大量 SQL | 原生维护 **MySQL 8 / PostgreSQL / SQL Server** 三套平行 Flyway 增量迁移与自动化校验 |
+
+---
+
+## 🛠️ Agent-Ready：专为 AI 编程打造的护栏体系
+
+很多团队在使用 **Cursor、Claude Code、Chatbox、Windsurf** 等 AI 工具开发企业级 Java 后台时，经常遇到「AI 写查询漏掉数据权限」「Service 互相注入循环依赖」「前端单文件写到 3000 行无法维护」等痛点。
+
+Forge Admin 将架构师经验直接沉淀为仓库级的 **AI 工程护栏（Agentic Engineering Guardrails）**，克隆仓库即可直接赋能你的 AI 编程助手：
+
+- **📐 渐进式上下文导航**：根目录内置 `AGENTS.md`、`ARCHITECTURE.md`、`docs/DOMAIN.md` 与 `code-copilot/memory/pitfalls/`（踩坑记忆库），AI 会话启动即自动对齐多租户（`tenant_id`）、XML 数据权限（`DataScopeInterceptor`）与分层红线。
+- **🧩 13+ 开箱即用的项目级 Skills（位于 `.agents/skills/`）**：
+
+| Skill 名称 | 赋能 AI 助手的领域能力 |
+| :--- | :--- |
+| `forge-business-module-playbook` | 端到端业务模块总控编排（自动决策 Code-First 或 Low-Code 路径） |
+| `forge-codegen-crud` | 标准分层 CRUD 代码生成（Controller / Service / Mapper XML / DTO / Vue3 页面） |
+| `forge-lowcode-app-create` | 低代码套件、业务对象建模、表单设计与应用发布全流程 |
+| `forge-business-flow-development` | Flowable 8.0 审批流集成、节点权限绑定与流程状态流转 |
+| `forge-tenant-datascope` | 多租户上下文隔离与 Mapper XML 数据权限（`@DataScope`）零遗漏接入 |
+| `forge-resource-permissions` | 动态菜单、按钮级权限、API 路径与 `@SaCheckPermission` 角色授权闭环 |
+| `forge-form-contract` | `AiCrudPage` / `AiForm` 与流程任务表单 Provider 契约对齐 |
+| `forge-message-integration` | 站内信、消息模板与事件通知集成 |
+| `forge-collaboration-notify` | 企业微信、钉钉、飞书第三方群机器人与工作通知推送 |
+| `forge-print-integration` | 纸张级可视化套打设计器、单据打印与 Provider SPI 扩展 |
+| `forge-post-org-binding` | 组织部门树、岗位体系与审批流「按岗选人」绑定 |
+| `forge-flyway-migration` | MySQL / PG / MSSQL 三库平行 Flyway 脚本生成与幂等校验 |
+| `forge-project-init` | 基于模板一键派生新工程、插件安装升级与卸载管理 |
+
+- **🛡️ 自动化结构质量门禁（`pnpm quality:check`）**：内置基于圈复杂度（Lizard）与代码重复率（jscpd）的回归拦截器，叠加文档拓扑检查（`scripts/docs-check.py`），从根源阻断 AI 生成「千行巨型类」与「复制粘贴屎山」。
+
+---
+
+## 🤖 AI 智能体引擎（内置 7 大研发与业务 Agent）
+
+除了开发期的 AI Skills，Forge Admin 在运行态内置了完整的 **AI 智能体管理引擎**，统一接入 **阿里百炼（通义千问）、DeepSeek、OpenAI、智谱 GLM、Moonshot（Kimi）、Ollama 本地模型**，并支持 **MCP（Model Context Protocol）工具扩展**。
+
+![AI 智能体管理](images/ai-agent.png)
+
+| 内置智能体 | 核心场景与产出 |
+|--------|------|
+| 🧠 **低代码业务系统生成 Agent** | 输入一段业务需求描述 → 自动划分业务域、推导实体字段、生成数据模型与低代码应用草稿 |
+| 📋 **流程 BPMN 生成助手** | 自然语言描述审批规则 → 自动生成符合规范的 Flowable BPMN XML 流程图并直接渲染 |
+| 📊 **大屏生成助手** | 自然语言描述分析目标 → 自动编排数据可视化大屏布局、图表配色与指标卡片 |
+| 🗄️ **CRUD 配置生成器** | 自然语言或表结构 → 自动生成前端 `AiCrudPage` 与 `AiForm` JSON 协议配置 |
+| 🔧 **代码生成字段顾问** | 智能扫描数据库表字段 → 自动推荐 Java 类型、前端表单控件、字典绑定与正则校验规则 |
+| 🏗️ **代码生成 Schema 构建器** | 从业务对话中提取实体关系 → 自动生成标准化建表 Schema |
+| 💬 **企业智能客服 / 问数助手** | 支持独立会话管理、Prompt 模板版本化与草稿/发布/下线全生命周期治理 |
+
+---
+
+## 📊 AI 数据可视化大屏（Forge Report）
+
+**Forge Report** 是项目原生内置的 AI 数据可视化低代码平台。无需额外部署第三方大屏系统：先用一句话让 AI 生成大屏初稿，再通过基於 **Leafer + ECharts 6** 的高性能画布调整图层、绑定真实业务 API，一键发布为独立大屏链接。
+
+| 特性 | 说明 |
+|------|------|
+| **🤖 对话式生成** | 接入大模型后，通过自然语言直接生成大屏结构、图表布局与配色方案 |
+| **🧩 丰富组件库** | 涵盖柱状/折线/饼图/雷达/热力/漏斗/水球/中国地图、滚动排名表、数字翻牌器、13 种科技边框与装饰组件 |
+| **📡 真实数据池** | 支持静态 JSON、动态 HTTP 接口轮询、共享数据池与数据集绑定，轻松对接后端业务接口 |
+| **⚡ 交互与事件** | 支持点击、双击、鼠标移入移出、生命周期事件及自定义 JS 脚本联动 |
+
+| 登录页 | 项目工作台 |
+|:---:|:---:|
+| ![登录页](images/report/登录页.png) | ![项目列表](images/report/项目列表.png) |
+
+| 可视化画布编辑器 | 多 AI 供应商配置 |
+|:---:|:---:|
+| ![画布编辑器](images/report/画布.png) | ![AI 供应商配置](images/report/AI供应商配置.png) |
+
+---
+
+## 🧠 低代码应用中心与 AI 代码生成
+
+Forge Admin 打通了 **「0 代码极速上线」** 与 **「下载纯净源码深度二开」** 两条路径：
+1. **普通业务场景**：在「低代码应用中心」通过 **AI 智能创建 / 模板 / Excel 导入 / 空白创建** 4 种方式建应用，拖拽设计表单与列表，配置业务流程画布后一键发布。
+2. **复杂定制场景**：通过统一静态协议编译器，一键导出与在线配置 100% 对应的 **Vue 3 页面 + 标准 MyBatis-Plus Controller/Service/Mapper XML 源码包**，无缝移交研发团队继续迭代。
+
+| 低代码应用中心 | 低代码应用开发工作台 |
+|:---:|:---:|
+| ![低代码应用中心](images/低代码应用中心.png) | ![低代码应用开发](images/低代码应用开发.png) |
+
+| 低代码页面设计 | 可视化数据模型设计 |
+|:---:|:---:|
+| ![低代码页面管理](images/低代码页面管理.png) | ![数据模型设计](images/数据模型设计.png) |
+
+| 业务流程编排画布 | AI 表单生成与模板配置 |
+|:---:|:---:|
+| ![业务流程画布](images/业务流程画布.png) | ![AI 表单生成](images/AI代码生成/AI表单生成.png) |
+
+---
+
+## 🖼️ 企业级中后台与移动 H5 矩阵
+
+### 1. 核心后台管理与流程中心
 
 | 登录页 | 工作台首页 |
 |:---:|:---:|
 | ![登录页](images/登录页.png) | ![工作台首页](images/新首页.png) |
-| **登录页**<br>账号登录、租户切换与安全校验 | **工作台首页**<br>待办任务、审批中心、快捷入口与公告 |
+| **多租户安全登录**<br>支持租户识别、图形验证码与会话保护 | **角色化工作台**<br>待办审批、快捷导航、系统公告与运行概览 |
 
-| 用户管理 | 菜单管理 |
+| 组织与用户管理 | 动态菜单与资源授权 |
 |:---:|:---:|
 | ![用户管理](images/user-management.png) | ![菜单管理](images/菜单管理.png) |
-| **用户管理**<br>组织架构树 + 用户列表联动、批量授权 | **菜单管理**<br>动态菜单、路由配置与按钮权限 |
+| **左树右表组织联动**<br>部门树、岗位绑定、角色分配与数据范围控制 | **精细化 RBAC 权限**<br>动态路由菜单、按钮级指令权限与 API 资源鉴权 |
 
-### 流程中心
-
-| 流程模型 | 流程设计 | 我的待办 |
+| Flowable 流程模型 | 在线 BPMN 流程设计 | 我的待办与审批时间轴 |
 |:---:|:---:|:---:|
 | ![流程模型](images/流程模型.png) | ![流程设计](images/流程设计.png) | ![我的待办](images/我的待办.png) |
-| **流程模型**<br>Flowable 模型管理、部署与监控 | **流程设计**<br>在线 BPMN 建模、发布部署 | **我的待办**<br>待办 / 已办 / 我发起的 / 抄送我 |
+| **流程模型生命周期**<br>模型版本管理、一键部署与流程监控 | **业务友好型 BPMN 设计器**<br>支持按岗选人、会签、退回与表单字段权限 | **全流程闭环追踪**<br>待办 / 已办 / 我发起的 / 抄送与流转时间轴 |
 
-### 低代码平台
+### 2. 移动端 H5 协同（uni-app 3 + Vue 3）
 
-| 低代码应用中心 | 低代码应用开发 |
-|:---:|:---:|
-| ![低代码应用中心](images/低代码应用中心.png) | ![低代码应用开发](images/低代码应用开发.png) |
-| **应用中心**<br>智能创建 / 模板 / Excel / 空白建应用 | **应用开发**<br>表单、列表与页面编排 |
-
-| 低代码页面管理 | 数据模型设计 |
-|:---:|:---:|
-| ![低代码页面管理](images/低代码页面管理.png) | ![数据模型设计](images/数据模型设计.png) |
-| **页面管理**<br>拖拽字段完成表单与列表设计 | **数据模型**<br>实体、字段与关系建模 |
-
-> 另有文件管理、数据权限、企业协同、开放平台、Excel 导出、服务监控等截图见 `images/` 目录。
-
----
-
-## 🤖 AI 智能体管理
-
-Forge Admin 内置 **AI 智能体引擎**，提供开箱即用的 AI 能力。你可以通过智能体管理页面创建、配置和发布 AI 智能体，覆盖从代码生成到流程设计的多种场景。
-
-![AI 智能体管理](images/ai-agent.png)
-
-### 内置智能体
-
-| 智能体 | 功能 |
-|--------|------|
-| 🧠 **低代码业务系统生成 Agent** | 根据业务需求自动划分领域、生成数据模型和低代码应用草稿 |
-| 📋 **流程 BPMN 生成助手** | 自然语言描述 → 自动生成 Flowable BPMN XML 流程配置 |
-| 🗄️ **CRUD 配置生成器** | 自然语言描述或数据库表结构 → CRUD 配置 JSON |
-| 📊 **大屏生成助手** | 根据用户需求自动生成数据可视化大屏布局 |
-| 💬 **智能客服** | 内置 AI 对话能力 |
-| 🔧 **代码生成字段顾问** | 根据数据库字段信息推荐 Java 类型、表单组件、字典类型、验证规则 |
-| 🏗️ **代码生成 Schema 构建器** | 根据自然语言描述推断数据模型 Schema |
-
-### 智能体生命周期
-
-- **草稿** → **已发布** → **下线**，完整管理流程
-- 支持配置模型、温度等参数
-- 支持 MCP 工具扩展
-- 每个智能体独立管理会话和提示词模板
-
----
-
-## 📊 AI 数据可视化大屏
-
-**Forge AI** 是项目内置的 AI 数据可视化低代码平台。你可以先用自然语言描述业务目标，让 AI 生成大屏草稿，再通过可视化编辑器调整组件、数据源、主题和交互，最后发布为可访问页面。
-
-### 核心特性
-
-| 特性 | 说明 |
-|------|------|
-| 🤖 AI 智能生成 | 接入大模型后，可通过对话生成大屏结构、组件布局和基础配置 |
-| 🧩 组件素材库 | 内置图表、文字、图片、视频、滚动表格、装饰边框、数字翻牌等组件 |
-| 🎨 主题定制 | 支持深浅主题、背景、全局滤镜、画布尺寸和自适应方式 |
-| 📊 数据接入 | 支持静态数据、动态 HTTP 请求和数据池，方便接入后端业务 API |
-| ⚡ 事件交互 | 支持点击、双击、鼠标进入/移出、生命周期事件和自定义 JavaScript |
-| 🚀 一键发布 | 编辑完成即可发布预览链接，便于分享、嵌入和交付 |
-
-### 界面预览
-
-| 页面 | 截图 |
-|------|------|
-| **登录页** | ![登录页](images/report/登录页.png) |
-| **项目列表** | ![项目列表](images/report/项目列表.png) |
-| **画布编辑器** | ![画布编辑器](images/report/画布.png) |
-| **AI 供应商配置** | ![AI 供应商配置](images/report/AI供应商配置.png) |
-
-### 内置组件
-
-| 分类 | 组件 |
-|------|------|
-| 图表 | 柱状图、横向柱状图、折线图、面积图、饼图、环形图、雷达图、散点图、热力图、漏斗图、水球图、中国地图 |
-| 信息 | 文字、渐变文字、词云、图片、视频、嵌套网页 |
-| 表格 | 滚动排名列表、滚动表格 |
-| 装饰 | 边框 01~13、装饰 01~05、数字翻牌、时钟、倒计时、数字计数 |
-
-### AI 供应商
-
-支持阿里百炼（通义千问）、OpenAI（GPT）、智谱 AI（GLM）、Moonshot（Kimi）、DeepSeek、Ollama 等主流 AI 服务，也支持兼容 OpenAI API 格式的自定义服务。
-
----
-
-## 📱 移动端 H5
-
-Forge Admin 提供独立的移动端 H5 入口，基于 **uni-app 3 + Vue 3** 跨端开发框架，一套代码同时支持 H5 网页、微信小程序、支付宝小程序等多平台发布。业务表单在手机端和 PC 端体验一致，审批流程、待办提醒、消息通知在手机上即可完成闭环。
-
-| 模块 | 说明 |
-|------|------|
-| 首页工作台 | 服务概览、菜单/未读/权限统计、快捷入口、今日工作台 |
-| 消息中心 | 站内信列表、未读/已读筛选、详情查看、标记已读 |
-| 流程待办 | 流程待办列表、审批详情、通过/驳回操作 |
-| 个人中心 | 个人信息、修改密码、切换租户、安全中心、退出登录 |
-
-> 体验账号：`h5_admin` / `123456`
+一套代码同时支持 **H5 网页、微信小程序、支付宝小程序**。业务表单在手机端与 PC 端协议互通，出差在外也能随时在手机上完成审批通过/驳回、查阅站内信通知。
 
 ![H5宣传图](images/h5宣传图.png)
 
 ---
 
-## 🧠 AI 驱动的代码生成
+## 🏛️ 系统架构与模块拓扑
 
-Forge Admin 的代码生成能力面向真实后台研发流程：可以通过 AI 辅助生成表单和 CRUD 页面，也可以通过模板市场进行个性化配置。简单业务可以 0 代码上线，复杂业务可以下载代码包继续二次开发。
+![Forge 系统架构](images/forge-architecture.svg)
 
-### AI 表单生成
-
-| AI 表单生成 | AI 表单生成列表 |
-|:---:|:---:|
-| ![AI 表单生成](images/AI代码生成/AI表单生成.png) | ![AI 表单生成列表](images/AI代码生成/AI表单生成列表.png) |
-
-| 模版配置 | 表单编辑 |
-|:---:|:---:|
-| ![模版配置](images/AI代码生成/模版配置.png) | ![表单编辑](images/AI代码生成/表单编辑.png) |
-
-### AI 数据模型设计
-
-![数据模型设计](images/数据模型设计.png)
-
-### 低代码应用中心
-
-![低代码应用中心](images/低代码应用中心.png)
-
-应用中心是低代码的统一入口：智能创建 / 模板 / Excel / 空白四种方式建应用，进入页面管理拖字段即可完成表单、列表页面设计，再经业务流程画布编排审批与自动化，一键发布到独立门户。
-
-| 低代码应用开发 | 低代码页面管理 |
-|:---:|:---:|
-| ![低代码应用开发](images/低代码应用开发.png) | ![低代码页面管理](images/低代码页面管理.png) |
-
-### 业务流程画布
-
-![业务流程画布](images/业务流程画布.png)
-
-在应用内可视化编排审批节点、条件分支与自动化动作，发布后与表单、待办打通。
-
----
-
-## 💻 技术栈
-
-### 后端
-
-| 技术 | 用途 |
-|------|------|
-| Java 17 | 后端运行环境 |
-| Spring Boot 4.1.1 | 应用开发框架 |
-| MyBatis-Plus 3.5 | ORM 与分页能力 |
-| Sa-Token 1.45 | 登录认证、权限校验、Token 管理 |
-| Flowable 8.0 | 工作流建模与执行 |
-| Redis / Redisson | 缓存、分布式锁、会话能力 |
-| Quartz / SnailJob | 任务调度 |
-| Maven | 后端多模块构建 |
-
-### 前端
-
-| 技术 | 用途 |
-|------|------|
-| Vue 3.5 | 前端框架 |
-| Naive UI 2.42 | 管理端组件库 |
-| Vite 7 | 开发服务器与构建工具 |
-| Pinia 3 | 状态管理 |
-| Vue Router 4.5 | 动态路由与权限路由 |
-| UnoCSS 66 | 原子化样式 |
-| ECharts / VChart | 图表与大屏可视化 |
-| BPMN.js / CodeMirror | 流程设计与代码编辑 |
-
----
-
-## 📁 项目结构
+后端采用 **`forge-framework`（微内核） + `forge-starter-parent`（技术底座） + `forge-plugin-parent`（业务插件）** 三层解耦架构：
 
 ```text
-forge-server/                    # 后端根目录
-├── forge-admin-server/          # 主应用入口，聚合后台管理能力
-├── forge-report-server/         # AI 大屏报表服务
-├── forge-app-server/            # App / H5 接口服务
-├── forge-flow/                  # 独立流程服务与流程客户端
-│   ├── forge-flow-server/
-│   └── forge-flow-client/
-├── forge-business/              # 业务模块
-├── forge-framework/
-│   ├── forge-dependencies/      # 统一依赖版本管理
-│   ├── forge-plugin-parent/     # system / generator / job / message / flow / ai 等业务插件
-│   └── forge-starter-parent/    # auth / cache / orm / tenant / crypto / excel / file 等技术 Starter
-├── db/                          # 按 mysql/postgresql 划分的全量与 Flyway 增量 SQL
-└── scripts/                     # 数据库初始化与社区导出脚本
-
-forge-admin-ui/                  # 后台管理系统前端
-forge-report-ui/                 # AI 数据可视化大屏前端
-forge-h5-ui/                     # 移动端 H5
-forge-docs/                      # VitePress 文档站
-code-copilot/                    # AI 编程规则与变更管理
+forge-project/
+├── forge-server/                    # 后端 Maven Monorepo (Java 17 + Spring Boot 4.1)
+│   ├── forge-admin-server/          # 管理端主服务入口（聚合插件，默认 :8580）
+│   ├── forge-report-server/         # AI 大屏报表服务（默认 :8581）
+│   ├── forge-app-server/            # 移动端 H5 / App 接口服务（默认 :8583）
+│   ├── forge-flow/                  # 独立 Flowable 8 流程服务与客户端（默认 :8081）
+│   ├── forge-business/              # 业务扩展模块
+│   ├── forge-framework/             # 微内核框架核心
+│   │   ├── forge-dependencies/      # 统一 BOM 版本管理
+│   │   ├── forge-plugin-parent/     # 业务插件：system / generator / flow / ai / job / message / print / mcp 等
+│   │   └── forge-starter-parent/    # 技术组件：auth(Sa-Token) / tenant / datascope / orm / cache / crypto / excel / file
+│   └── db/                          # mysql / postgresql / sqlserver 全量初始化与 Flyway 迁移脚本
+├── forge-admin-ui/                  # 管理端前端（Vue 3.5 + Naive UI + Vite 7 + UnoCSS）
+├── forge-report-ui/                 # AI 数据大屏前端（Vue 3 + Leafer + ECharts 6）
+├── forge-h5-ui/                     # 移动端前端（uni-app 3 + Vue 3）
+├── forge-docs/                      # VitePress 产品与开发文档站
+├── docker-forge-admin/              # Docker Compose 一键编排与容器化部署配置
+├── plugins-samples/                 # 可插拔源码包开发示例（forge-plugin-hello）
+└── .agents/skills/                  # 13+ 企业级 AI 编程 Agent Skills
 ```
 
 ---
 
 ## 🚀 快速开始
 
-### 环境要求
+### 方式一：Docker Compose 一键启动（推荐，最快体验）
 
-| 环境 | 推荐版本 |
-|------|----------|
-| JDK | 17+ |
-| Node.js | 20.19+ |
-| pnpm | 8+ |
-| MySQL | 8.0+ |
-| Redis | 6.0+ |
-
-### 1. 克隆项目
+仓库内置了完整的容器化编排目录 `docker-forge-admin/`，默认包含 MySQL、Redis、Admin 后端、Flow 流程服务与前端 Nginx：
 
 ```bash
+# 1. 克隆仓库
 git clone https://gitee.com/ForgeLab/forge-admin.git
-cd forge-admin
+cd forge-admin/docker-forge-admin
+
+# 2. 复制环境变量配置并按需调整
+cp .env.example .env
+
+# 3. 启动全部容器服务（如需 PostgreSQL 可使用 --profile postgres）
+docker compose up -d
 ```
 
-#### 基于模版项目构建
+---
+
+### 方式二：使用 CLI 脚手架初始化你的新项目
+
+如果你想基于 Forge Admin 快速派生一个干净的定制项目（自动替换包名、项目名与配置）：
 
 ```bash
-npx --yes \     
-    --package git+https://gitee.com/ForgeLab/forge-create-cli \
-    forge-create 项目存储目录/项目名称 \
-    --template-git https://gitee.com/ForgeLab/forge-admin \
-    --template-ref main
+npx --yes \
+  --package git+https://gitee.com/ForgeLab/forge-create-cli \
+  forge-create 你的项目目录/项目名称 \
+  --template-git https://gitee.com/ForgeLab/forge-admin \
+  --template-ref main
 ```
 
-### 2. 初始化数据库
+---
 
-推荐使用统一初始化脚本，它会执行 `forge-server/db/mysql/全量初始化SQL.sql`（含必需基础数据）。表结构增量由主后台启动时的 Flyway 执行 `forge-server/db/mysql/migration`。
+### 方式三：本地源码开发启动
+
+#### 1. 环境准备
+
+| 依赖环境 | 推荐版本 |
+|------|----------|
+| **JDK** | 17+ |
+| **Node.js** | 20.19+（含 pnpm 8+） |
+| **数据库** | MySQL 8.0+（或 PostgreSQL / SQL Server） |
+| **缓存** | Redis 6.0+ |
+
+#### 2. 初始化数据库
+
+执行一键初始化脚本（自动导入 `forge-server/db/mysql/全量初始化SQL.sql`，后续增量迁移由 `forge-admin-server` 启动时通过 Flyway 自动执行）：
 
 ```bash
+# 初始化基础库表与系统数据（追加 --with-demo 可同时导入演示数据）
 bash forge-server/scripts/db/init-db.sh \
   --host 127.0.0.1 \
   --port 3306 \
-  --database forge_admin \
-  --user root \
-  --password your_password
-```
-
-如需导入演示数据：
-
-```bash
-bash forge-server/scripts/db/init-db.sh \
   --database forge_admin \
   --user root \
   --password your_password \
   --with-demo
 ```
 
-数据库变更规范：
-
-- 表结构、字段、索引、系统资源等正式变更统一新增到 `forge-server/db/mysql/migration/`。
-- Flyway 版本脚本命名为 `V<版本号>__<lower_snake_case_description>.sql`，例如 `V1.0.2__add_dashboard_version_table.sql`。
-- `V1.0.0__baseline.sql` 是历史基线，新脚本版本必须大于 `1.0.0`，且版本号单调递增。
-- 已写入 `forge_schema_history` 的脚本禁止修改；需要修正时新增下一个版本脚本。
-- 必需基础数据已包含在全量脚本中；结构变更只新增 `forge-server/db/mysql/migration/`（启用 PG 时同步 `db/postgresql/migration/`）。
-- SQL 必须幂等或有防重复保护：`CREATE TABLE IF NOT EXISTS`、`INSERT ... SELECT ... WHERE NOT EXISTS`、新增列/索引前查 `information_schema`。
-- `INSERT` 必须显式列名；业务内置数据 `tenant_id` 使用 `1`，禁止写 `0`。
-- 权限资源类脚本（如 `sys_resource`、`sys_role_resource`）必须做 `NOT EXISTS` 防重复。
-- 禁止提交真实密码、Token、AK/SK、API Key 或生产业务数据。
-- 涉及数据修复、状态流转、资金、权限放开的 SQL，必须在变更说明中写清影响范围和回滚方式。
-
-Flyway 启动说明：
-
-- 主后台服务 `forge-admin-server` 启动时执行 `forge-server/db/mysql/migration`；单独启动 `forge-report-server` 不会执行这些迁移。
-- 默认扫描 `classpath:db/mysql/migration`；Admin POM 通过 `copy-resources`（`copy-flyway-sql`）将 `forge-server/db/mysql/migration`（及 PG 的 `db/postgresql/migration`）原样拷到 classes/JAR；本地和部署使用同一套资源，不依赖启动目录。
-- 找不到迁移目录时启动失败。IDE 首次启动或新增 SQL 后需刷新 Maven 并构建资源；Maven 启动/打包自动处理资源。
-- 如果设置了 `FORGE_FLYWAY_LOCATIONS` 或 `FORGE_FLYWAY_ENABLED`，环境变量会覆盖默认配置；迁移未执行时先检查这两个变量。
-- 从旧版本升级时，检查外置配置、JVM 参数和环境变量是否仍显式设置 `filesystem:`；通常应移除覆盖项或改为 `classpath:db/mysql/migration`，不要混扫旧目录。
-- 可通过以下 SQL 查看执行状态：
-
-```sql
-SELECT installed_rank, version, description, success
-FROM forge_schema_history
-ORDER BY installed_rank DESC;
-```
-
-### 3. 准备本地配置
+#### 3. 准备本地配置文件
 
 ```bash
-# 后台管理服务
+# 复制各服务本地开发配置（请修改其中的 MySQL / Redis 连接信息）
 cp forge-server/forge-admin-server/src/main/resources/application-dev.example.yml \
    forge-server/forge-admin-server/src/main/resources/application-dev.yml
 
-# 独立流程服务
 cp forge-server/forge-flow/forge-flow-server/src/main/resources/application-dev.example.yml \
    forge-server/forge-flow/forge-flow-server/src/main/resources/application-dev.yml
-
-# App / H5 接口服务（可选）
-cp forge-server/forge-app-server/src/main/resources/application-dev.example.yml \
-   forge-server/forge-app-server/src/main/resources/application-dev.yml
-
-# AI 大屏报表服务（可选）
-cp forge-server/forge-report-server/src/main/resources/application-dev.example.yml \
-   forge-server/forge-report-server/src/main/resources/application-dev.yml
 ```
 
-然后按本地环境修改 MySQL、Redis、文件存储、AI 供应商等配置。`application-dev.yml` 属于本地配置，敏感信息不要提交到仓库；新增通用配置时，请同步更新 `application-dev.example.yml` 并使用占位符。
+> 可选服务（AI 大屏 `forge-report-server`、移动接口 `forge-app-server`）同样将各自 `src/main/resources/application-dev.example.yml` 复制为 `application-dev.yml` 即可。
 
-### 4. 启动后端
+#### 4. 启动后端与前端
 
 ```bash
-# 主后台服务，默认 http://localhost:8580
-cd forge-server/forge-admin-server
-mvn spring-boot:run
+# 启动后端主服务（默认 http://localhost:8580）
+cd forge-server && mvn clean install -DskipTests
+cd forge-admin-server && mvn spring-boot:run
+
+# 启动管理端前端（默认 http://localhost:3000）
+cd forge-admin-ui && pnpm install && pnpm dev
 ```
 
-可选服务：
+<details>
+<summary>📌 <b>展开查看：可选服务启动命令（流程 / 大屏 / H5）与生产构建</b></summary>
 
 ```bash
-# AI 大屏报表服务，默认 http://localhost:8581
-cd forge-server/forge-report-server
-mvn spring-boot:run
+# 【可选】独立流程服务（默认 http://localhost:8081）
+cd forge-server/forge-flow/forge-flow-server && mvn spring-boot:run
 
-# 独立流程服务，默认 http://localhost:8081
-cd forge-server/forge-flow/forge-flow-server
-mvn spring-boot:run
+# 【可选】AI 大屏后端（:8581）与大屏前端（http://localhost:3021/forge-report）
+cd forge-server/forge-report-server && mvn spring-boot:run
+cd forge-report-ui && pnpm install && pnpm dev
 
-# App / H5 接口服务，默认 http://localhost:8583（移动端 H5 需要）
-cd forge-server/forge-app-server
-mvn spring-boot:run
+# 【可选】移动端 H5 接口（:8583）与 H5 前端（http://localhost:3009）
+cd forge-server/forge-app-server && mvn spring-boot:run
+cd forge-h5-ui && pnpm install && pnpm dev:h5
 ```
 
-### 5. 启动前端
+生产环境构建与 Nginx 反向代理配置请参考：[生产环境 Nginx 配置指南](docs/guides/nginx-config.md)。
+</details>
 
-```bash
-# 后台管理前端，默认 http://localhost:3000
-cd forge-admin-ui
-pnpm install
-pnpm dev
-```
+<details>
+<summary>📌 <b>展开查看：Flyway 数据库增量迁移与社区脚本导出规范</b></summary>
 
-```bash
-# AI 大屏前端，默认 http://localhost:3021/forge-report
-cd forge-report-ui
-pnpm install
-pnpm dev
-```
-
-```bash
-# 移动端 H5，默认 http://localhost:3009（需先启动 forge-app-server）
-cd forge-h5-ui
-pnpm install
-pnpm dev:h5
-```
-
-默认登录账号：`admin` / `123456` ｜ H5 体验账号：`h5_admin` / `123456`
-
-### 6. 社区数据库同步
-
-需要同步开源社区数据库脚本时，先执行 dry-run 查看本次导出范围：
-
-```bash
-bash forge-server/scripts/db/export-community-db.sh --dry-run
-```
-
-确认无误后执行导出：
-
-```bash
-bash forge-server/scripts/db/export-community-db.sh
-```
-
-社区导出脚本仍保留在 `forge-server/scripts/db/export-community-db.sh`；默认输出目录与 seed 目录已从仓库移除，如需导出请自行指定输出路径并更新 `community-db.config.json`。
-
-### 7. 构建生产包
-
-```bash
-# 后台管理前端
-cd forge-admin-ui
-pnpm build
-
-# AI 大屏前端
-cd forge-report-ui
-pnpm build
-
-# 后端全量构建
-cd forge-server
-mvn clean install -DskipTests
-```
-
-生产环境 Nginx 配置参考 [NGINX_CONFIG.md](NGINX_CONFIG.md)。
+- **增量迁移目录**：表结构、字段、索引、系统资源等变更统一新增到 `forge-server/db/mysql/migration/`（命名：`V<版本号>__<lower_snake_case>.sql`，版本号须大于 `1.0.0` 且单调递增；启用 PG 时同步维护 `db/postgresql/migration/`）。
+- **不可变原则**：已进入 `forge_schema_history` 的历史脚本禁止修改内容，修正需新增下一版本脚本。
+- **幂等与多租户规范**：SQL 必须具备防重保护（`CREATE TABLE IF NOT EXISTS`、`INSERT ... WHERE NOT EXISTS`）；显式声明列名；业务内置数据统一使用 `tenant_id = 1`，严禁使用 `0`。
+- **社区数据库同步导出**：
+  ```bash
+  bash forge-server/scripts/db/export-community-db.sh --dry-run
+  bash forge-server/scripts/db/export-community-db.sh
+  ```
+</details>
 
 ---
 
-## 📋 功能模块
+## 🔌 插件生态与扩展机制
 
-### 系统管理
+Forge Admin 支持通过 `pnpm forge:plugin` 将完整源码包安装到宿主工程中一起编译部署，保持架构轻量可控：
 
-| 模块 | 说明 |
-|------|------|
-| 用户管理 | 用户增删改查、角色绑定、组织关联 |
-| 角色管理 | 角色权限配置、资源绑定、数据范围 |
-| 菜单管理 | 动态菜单、页面路由、按钮权限 |
-| 部门管理 | 组织架构、树形结构、上下级关系 |
-| 岗位管理 | 岗位配置、用户岗位关联 |
-| 租户管理 | 多租户配置、租户隔离 |
-
-### AI 能力
-
-| 模块 | 说明 |
-|------|------|
-| 智能体管理 | 创建/管理 AI 智能体，支持发布、下线全生命周期 |
-| 供应商管理 | AI 模型供应商配置与切换 |
-| 会话管理 | AI 对话记录管理 |
-| 提示词模板库 | 可复用的 Prompt 模板 |
-| 大屏生成记录 | AI 生成的大屏历史 |
-
-### 运维与监控
-
-| 模块 | 说明 |
-|------|------|
-| 在线用户 | 查看在线会话、强制下线 |
-| 定时任务 | 任务配置、动态调度、执行日志 |
-| 系统日志 | 操作日志、登录日志、异常排查 |
-| 服务监控 | CPU、内存、磁盘等指标 |
-| 缓存管理 | Redis 缓存可视化操作 |
-| 文件管理 | 文件上传、下载、存储配置 |
-
-### 开发者工具
-
-| 模块 | 说明 |
-|------|------|
-| 代码生成 | 表导入、字段配置、模板管理、代码预览与下载 |
-| API 配置 | 接口行为动态配置 |
-| 数据源管理 | 多数据源配置 |
-| Excel 配置 | 导入导出模板动态配置 |
-| 字典管理 | 字典类型、字典数据、状态标签 |
-| 通知公告 | 公告发布、阅读状态、消息模板 |
-
-### AI 大屏报表
-
-| 模块 | 说明 |
-|------|------|
-| 大屏编辑器 | 拖拽式画布、图层管理、组件配置 |
-| AI 生成 | 自然语言生成大屏页面 |
-| AI 供应商 | 多模型供应商配置与切换 |
-| 数据源配置 | 静态数据、动态 HTTP、数据池 |
-| 项目管理 | 大屏项目保存、发布、预览 |
-| 模板市场 | 行业模板复用与二次编辑 |
+- 📖 [插件开发指南](plugins-samples/README.md)：源码包结构、权限与功能授权、Flyway 迁移、前端视图与交付边界
+- 🔧 [插件安装、升级与卸载](.agents/skills/forge-project-init/references/plugins.md)：客户工程操作及恢复说明
+- 💡 [Hello 社区插件示例](plugins-samples/forge-plugin-hello/README.md)：最小可交付插件样例与验证入口
 
 ---
 
-## 🔌 插件体系
+## 💻 技术栈全景
 
-支持通过 `pnpm forge:plugin` 将完整源码包安装到模板或 `forge:create` 生成的 Admin 工程，
-与宿主一起编译、部署；不是热加载。社区示例不默认安装，企业授权实现仍需独立交付。
-
-- [插件开发指南](plugins-samples/README.md)：源码包、权限与功能授权、迁移、UI、版本及交付边界。
-- [安装、升级和卸载](.agents/skills/forge-project-init/references/plugins.md)：客户工程操作及恢复注意事项。
-- [hello 社区示例](plugins-samples/forge-plugin-hello/README.md)：可交付样例与验证入口。
-
-| 插件 | 说明 |
+| 领域 | 核心技术选型 |
 |------|------|
-| `forge-plugin-system` | 用户、角色、菜单、部门、岗位、租户、字典等系统管理能力 |
-| `forge-plugin-generator` | AI 驱动代码生成、模板配置、代码预览与下载 |
-| `forge-plugin-job` | 定时任务、任务触发、执行日志 |
-| `forge-plugin-message` | 站内信、系统通知、消息模板 |
-| `forge-plugin-flow` | Flowable 流程模型、审批任务、流程事件 |
-| `forge-plugin-ai` | AI 供应商、模型配置、对话与生成能力 |
+| **后端核心** | Java 17 · Spring Boot 4.1.1 · MyBatis-Plus 3.5 · Sa-Token 1.45 · Flowable 8.0 · Undertow |
+| **后端基建** | Redisson 3.34 · Dynamic-Datasource · Hutool 5.8 · EasyExcel 4.0 · Mapstruct-Plus 1.4 · P6Spy · Flyway |
+| **前端核心** | Vue 3.5 · Naive UI 2.42 · Vite 7 · Pinia 3 · Vue Router 4.5 · UnoCSS 66 |
+| **可视化与编辑器** | ECharts 6 · Leafer Editor 2.1 · BPMN.js 17 · CodeMirror 6 · uni-app 3 (H5/小程序) |
+| **工程质量与文档** | ESLint 9 · VitePress 2.0 · Lizard & jscpd (质量门禁) · 13+ Agent Skills |
 
 ---
 
-## ❓ 常见问题
+## ❓ 常见问题 (FAQ)
 
-### Q: 为什么首次启动报数据库或 Redis 连接错误？
+<details>
+<summary><b>Q1: 为什么首次启动报数据库或 Redis 连接错误？</b></summary>
 
-A: 需要先复制 `application-dev.example.yml` 为 `application-dev.yml`，并改成本地 MySQL、Redis 连接信息。
+请确认已将 `application-dev.example.yml` 复制为 `application-dev.yml`，并修改为本地真实的 MySQL、Redis 地址与密码。
+</details>
 
-### Q: 前端请求后端失败怎么排查？
+<details>
+<summary><b>Q2: 前端请求后端失败怎么排查？</b></summary>
 
-A: 先确认后端端口是否启动，再检查 `forge-admin-ui/.env.development` 中的 `VITE_HTTP_PROXY_TARGET` 和 `VITE_FLOW_PROXY_TARGET` 是否指向本地服务。
+先确认后端 `:8580`（及 `:8081` 流程服务）是否已启动，再检查 `forge-admin-ui/.env.development` 中的 `VITE_HTTP_PROXY_TARGET` 和 `VITE_FLOW_PROXY_TARGET` 代理指向。
+</details>
 
-### Q: 新增配置项需要注意什么？
+<details>
+<summary><b>Q3: 如何查看和同步前后端系统版本号？</b></summary>
 
-A: 本地敏感配置不要提交；通用配置请同步到 `application-dev.example.yml`，密码、密钥、AK/SK 等统一使用占位符。
-
-### Q: 不小心提交了敏感配置怎么办？
-
-A: 立即更换相关密码或密钥，然后从仓库历史和当前索引中清理敏感文件，并补充 `.gitignore` 规则。
-
----
-
-## 📝 更新日志
-
-查看 [CHANGELOG.md](CHANGELOG.md) 了解项目版本变化。
-
-从 `1.2.0` 开始统一维护系统发行版本。用户可在 PC 的“个人菜单 → 关于系统”、
-H5 的“我的 → 关于系统”查看前后端版本和构建信息。
-开发者只维护根 POM 的 `revision`，使用 `pnpm version:sync` / `pnpm version:check` 同步与检查前端版本；
-具体发布与异常处理见 [系统版本维护](forge-docs/guide/release-version.md)。
-
-## 🤝 贡献指南
-
-欢迎提交 Issue 和 Pull Request。请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)（Fork + PR，勿直接申请写权限）。
-
-- **Bug / 需求**：请使用仓库 Issue 模板（Bug 反馈、功能建议）
-- **第一次贡献**：优先认领 [good first issue](https://gitee.com/ForgeLab/forge-admin/issues?q=is%3Aopen+label%3A%22good+first+issue%22)；任务文案见 [docs/community/good-first-issues.md](docs/community/good-first-issues.md)
+从 `1.2.0` 起统一维护系统发行版本。开发者只需维护根 POM 的 `revision`，运行 `pnpm version:sync` / `pnpm version:check` 即可同步与检查前端版本。详见 [系统版本维护指南](forge-docs/guide/release-version.md)。
+</details>
 
 ---
 
-## 📮 联系作者
+## 🤝 参与贡献
 
-项目合作、技术交流、功能建议欢迎联系。
+非常欢迎提交 Issue 和 Pull Request！动手前请先阅读 [贡献指南 (CONTRIBUTING.md)](CONTRIBUTING.md)。
 
-<img src="images/wechat.png" width="200">
-<img src="images/wechat1.png" width="200">
-<img src="images/微信群.png" width="200">
+- **提交反馈**：请使用仓库内置的 Issue 模板提交 Bug 反馈或功能建议。
+- **新人上手**：欢迎认领带有 [`good first issue`](https://gitee.com/ForgeLab/forge-admin/issues?q=is%3Aopen+label%3A%22good+first+issue%22) 标签的任务，任务详情见 [docs/community/good-first-issues.md](docs/community/good-first-issues.md)。
+
+---
+
+## 📮 社区交流与联系作者
+
+项目合作、架构交流、插件共建或功能建议，欢迎扫码添加作者微信或加入技术交流群（**点亮 ⭐ Star 后添加微信，可备注领取内部插件开发与 Agent 实战资料**）：
+
+<p align="center">
+  <img src="images/wechat.png" width="200" alt="作者微信1">
+  <img src="images/wechat1.png" width="200" alt="作者微信2">
+  <img src="images/微信群.png" width="200" alt="微信交流群">
+</p>
 
 ---
 
 ## 💖 开源赞助支持
 
-感谢每一位朋友对项目持续迭代、维护和开源分享的支持。所有赞助不分金额，都会记录在 README 中。
+感谢每一位朋友对 Forge Admin 持续迭代、维护与开源分享的支持！如果项目帮到了你的工作或业务交付，欢迎随心支持维护者喝杯咖啡 ☕。所有支持不分金额，均会永久记录在下方致谢名单中。
 
-### 赞助规则
+- 支持后可联系作者提供：**昵称、自定义备注/寄语、个人或企业主页链接**。
 
-- 微信转账/赞赏均可。
-- 赞助后可提供：**微信昵称、自定义备注、个人诉求、GitHub/Gitee 主页**。
-- 赞助名单长期展示在本项目 README 中。
+<p align="center">
+  <img src="images/微信收款码.png" width="200" alt="支持维护">
+</p>
 
-### 🏆 赞助名单
+### 🏆 赞助致谢名单
 
 | 序号 |        微信昵称        |  赞助金额   |    赞助时间    | 个人诉求 / 备注            |
 |:--:|:------------------:|:-------:|:----------:|:---------------------|
@@ -660,77 +426,15 @@ H5 的“我的 → 关于系统”查看前后端版本和构建信息。
 | 13 |       Wenju        | ¥100.00 | 2025-08-05 | 开源赞助                 |
 | 14 |      脚本小猫²º²⁶      | ¥300.00 | 2025-08-24 | 开源赞助                 |
 | 15 |         *刚         | ¥100.00 | 2025-09-09 | 开源赞助                 |
-| 16 |         Wenju         | ¥100.00 | 2025-09-16 | 开源赞助                 |
-
-### 赞助方式
-
-扫码微信即可赞助，备注「开源赞助」，我会及时录入名单更新 README。
-
-<img src="images/微信收款码.png" width="200">
+| 16 |       Wenju        | ¥100.00 | 2025-09-16 | 开源赞助                 |
 
 ---
 
-## 🎉 开源致谢
+## 📄 开源协议说明
 
-项目得以顺利完成，离不开开源社区各位开发者的无私奉献。谨向所有优秀开源项目及开发者致以最诚挚的感谢！
+Forge Admin 采用 **Apache 2.0** 开源协议，允许个人及企业免费商业使用，但使用过程中必须完整保留原作者版权与 Copyright 相关信息：
 
-### 后端核心框架
-
-- **Spring Boot 4.1.1** - 核心框架支撑，简化企业级应用开发
-- **MyBatis-Plus 3.5** - ORM 框架增强，高效数据持久化
-- **Sa-Token 1.45** - 轻量级权限认证，JWT 会话管理
-- **Flowable 8.0** - BPMN 工作流引擎，业务流程自动化
-- **Undertow** - 高性能 Web 服务器，替代传统 Tomcat
-
-### 后端基础设施
-
-- **Redisson 3.34** - Redis 客户端，分布式锁与缓存
-- **Dynamic-Datasource** - 多数据源动态切换
-- **Hutool 5.8** - Java 工具类库，简化日常开发
-- **EasyExcel 4.0** - 阿里巴巴 Excel 处理组件
-- **Mapstruct-Plus 1.4** - 对象映射转换工具
-- **P6Spy** - SQL 性能分析与监控
-
-### 前端核心框架
-
-- **Vue 3.5** - 渐进式 JavaScript 框架
-- **Naive UI 2.42** - Vue 3 组件库，优雅交互体验
-- **Vite 7** - 下一代前端构建工具
-- **Pinia 3** - Vue 3 状态管理
-- **Vue Router 4.5** - 官方路由管理器
-
-### 前端界面组件
-
-- **UnoCSS 66** - 即时原子化 CSS 引擎
-- **ECharts 6** - 数据可视化图表库
-- **BPMN.js 17** - BPMN 流程设计器渲染引擎
-- **CodeMirror 6** - 代码编辑器组件
-- **Element Plus 2.14** - 表单设计器依赖组件
-- **Leafer Editor 2.1** - 图形编辑渲染引擎
-- **vue-echarts 7** - ECharts Vue 封装组件
-
-### 工具类封装
-
-- **Axios 1.11** - HTTP 请求客户端
-- **dayjs 1.11** - 轻量级日期处理库
-- **lodash-es 4.17** - JavaScript 工具函数库
-- **xlsx 0.18** - Excel 文件解析与生成
-- **crypto-js 4.2** - JavaScript 加密库
-- **VueUse 13** - Vue Composition API 工具集
-- **marked 18** - Markdown 解析器
-
-### 开发工具
-
-- **ESLint 9** - 代码质量检查
-- **VitePress 2.0** - 文档站点生成器
-- **Taze 19** - 依赖版本更新工具
-
----
-
-## 开源协议说明
-Forge Admin 采用 Apache 2.0 开源协议，允许商业使用，但使用过程中必须完整保留原作者版权与 Copyright 相关信息。
-个人、企业直接使用或二次开发后商用，需严格遵守以下规范：
-1. 项目根目录完整保留 Apache LICENSE 协议文件；
+1. 项目根目录须完整保留 `LICENSE` 协议文件；
 2. 若对源码进行修改，必须在改动文件内标注修改说明；
 3. 修改后的文件、衍生代码需携带原始代码协议、项目相关商标声明；
-4. 二次开发并对外商用发布的产品，若集成多款开源组件，需新增 NOTICE 文件，文件内附带完整 Apache LICENSE；可在 NOTICE 中补充自有授权说明，不得篡改、覆盖原 Apache 2.0 协议条款。
+4. 二次开发并对外商用发布的产品，若集成多款开源组件，需新增 `NOTICE` 文件并附带完整 Apache LICENSE，不得篡改或覆盖原 Apache 2.0 协议条款。

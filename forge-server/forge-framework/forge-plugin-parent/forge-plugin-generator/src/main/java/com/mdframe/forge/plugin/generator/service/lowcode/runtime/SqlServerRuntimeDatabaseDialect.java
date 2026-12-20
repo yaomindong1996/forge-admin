@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.stream.Collectors;
 
 /**
  * SQL Server 运行时方言（业务库 / 低代码动态数据源）。
@@ -17,7 +16,37 @@ import java.util.stream.Collectors;
  * 管理端选项值为 {@code SQLServer}；标识符使用 {@code [name]}；分页为 {@code OFFSET/FETCH}。
  */
 @Component
-public class SqlServerRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
+public class SqlServerRuntimeDatabaseDialect extends AbstractRuntimeDatabaseDialect {
+
+    private static final String IMPORT_TABLES_SELECT = """
+            SELECT t.table_name,
+                   ISNULL(CAST(ep.value AS nvarchar(500)), t.table_name) AS table_comment,
+                   NULL AS create_time,
+                   NULL AS update_time
+            FROM information_schema.tables t
+            LEFT JOIN sys.extended_properties ep
+              ON ep.major_id = OBJECT_ID(QUOTENAME(t.table_schema) + '.' + QUOTENAME(t.table_name))
+             AND ep.minor_id = 0
+             AND ep.name = 'MS_Description'
+             AND ep.class = 1
+            WHERE t.table_schema = SCHEMA_NAME()
+            """;
+
+    private static final String COLUMN_TYPE_SELECT = """
+                   CASE
+                       WHEN c.data_type IN ('varchar', 'nvarchar', 'char', 'nchar')
+                            AND c.character_maximum_length IS NOT NULL
+                            AND c.character_maximum_length > 0
+                           THEN c.data_type + '(' + CAST(c.character_maximum_length AS varchar(16)) + ')'
+                       WHEN c.data_type IN ('varchar', 'nvarchar')
+                            AND c.character_maximum_length = -1
+                           THEN c.data_type + '(max)'
+                       WHEN c.data_type IN ('decimal', 'numeric')
+                           THEN c.data_type + '(' + CAST(c.numeric_precision AS varchar(16))
+                                + ',' + CAST(c.numeric_scale AS varchar(16)) + ')'
+                       ELSE c.data_type
+                   END AS column_type,
+            """;
 
     @Override
     public String dbType() {
@@ -66,19 +95,7 @@ public class SqlServerRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
     public String listColumnMetadataSql() {
         return """
             SELECT c.column_name,
-                   CASE
-                       WHEN c.data_type IN ('varchar', 'nvarchar', 'char', 'nchar')
-                            AND c.character_maximum_length IS NOT NULL
-                            AND c.character_maximum_length > 0
-                           THEN c.data_type + '(' + CAST(c.character_maximum_length AS varchar(16)) + ')'
-                       WHEN c.data_type IN ('varchar', 'nvarchar')
-                            AND c.character_maximum_length = -1
-                           THEN c.data_type + '(max)'
-                       WHEN c.data_type IN ('decimal', 'numeric')
-                           THEN c.data_type + '(' + CAST(c.numeric_precision AS varchar(16))
-                                + ',' + CAST(c.numeric_scale AS varchar(16)) + ')'
-                       ELSE c.data_type
-                   END AS column_type,
+            """ + COLUMN_TYPE_SELECT + """
                    c.is_nullable,
                    c.column_default,
                    CASE WHEN COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.table_schema) + '.' + QUOTENAME(c.table_name)),
@@ -188,54 +205,8 @@ public class SqlServerRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
     }
 
     @Override
-    public String primaryKeyConstraint(String tableName, String columnName) {
-        return "CONSTRAINT " + ddlIdentifier(normalizeObjectName("pk_" + tableName))
-            + " PRIMARY KEY (" + ddlIdentifier(columnName) + ")";
-    }
-
-    @Override
-    public String inlineIndexDefinition(IndexDefinition index) {
-        return null;
-    }
-
-    @Override
-    public String createTableSql(String tableName, List<String> definitions, String tableComment) {
-        return "CREATE TABLE " + ddlIdentifier(tableName) + " (\n  "
-            + String.join(",\n  ", definitions)
-            + "\n)";
-    }
-
-    @Override
-    public List<String> afterCreateTableSql(String tableName,
-                                            String tableComment,
-                                            List<DdlColumn> columns,
-                                            List<IndexDefinition> indexes) {
-        List<String> statements = new ArrayList<>();
-        if (StringUtils.isNotBlank(tableComment)) {
-            statements.add(tableDescriptionSql(tableName, tableComment));
-        }
-        for (DdlColumn column : columns) {
-            if (StringUtils.isNotBlank(column.comment())) {
-                statements.add(columnDescriptionSql(tableName, column.columnName(), column.comment()));
-            }
-        }
-        for (IndexDefinition index : indexes) {
-            statements.add(addIndexSql(tableName, index));
-        }
-        return statements;
-    }
-
-    @Override
     public String addColumnSql(String tableName, DdlColumn column) {
         return "ALTER TABLE " + ddlIdentifier(tableName) + " ADD " + columnDefinition(column);
-    }
-
-    @Override
-    public List<String> afterAddColumnSql(String tableName, DdlColumn column) {
-        if (StringUtils.isBlank(column.comment())) {
-            return List.of();
-        }
-        return List.of(columnDescriptionSql(tableName, column.columnName(), column.comment()));
     }
 
     @Override
@@ -252,34 +223,13 @@ public class SqlServerRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
     }
 
     @Override
-    public String addIndexSql(String tableName, IndexDefinition index) {
-        String columns = index.columns().stream()
-            .map(this::ddlIdentifier)
-            .collect(Collectors.joining(", "));
-        return "CREATE " + (index.unique() ? "UNIQUE " : "") + "INDEX "
-            + ddlIdentifier(normalizeObjectName(index.indexName())) + " ON "
-            + ddlIdentifier(tableName) + " (" + columns + ")";
-    }
-
-    @Override
     public boolean sameSqlType(String expected, String actual) {
         return normalizeSqlServerType(expected).equals(normalizeSqlServerType(actual));
     }
 
     @Override
     public String listImportTablesSql() {
-        return """
-            SELECT t.table_name,
-                   ISNULL(CAST(ep.value AS nvarchar(500)), t.table_name) AS table_comment,
-                   NULL AS create_time,
-                   NULL AS update_time
-            FROM information_schema.tables t
-            LEFT JOIN sys.extended_properties ep
-              ON ep.major_id = OBJECT_ID(QUOTENAME(t.table_schema) + '.' + QUOTENAME(t.table_name))
-             AND ep.minor_id = 0
-             AND ep.name = 'MS_Description'
-             AND ep.class = 1
-            WHERE t.table_schema = SCHEMA_NAME()
+        return IMPORT_TABLES_SELECT + """
               AND t.table_type = 'BASE TABLE'
               AND t.table_name NOT LIKE 'qrtz_%'
               AND t.table_name NOT LIKE 'gen_%'
@@ -289,18 +239,7 @@ public class SqlServerRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
 
     @Override
     public String importTableInfoSql() {
-        return """
-            SELECT t.table_name,
-                   ISNULL(CAST(ep.value AS nvarchar(500)), t.table_name) AS table_comment,
-                   NULL AS create_time,
-                   NULL AS update_time
-            FROM information_schema.tables t
-            LEFT JOIN sys.extended_properties ep
-              ON ep.major_id = OBJECT_ID(QUOTENAME(t.table_schema) + '.' + QUOTENAME(t.table_name))
-             AND ep.minor_id = 0
-             AND ep.name = 'MS_Description'
-             AND ep.class = 1
-            WHERE t.table_schema = SCHEMA_NAME()
+        return IMPORT_TABLES_SELECT + """
               AND t.table_name = ?
             """;
     }
@@ -310,34 +249,13 @@ public class SqlServerRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
         return """
             SELECT c.column_name,
                    ISNULL(CAST(ep.value AS nvarchar(500)), '') AS column_comment,
-                   CASE
-                       WHEN c.data_type IN ('varchar', 'nvarchar', 'char', 'nchar')
-                            AND c.character_maximum_length IS NOT NULL
-                            AND c.character_maximum_length > 0
-                           THEN c.data_type + '(' + CAST(c.character_maximum_length AS varchar(16)) + ')'
-                       WHEN c.data_type IN ('varchar', 'nvarchar')
-                            AND c.character_maximum_length = -1
-                           THEN c.data_type + '(max)'
-                       WHEN c.data_type IN ('decimal', 'numeric')
-                           THEN c.data_type + '(' + CAST(c.numeric_precision AS varchar(16))
-                                + ',' + CAST(c.numeric_scale AS varchar(16)) + ')'
-                       ELSE c.data_type
-                   END AS column_type,
+            """ + COLUMN_TYPE_SELECT + """
                    CASE WHEN kcu.column_name IS NOT NULL THEN 1 ELSE 0 END AS is_pk,
                    CASE WHEN COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.table_schema) + '.' + QUOTENAME(c.table_name)),
                                             c.column_name, 'IsIdentity') = 1 THEN 1 ELSE 0 END AS is_increment,
                    CASE WHEN c.is_nullable = 'NO' AND kcu.column_name IS NULL THEN 1 ELSE 0 END AS is_required,
                    c.column_default
-            FROM information_schema.columns c
-            LEFT JOIN information_schema.table_constraints tc
-              ON tc.table_schema = c.table_schema
-             AND tc.table_name = c.table_name
-             AND tc.constraint_type = 'PRIMARY KEY'
-            LEFT JOIN information_schema.key_column_usage kcu
-              ON kcu.table_schema = tc.table_schema
-             AND kcu.table_name = tc.table_name
-             AND kcu.constraint_name = tc.constraint_name
-             AND kcu.column_name = c.column_name
+            """ + IMPORT_COLUMNS_WITH_PRIMARY_KEY + """
             LEFT JOIN sys.extended_properties ep
               ON ep.major_id = OBJECT_ID(QUOTENAME(c.table_schema) + '.' + QUOTENAME(c.table_name))
              AND ep.minor_id = c.ordinal_position
@@ -356,49 +274,28 @@ public class SqlServerRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
         definition.append(" DEFAULT ").append(defaultLiteral(column));
     }
 
-    private String defaultLiteral(DdlColumn column) {
-        Object normalized = normalizeDefaultValue(column.defaultValue());
-        String value = Objects.toString(normalized, "").trim();
-        if (isExpressionDefault(value) || isNumericType(column.sqlType()) || normalized instanceof Number) {
-            return value;
-        }
-        return "N'" + escapeSqlComment(value) + "'";
+    @Override
+    protected boolean isNumericDefaultType(String type) {
+        return "tinyint".equals(type) || super.isNumericDefaultType(type);
     }
 
-    private Object normalizeDefaultValue(Object defaultValue) {
-        if (defaultValue instanceof Boolean bool) {
-            return bool ? 1 : 0;
-        }
-        String text = Objects.toString(defaultValue, "").trim();
-        if ("true".equalsIgnoreCase(text)) {
-            return 1;
-        }
-        if ("false".equalsIgnoreCase(text)) {
-            return 0;
-        }
-        return defaultValue;
+    @Override
+    protected String quoteStringDefault(String value) {
+        return "N" + super.quoteStringDefault(value);
     }
 
-    private boolean isNumericType(String sqlType) {
-        String normalized = StringUtils.defaultString(sqlType).toLowerCase(Locale.ROOT);
-        return normalized.startsWith("int")
-            || normalized.startsWith("bigint")
-            || normalized.startsWith("tinyint")
-            || normalized.startsWith("smallint")
-            || normalized.startsWith("decimal")
-            || normalized.startsWith("numeric");
+    @Override
+    protected String tableCommentSql(String tableName, String comment) {
+        return tableDescriptionSql(tableName, comment);
     }
 
-    private boolean isExpressionDefault(String value) {
-        String normalized = StringUtils.defaultString(value).trim().toUpperCase(Locale.ROOT);
-        return normalized.equals("CURRENT_TIMESTAMP")
-            || normalized.equals("GETDATE()")
-            || normalized.equals("SYSDATETIME()")
-            || normalized.equals("CURRENT_DATE")
-            || normalized.equals("CURRENT_TIME");
+    @Override
+    protected String columnCommentSql(String tableName, String columnName, String comment) {
+        return columnDescriptionSql(tableName, columnName, comment);
     }
 
-    private String normalizeObjectName(String value) {
+    @Override
+    protected String normalizeObjectName(String value) {
         String normalized = StringUtils.defaultString(value)
             .replaceAll("[^a-zA-Z0-9_]", "_")
             .replaceAll("_+", "_");
@@ -454,9 +351,5 @@ public class SqlServerRuntimeDatabaseDialect implements RuntimeDatabaseDialect {
                 + " AND name = N'MS_Description' AND class = 1) "
                 + "EXEC sp_updateextendedproperty " + args + " "
                 + "ELSE EXEC sp_addextendedproperty " + args;
-    }
-
-    private String escapeSqlComment(String value) {
-        return StringUtils.defaultString(value).replace("'", "''");
     }
 }

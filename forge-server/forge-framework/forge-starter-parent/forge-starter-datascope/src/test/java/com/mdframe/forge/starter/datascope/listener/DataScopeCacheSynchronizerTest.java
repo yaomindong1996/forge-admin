@@ -26,7 +26,7 @@ class DataScopeCacheSynchronizerTest {
         when(topic.addListener(eq(String.class), any(MessageListener.class))).thenReturn(11);
         when(topic.addListener(any(StatusListener.class))).thenReturn(12);
         DataScopeCacheSynchronizer synchronizer = new DataScopeCacheSynchronizer(
-                provider(client), provider(localService), new DataScopeProperties());
+                provider(client), provider(localService), provider(null), new DataScopeProperties());
         try {
             synchronizer.subscribe();
             ArgumentCaptor<MessageListener<String>> listener = ArgumentCaptor.forClass(MessageListener.class);
@@ -57,7 +57,7 @@ class DataScopeCacheSynchronizerTest {
     void shouldSupportLocalModeWithoutRedis() {
         DataScopeServiceImpl service = mock(DataScopeServiceImpl.class);
         DataScopeCacheSynchronizer synchronizer = new DataScopeCacheSynchronizer(
-                provider(null), provider(service), new DataScopeProperties());
+                provider(null), provider(service), provider(null), new DataScopeProperties());
         try {
             synchronizer.subscribe();
             synchronizer.broadcast(new DataScopeCacheRefreshedEvent());

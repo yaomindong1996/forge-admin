@@ -86,4 +86,51 @@ describe('official market sample packages', () => {
     expect(builder.pages.page_onboard_docs.layout.gridLayout.layoutType).toBe('list-form')
     expect(builder.formAssets?.[0]?.id).toBe('form_employee_onboard')
   })
+
+  it('keeps full expense reimburse app with master-detail and processes', () => {
+    const pack = unwrapContentPackage(readJson('expense-reimburse.form.json'))
+    expect(pack.kind).toBe('form')
+    const schema = normalizeFormDesignerSchema(pack.payload)
+    expect(schema.formKey).toBe('market_expense_form')
+    expect(schema.components.some(item => item.componentKey === 'subTable')).toBe(true)
+
+    const bundle = JSON.parse(readJson('expense-reimburse.forge-app.json'))
+    expect(bundle.format).toBe('forge-application-bundle')
+    expect(bundle.schemaVersion).toBe(2)
+    expect(bundle.objects.map(item => item.objectCode)).toEqual([
+      'expense_claim',
+      'expense_claim_line',
+    ])
+    expect(bundle.objects[1].objectType).toBe('DETAIL')
+    expect(bundle.objects[1].formDesignerSchema.components.some(c => c.fieldBinding?.fieldCode === 'claimId')).toBe(true)
+    expect(bundle.objects[1].modelSchema.fields.find(f => f.fieldCode === 'claimId')?.dataType).toBe('LONG')
+    expect(bundle.objects[0].relations?.[0]).toEqual(expect.objectContaining({
+      relationType: 'DETAIL',
+      targetObjectCode: 'expense_claim_line',
+    }))
+    expect(typeof bundle.objects[0].relations?.[0]?.relationConfig).toBe('string')
+    expect(bundle.processes?.map(item => item.processCode)).toEqual([
+      'expense_mark_submitted',
+      'expense_submit_approval',
+    ])
+    expect(bundle.flowModels?.map(item => item.modelKey)).toEqual(['market_expense_approval'])
+    expect(bundle.flowModels[0].bpmnXml).toContain('BPMNDiagram')
+    expect(bundle.flowModels[0].deployOnImport).toBe(true)
+    expect(bundle.processes[1].businessProcessJson?.nodes?.some(node => node.type === 'APPROVAL')).toBe(true)
+    const builder = bundle.application.options.inAppBuilder
+    expect(builder.nodes?.map(n => n.id)).toEqual([
+      'page_expense_home',
+      'page_expense_list',
+      'page_expense_apply',
+      'page_expense_approve',
+      'page_expense_lines',
+    ])
+    expect(builder.pages.page_expense_list.layout.gridLayout.items[0].props.formOnly).toBe(false)
+    expect(builder.pages.page_expense_apply.layout.gridLayout.items[0].props.formOnly).toBe(true)
+    expect(builder.pages.page_expense_approve.layout.gridLayout.layoutType).toBe('list-form')
+    expect(builder.formAssets?.map(item => item.id)).toEqual([
+      'form_expense_claim',
+      'form_expense_line',
+    ])
+  })
 })

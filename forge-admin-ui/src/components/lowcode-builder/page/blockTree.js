@@ -10,10 +10,25 @@
  */
 
 export function resolveNestedBlocks(block = {}) {
-  const children = Array.isArray(block.children) ? block.children : []
-  const tabChildren = (block.props?.tabs || []).flatMap(tab => Array.isArray(tab.children) ? tab.children : [])
-  const cellChildren = (block.props?.cells || []).flatMap(cell => Array.isArray(cell.children) ? cell.children : [])
+  const children = Array.isArray(block?.children) ? block.children : []
+  const tabChildren = (block?.props?.tabs || []).flatMap(tab => Array.isArray(tab?.children) ? tab.children : [])
+  const cellChildren = (block?.props?.cells || []).flatMap(cell => Array.isArray(cell?.children) ? cell.children : [])
   return [...children, ...tabChildren, ...cellChildren]
+}
+
+export function isCrudLayoutBlock(block) {
+  return ['AiCrudPage', 'data-table', 'AiTable'].includes(block?.blockType)
+}
+
+export function findFirstCrudBlock(blocks = []) {
+  for (const block of blocks || []) {
+    if (isCrudLayoutBlock(block))
+      return block
+    const nested = findFirstCrudBlock(resolveNestedBlocks(block))
+    if (nested)
+      return nested
+  }
+  return null
 }
 
 export function findBlockInTree(list = [], id = '') {

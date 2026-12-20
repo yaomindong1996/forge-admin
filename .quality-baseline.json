@@ -27,16 +27,6 @@
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
-    "a20f29d02d5b8776": {
-      "check": "complexity",
-      "rule": "complexity",
-      "file": "forge-server/forge-framework/forge-starter-parent/forge-starter-datascope/src/main/java/com/mdframe/forge/starter/datascope/handler/DataScopeInterceptor.java",
-      "count": 1,
-      "metric": 16,
-      "sample": "DataScopeInterceptor::beforeQuery has complexity 16",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
     "bdc3ac427ee1df12": {
       "check": "complexity",
       "rule": "complexity",
@@ -242,7 +232,7 @@
       "rule": "complexity",
       "file": "forge-server/forge-framework/forge-plugin-parent/forge-plugin-ai/src/main/java/com/mdframe/forge/plugin/ai/rag/search/handler/RerankHandler.java",
       "count": 1,
-      "metric": 21,
+      "metric": 20,
       "sample": "RerankHandler::handle has complexity 21",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -282,7 +272,7 @@
       "rule": "complexity",
       "file": "forge-server/forge-framework/forge-plugin-parent/forge-plugin-ai/src/main/java/com/mdframe/forge/plugin/ai/knowledge/service/DocumentProcessService.java",
       "count": 1,
-      "metric": 18,
+      "metric": 17,
       "sample": "DocumentProcessService::embedAndStore has complexity 18",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -552,7 +542,7 @@
       "rule": "complexity",
       "file": "forge-server/forge-framework/forge-plugin-parent/forge-plugin-flow/src/main/java/com/mdframe/forge/starter/flow/service/impl/FlowModelVersionServiceImpl.java",
       "count": 1,
-      "metric": 19,
+      "metric": 16,
       "sample": "FlowModelVersionServiceImpl::cleanupVersions has complexity 19",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -644,16 +634,6 @@
       "count": 1,
       "metric": 19,
       "sample": "DataDatasetController::validateDatasetDefinition has complexity 19",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "ccf8b4b228e96f2d": {
-      "check": "complexity",
-      "rule": "complexity",
-      "file": "forge-server/forge-framework/forge-plugin-parent/forge-plugin-data/src/main/java/com/mdframe/forge/plugin/data/service/impl/DataDatasetRowScopeServiceImpl.java",
-      "count": 1,
-      "metric": 16,
-      "sample": "DataDatasetRowScopeServiceImpl::buildCondition has complexity 16",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
@@ -2177,46 +2157,6 @@
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
-    "091412b4b95db76b": {
-      "check": "complexity",
-      "rule": "complexity",
-      "file": "forge-server/forge-framework/forge-plugin-parent/forge-plugin-generator/src/main/java/com/mdframe/forge/plugin/generator/service/DynamicDataScopeService.java",
-      "count": 1,
-      "metric": 17,
-      "sample": "DynamicDataScopeService::buildCondition has complexity 17",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "01374d5982bde46e": {
-      "check": "complexity",
-      "rule": "complexity",
-      "file": "forge-server/forge-framework/forge-plugin-parent/forge-plugin-generator/src/main/java/com/mdframe/forge/plugin/generator/service/DynamicDataScopeService.java",
-      "count": 1,
-      "metric": 18,
-      "sample": "DynamicDataScopeService::enrichRows has complexity 18",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "115cef9408440b20": {
-      "check": "complexity",
-      "rule": "complexity",
-      "file": "forge-server/forge-framework/forge-plugin-parent/forge-plugin-generator/src/main/java/com/mdframe/forge/plugin/generator/service/DynamicDataScopeService.java",
-      "count": 1,
-      "metric": 16,
-      "sample": "DynamicDataScopeService::matchesBaseScope has complexity 16",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "630d8e3fb4a33567": {
-      "check": "complexity",
-      "rule": "complexity",
-      "file": "forge-server/forge-framework/forge-plugin-parent/forge-plugin-generator/src/main/java/com/mdframe/forge/plugin/generator/service/DynamicDataScopeService.java",
-      "count": 1,
-      "metric": 17,
-      "sample": "DynamicDataScopeService::appendRelatedRecords has complexity 17",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
     "8f7cec64f6d5cdd4": {
       "check": "complexity",
       "rule": "complexity",
@@ -3512,7 +3452,7 @@
       "rule": "complexity",
       "file": "forge-admin-ui/src/components/lowcode-builder/page/page-schema-layout.js",
       "count": 5,
-      "metric": 67,
+      "metric": 63,
       "sample": "(anonymous) has complexity 27",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -4512,7 +4452,7 @@
       "rule": "complexity",
       "file": "forge-admin-ui/src/components/ai-form/quick-create/presets/dictData.js",
       "count": 1,
-      "metric": 23,
+      "metric": 20,
       "sample": "buildEditInitialValues has complexity 23",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -5092,38 +5032,8 @@
       "rule": "complexity",
       "file": "forge-admin-ui/src/components/flow-designer/composables/useFlowDesigner.js",
       "count": 1,
-      "metric": 19,
-      "sample": "addGatewayNode has complexity 19",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "ddf270e9e9a32db9": {
-      "check": "complexity",
-      "rule": "complexity",
-      "file": "forge-admin-ui/src/components/flow-designer/composables/useFreeCanvasInteraction.js",
-      "count": 1,
-      "metric": 18,
-      "sample": "completeConnectTo has complexity 18",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "4679771eb058cf5b": {
-      "check": "complexity",
-      "rule": "complexity",
-      "file": "forge-admin-ui/src/components/flow-designer/composables/useFreeCanvasInteraction.js",
-      "count": 1,
       "metric": 16,
-      "sample": "onNodePointerDown has complexity 16",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "1f1b32bef8c349d4": {
-      "check": "complexity",
-      "rule": "complexity",
-      "file": "forge-admin-ui/src/components/flow-designer/composables/useFreeCanvasInteraction.js",
-      "count": 1,
-      "metric": 29,
-      "sample": "finishReconnectDrag has complexity 29",
+      "sample": "addGatewayNode has complexity 19",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
@@ -5247,16 +5157,6 @@
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
-    "44698e368fe2c3ca": {
-      "check": "complexity",
-      "rule": "complexity",
-      "file": "forge-admin-ui/src/components/flow-designer/canvas/layout-engine.js",
-      "count": 1,
-      "metric": 36,
-      "sample": "layoutFlow has complexity 36",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
     "bca0c023123de518": {
       "check": "complexity",
       "rule": "complexity",
@@ -5281,8 +5181,8 @@
       "check": "complexity",
       "rule": "complexity",
       "file": "forge-admin-ui/src/components/flow-designer/DingFlowDesigner.vue",
-      "count": 2,
-      "metric": 17,
+      "count": 1,
+      "metric": 16,
       "sample": "(anonymous) has complexity 17",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -5314,16 +5214,6 @@
       "count": 1,
       "metric": 16,
       "sample": "(anonymous) has complexity 16",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "7f29bd232093633c": {
-      "check": "complexity",
-      "rule": "complexity",
-      "file": "forge-admin-ui/src/views/workspace/WorkspaceSummaryMetrics.vue",
-      "count": 1,
-      "metric": 17,
-      "sample": "loadSummary has complexity 17",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
@@ -5534,16 +5424,6 @@
       "count": 1,
       "metric": 20,
       "sample": "handleAgentSSEChunk has complexity 20",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "025dd2792b98da00": {
-      "check": "complexity",
-      "rule": "complexity",
-      "file": "forge-admin-ui/src/views/ai/composables/useProviderModel.part1.js",
-      "count": 1,
-      "metric": 37,
-      "sample": "inferModelType has complexity 37",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
@@ -7622,7 +7502,7 @@
       "rule": "complexity",
       "file": "forge-admin-ui/src/views/login/callback.vue",
       "count": 1,
-      "metric": 26,
+      "metric": 24,
       "sample": "handleCallback has complexity 26",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -7792,7 +7672,7 @@
       "rule": "complexity",
       "file": "forge-admin-ui/src/views/flow/composables/useFlowTodo.part1.js",
       "count": 1,
-      "metric": 31,
+      "metric": 21,
       "sample": "assertQuickActionAllowed has complexity 31",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -8111,8 +7991,8 @@
       "check": "duplication",
       "rule": "duplicate-block",
       "file": "components/ai-form/crud/composables/useAiCrudPage.part1.js",
-      "count": 7,
-      "metric": 27,
+      "count": 6,
+      "metric": 26,
       "sample": "27 lines duplicated with components/ai-form/crud/composables/useAiCrudPage.part3.js",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -8174,16 +8054,6 @@
       "count": 1,
       "metric": 25,
       "sample": "25 lines duplicated with views/app-center/object.[objectCode].vue",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "b586cf86c5faf431": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "components/ai-form/quick-create/presets/dictData.js",
-      "count": 1,
-      "metric": 16,
-      "sample": "16 lines duplicated with views/system/dictData.vue",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
@@ -8304,26 +8174,6 @@
       "count": 2,
       "metric": 33,
       "sample": "27 lines duplicated with components/image-upload/index.vue",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "ebaaaf0c3af67ec4": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "components/flow-designer/canvas/orthogonal-path.js",
-      "count": 1,
-      "metric": 15,
-      "sample": "15 lines duplicated with components/flow-designer/canvas/orthogonal-path.js",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "1b2811ac7779341b": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "components/flow-designer/composables/useFreeCanvasInteraction.js",
-      "count": 1,
-      "metric": 19,
-      "sample": "19 lines duplicated with components/flow-designer/composables/useFreeCanvasInteraction.js",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
@@ -9232,7 +9082,7 @@
       "rule": "duplicate-block",
       "file": "router/guards/page-title-guard.js",
       "count": 1,
-      "metric": 32,
+      "metric": 14,
       "sample": "32 lines duplicated with router/guards/tab-guard.js",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -9242,18 +9092,8 @@
       "rule": "duplicate-block",
       "file": "router/guards/page-title-guard.js",
       "count": 1,
-      "metric": 31,
-      "sample": "31 lines duplicated with utils/http/interceptors.js",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "b0622a302f7f1098": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "router/guards/page-title-guard.js",
-      "count": 1,
       "metric": 13,
-      "sample": "13 lines duplicated with router/guards/permission-guard.js",
+      "sample": "31 lines duplicated with utils/http/interceptors.js",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
@@ -9407,46 +9247,6 @@
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
-    "c1ded38b2feef7c0": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "views/ai/agent-tool/index.vue",
-      "count": 2,
-      "metric": 10,
-      "sample": "10 lines duplicated with views/ai/knowledge/knowledgeList.css",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "34a410f6fd243dfa": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "views/ai/agent-tool/index.vue",
-      "count": 2,
-      "metric": 10,
-      "sample": "10 lines duplicated with views/ai/providerModel.css",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "b103a2fb6eb93149": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "views/ai/agent-tool/index.vue",
-      "count": 4,
-      "metric": 28,
-      "sample": "17 lines duplicated with views/ai/skill/index.vue",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "0bb4aee6f4440a04": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "views/ai/agent-tool/index.vue",
-      "count": 2,
-      "metric": 10,
-      "sample": "10 lines duplicated with views/ai/store-instance/store.vue",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
     "780911683e7977f6": {
       "check": "duplication",
       "rule": "duplicate-block",
@@ -9554,16 +9354,6 @@
       "count": 8,
       "metric": 72,
       "sample": "12 lines duplicated with views/ai/crudGenerator.css",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "832dc5561d6ae121": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "views/ai/knowledge/knowledgeList.css",
-      "count": 4,
-      "metric": 16,
-      "sample": "11 lines duplicated with views/ai/providerModel.css",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
@@ -10287,16 +10077,6 @@
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
-    "b47b66712687deb9": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "views/data/business.vue",
-      "count": 3,
-      "metric": 23,
-      "sample": "14 lines duplicated with views/data/dimension.vue",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
     "8c598e534efb28a0": {
       "check": "duplication",
       "rule": "duplicate-block",
@@ -10337,16 +10117,6 @@
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
-    "db3cfda8971b166b": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "views/flow/category.vue",
-      "count": 1,
-      "metric": 31,
-      "sample": "31 lines duplicated with views/flow/flowMonitor.css",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
     "d3f388227cac72a0": {
       "check": "duplication",
       "rule": "duplicate-block",
@@ -10382,7 +10152,7 @@
       "rule": "duplicate-block",
       "file": "views/flow/composables/useFlowMonitor.part1.js",
       "count": 2,
-      "metric": 23,
+      "metric": 17,
       "sample": "23 lines duplicated with views/flow/composables/useFlowMonitor.part2.js",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -10412,7 +10182,7 @@
       "rule": "duplicate-block",
       "file": "views/flow/composables/useFlowTodo.part1.js",
       "count": 1,
-      "metric": 26,
+      "metric": 23,
       "sample": "26 lines duplicated with views/flow/started.vue",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -10497,16 +10267,6 @@
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
-    "b176b63faecc7915": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "views/flow/form.vue",
-      "count": 1,
-      "metric": 22,
-      "sample": "22 lines duplicated with views/flow/template.vue",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
     "ffa74fcf1b7e113a": {
       "check": "duplication",
       "rule": "duplicate-block",
@@ -10571,8 +10331,8 @@
       "check": "duplication",
       "rule": "duplicate-block",
       "file": "views/message/biz-type.vue",
-      "count": 4,
-      "metric": 32,
+      "count": 3,
+      "metric": 27,
       "sample": "19 lines duplicated with views/message/template-list.vue",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -10617,26 +10377,6 @@
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
-    "be52b6b5309b5978": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "views/system/components/RolePermissionModal.vue",
-      "count": 4,
-      "metric": 83,
-      "sample": "83 lines duplicated with views/system/rolePage.css",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "b85558248bc3fcfd": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "views/system/components/RolePermissionModal.vue",
-      "count": 5,
-      "metric": 42,
-      "sample": "13 lines duplicated with views/system/composables/useRolePage.part1.js",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
     "7d9f2305a0fa8624": {
       "check": "duplication",
       "rule": "duplicate-block",
@@ -10644,16 +10384,6 @@
       "count": 3,
       "metric": 33,
       "sample": "15 lines duplicated with views/system/components/SubSys.vue",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "1197a9f7d5f800f6": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "views/system/composables/useRolePage.part1.js",
-      "count": 1,
-      "metric": 128,
-      "sample": "128 lines duplicated with views/system/composables/useRolePage.part2.js",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
@@ -11261,8 +10991,8 @@
       "check": "duplication",
       "rule": "duplicate-block",
       "file": "forge-plugin-parent/forge-plugin-ai/src/main/java/com/mdframe/forge/plugin/ai/knowledge/service/KnowledgeSearchService.java",
-      "count": 2,
-      "metric": 9,
+      "count": 1,
+      "metric": 8,
       "sample": "9 lines duplicated with forge-plugin-parent/forge-plugin-ai/src/main/java/com/mdframe/forge/plugin/ai/rag/search/handler/RerankHandler.java",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -11334,16 +11064,6 @@
       "count": 2,
       "metric": 6,
       "sample": "6 lines duplicated with forge-plugin-parent/forge-plugin-ai/src/main/java/com/mdframe/forge/plugin/ai/provider/adapter/AiProviderAdapterRegistry.java",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
-    "50786d112e19a4fa": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "forge-plugin-parent/forge-plugin-ai/src/main/java/com/mdframe/forge/plugin/ai/provider/adapter/DashScopeNativeProviderAdapter.java",
-      "count": 2,
-      "metric": 15,
-      "sample": "13 lines duplicated with forge-plugin-parent/forge-plugin-ai/src/main/java/com/mdframe/forge/plugin/ai/provider/adapter/OpenAiCompatibleProviderAdapter.java",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
@@ -12862,7 +12582,7 @@
       "rule": "duplicate-block",
       "file": "forge-plugin-parent/forge-plugin-data/pom.xml",
       "count": 1,
-      "metric": 42,
+      "metric": 41,
       "sample": "42 lines duplicated with forge-plugin-parent/forge-plugin-external/pom.xml",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -12872,7 +12592,7 @@
       "rule": "duplicate-block",
       "file": "forge-plugin-parent/forge-plugin-data/pom.xml",
       "count": 1,
-      "metric": 36,
+      "metric": 35,
       "sample": "36 lines duplicated with forge-plugin-parent/forge-plugin-print/pom.xml",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -13362,7 +13082,7 @@
       "rule": "duplicate-block",
       "file": "forge-plugin-parent/forge-plugin-flow/src/main/java/com/mdframe/forge/starter/flow/entity/FlowCc.java",
       "count": 1,
-      "metric": 25,
+      "metric": 22,
       "sample": "25 lines duplicated with forge-plugin-parent/forge-plugin-flow/src/main/java/com/mdframe/forge/starter/flow/entity/FlowTask.java",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -17827,16 +17547,6 @@
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
-    "aeaf655944f9b566": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "forge-plugin-parent/forge-plugin-generator/src/main/resources/mapper/BusinessApplicationMapper.xml",
-      "count": 1,
-      "metric": 16,
-      "sample": "16 lines duplicated with forge-plugin-parent/forge-plugin-generator/src/main/resources/mapper/BusinessApplicationMapper.xml",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
     "afe852b781d35173": {
       "check": "duplication",
       "rule": "duplicate-block",
@@ -17887,16 +17597,6 @@
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
     },
-    "5bcb20b8f5f61597": {
-      "check": "duplication",
-      "rule": "duplicate-block",
-      "file": "forge-plugin-parent/forge-plugin-generator/src/main/resources/mapper/BusinessProcessMapper.xml",
-      "count": 1,
-      "metric": 16,
-      "sample": "16 lines duplicated with forge-plugin-parent/forge-plugin-generator/src/main/resources/mapper/BusinessProcessVersionMapper.xml",
-      "added_at": "2026-11-13T09:39:15+00:00",
-      "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
-    },
     "8c29d601e7925d92": {
       "check": "duplication",
       "rule": "duplicate-block",
@@ -17932,7 +17632,7 @@
       "rule": "duplicate-block",
       "file": "forge-plugin-parent/forge-plugin-generator/src/main/resources/mapper/BusinessProcessVersionMapper.xml",
       "count": 1,
-      "metric": 48,
+      "metric": 26,
       "sample": "48 lines duplicated with forge-plugin-parent/forge-plugin-generator/src/main/resources/mapper/BusinessProcessVersionMapper.xml",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -19072,7 +18772,7 @@
       "rule": "duplicate-block",
       "file": "forge-plugin-parent/forge-plugin-system/src/main/java/com/mdframe/forge/plugin/system/service/impl/SysOrgServiceImpl.java",
       "count": 2,
-      "metric": 36,
+      "metric": 34,
       "sample": "36 lines duplicated with forge-plugin-parent/forge-plugin-system/src/main/java/com/mdframe/forge/plugin/system/service/impl/SysRoleAccessPolicy.java",
       "added_at": "2026-11-13T09:39:15+00:00",
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
@@ -19794,6 +19494,12 @@
       "event": "create",
       "added": 1978,
       "reason": "agent-ready phase1: accept existing lizard/jscpd debt as legacy baseline; block new/worsened findings going forward"
+    },
+    {
+      "at": "2026-12-08T12:31:10+00:00",
+      "event": "prune",
+      "removed": 30,
+      "tightened": 21
     }
   ]
 }

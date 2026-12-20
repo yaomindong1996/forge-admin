@@ -1,77 +1,49 @@
 /** AiCrudPage setup part 1. */
-import { NButton, NDropdown, NIcon, NProgress, NSwitch, NTag } from 'naive-ui'
-import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
+import { NDropdown, NIcon, NTag } from 'naive-ui'
+import { computed, h, ref, useSlots } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { crudConfigRender, customQueryExecute } from '@/api/ai'
-import { businessDocumentRuntimeBatch, businessFlowStartConfig, executeBusinessAction, resubmitBusinessDocumentFlow, withdrawBusinessDocumentFlow } from '@/api/business-app'
 import { businessProcessStartConfig, startBusinessProcess } from '@/api/business-process'
-import { dataAuditRemove } from '@/api/data-audit'
 import {
-  applyDataAuditRemove,
-  applyDataAuditSubmit,
-  isAuditReasonRequiredError,
   isDataAuditHistoryAvailable,
-  promptAuditReason,
   readDataAuditMeta,
-  resolveDataAuditRemovePlan,
   shouldShowDataAuditHistory,
 } from '@/components/data-audit/data-audit-submit'
 import { useUserStore } from '@/store'
 import { request } from '@/utils'
-import { postEncrypt } from '@/utils/encrypt-request'
-import { collectInitiatorSelectSelections } from '@/utils/initiatorSelect'
+
+
 import {
-  isSwitchColumnConfig,
-  normalizeSwitchCellValue,
-  resolveSwitchColumnTexts,
-  resolveSwitchColumnValuePair,
-} from '../column-switch'
-import {
-  buildBusinessActionExecutePayload,
-  buildBusinessActionInitialData,
   buildBusinessActionInputFormSchema,
   buildChildRowActionContext,
-  createBusinessActionIdempotencyKey,
   isRuntimeActionForPosition,
   matchesRuntimeDisplayCondition,
-  resolveBusinessActionAttempt,
   shouldHideProcessStartAction,
   shouldShowDetailFlowHistory,
-  unwrapBusinessActionResult,
 } from '../../business-action-runtime'
 import { flattenRuntimeFormFields, useCrudFormula } from './useCrudFormula'
 import { useCrudImportExport } from './useCrudImportExport'
 import { useCrudPageHeight } from './useCrudPageHeight'
 import { useFlowActionFeedback } from './useFlowActionFeedback'
 import { useRecordFormLoader } from './useRecordFormLoader'
-import { resolveFormInitRecordId } from '../../data-source-binding-runtime'
+import { allowsRuntimeFlowAction, canDeleteRuntimeRecord, isRuntimeCrudRowActionAllowed } from '../runtime-operation-access'
 import { normalizeExpandConfig, shouldExpandRow } from '../../expand-utils'
 import { filterChildrenConfigNotCoveredByLayout } from '../../strip-children-covered-subtables'
-import { isNumberFieldType } from '../../field-type-utils'
-import { resolveRuntimeDefaultValue } from '@/views/app-center/components/designer/forge-form-designer/field-default-value'
-import { isImageFileName, resolveFileRenderItems } from '../../file-render-utils'
 import { buildFormRuntimeContext } from '../../form-runtime-context'
+
+
 import {
-  createOfflineFormRuntime,
-  createOfflinePublishedSnapshot,
-} from '../../offline-form-runtime'
-import {
-  Add,
-  ArrowBackOutline,
-  CloseOutline,
   CloudUploadOutline,
   DownloadOutline,
-  EllipsisVertical,
   PrintOutline,
-  RefreshOutline,
   TimeOutline,
   TrashOutline,
 } from '@vicons/ionicons5'
-import AuthImage from '@/components/common/AuthImage.vue'
-import SystemTableCell from '@/components/common/SystemTableCell.vue'
-import DictTag from '@/components/DictTag.vue'
 import AiCrudRowExpand from '../../AiCrudRowExpand.vue'
-import AiForm from '../../AiForm.vue'
+import { composeActionColumns } from '@/components/lowcode-builder/shared/runtime-crud-props'
+import {
+  isBuiltinRowActionKey,
+  resolveVisibleBuiltinRowActions,
+} from '@/components/lowcode-builder/page/builtin-row-actions'
 
 export function applyAiCrudPagePart1(props, emit, deps = {}) {
   const __impl = {}
@@ -464,6 +436,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
     importModalVisible,
     hasImportTemplate,
     exportLoading,
+    exportAllowed,
     exportTaskDrawerVisible,
     exportTaskLoading,
     exportTasks,
@@ -486,6 +459,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
 
   const visibleToolbarActions = computed(() => (Array.isArray(props.toolbarActions) ? props.toolbarActions : [])
     .filter(action => action?.visible !== false
+      && allowsRuntimeFlowAction(props.operationAccess, action)
       && hasRuntimePermission(action?.permissionCode)
       && matchDisplayCondition(action?.displayCondition || action?.visibleCondition, {})))
 
@@ -511,7 +485,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
     return actions.filter((action) => {
       if (!isRuntimeActionForPosition(action, 'detail'))
         return false
-      if (action.visible === false || !hasRuntimePermission(action.permissionCode))
+      if (action.visible === false || !hasRuntimePermission(action.permissionCode) || !allowsRuntimeFlowAction(props.operationAccess, action))
         return false
       if (!matchDisplayCondition(action.displayCondition || action.visibleCondition, row))
         return false
@@ -541,7 +515,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
     return actions.filter((action) => {
       if (String(action.position || '').toLowerCase() !== 'form')
         return false
-      if (action.visible === false || !hasRuntimePermission(action.permissionCode))
+      if (action.visible === false || !hasRuntimePermission(action.permissionCode) || !allowsRuntimeFlowAction(props.operationAccess, action))
         return false
       if (!matchDisplayCondition(action.displayCondition || action.visibleCondition, row))
         return false
@@ -590,7 +564,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
 
   const toolbarOverflowOptions = computed(() => {
     const options = []
-    if (!props.hideBatchDelete) {
+    if (!props.hideBatchDelete && canDeleteRuntimeRecord(props, null, true)) {
       options.push({
         label: '批量删除',
         key: 'batch-delete',
@@ -609,7 +583,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
         iconComponent: CloudUploadOutline,
       })
     }
-    if (props.showExport) {
+    if (props.showExport && exportAllowed.value) {
       options.push({
         label: exportLoading.value ? '导出中...' : props.exportButtonText,
         key: 'export',
@@ -629,6 +603,16 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
         iconComponent: TimeOutline,
       })
     }
+    if (props.showListPrint !== false) {
+      options.push({
+        label: '打印',
+        key: 'list-print',
+        disabled: !(dataSource.value || []).length,
+        buttonType: 'default',
+        secondary: true,
+        iconComponent: PrintOutline,
+      })
+    }
     return options
   })
 
@@ -639,13 +623,37 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
     icon: () => h(NIcon, null, { default: () => h(option.iconComponent) }),
   })))
 
+  /**
+   * 叶节点再 compose 一次：设计器 builtinRowActions / runtimeActions 即使上游漏传操作列，
+   * 也不要回落到硬编码「编辑/查看详情/删除」。
+   */
+  const resolvedColumns = computed(() => {
+    const source = Array.isArray(props.columns) ? props.columns : []
+    const builtins = Array.isArray(props.builtinRowActions)
+      ? props.builtinRowActions
+      : (Array.isArray(props.options?.builtinRowActions) ? props.options.builtinRowActions : [])
+    const rowActions = (Array.isArray(props.runtimeActions) ? props.runtimeActions : [])
+      .filter(action => String(action?.position || 'row').toLowerCase() === 'row')
+    const hasBuiltinOverrides = Array.isArray(builtins) && builtins.length > 0
+    const hasRowActions = rowActions.length > 0
+    if (!hasBuiltinOverrides && !hasRowActions)
+      return source
+    return composeActionColumns(
+      source,
+      builtins,
+      rowActions,
+      { treeRuntime: props.enableTreeAddChild === true },
+    )
+  })
+
   const activeSourceColumns = computed(() => {
+    const columns = resolvedColumns.value
     if (!customQueryFields.value.length) {
-      return props.columns
+      return columns
     }
-    const actionColumns = props.columns.filter(isActionColumnConfig)
+    const actionColumns = columns.filter(isActionColumnConfig)
     const orderedColumns = customQueryFields.value
-      .map(field => props.columns.find(col => getColumnKey(col) === field))
+      .map(field => columns.find(col => getColumnKey(col) === field))
       .filter(Boolean)
     return [...orderedColumns, ...actionColumns]
   })
@@ -692,10 +700,11 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
       currentRow: currentRow.value,
       formAssets: props.formAssets,
       fieldEvents: props.fieldEvents,
+      fieldPermissions: props.fieldPermissions || [],
       fieldEventLoadToken: fieldEventLoadToken.value,
       formInit: props.formInit,
       // 内嵌 CRUD 纠正 apiBase：用主表 configKey（如 hr_business_object_bkhu）对齐领域前缀
-      objectRef: objectRef || runtimeContext.objectRef || null,
+      objectRef,
       configKey: configKey || runtimeContext.configKey || '',
       objectCode: objectCode || runtimeContext.objectCode || '',
       configKeyPrefix: configKeyPrefix || runtimeContext.configKeyPrefix || '',
@@ -810,7 +819,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
     }
 
     activeSourceColumns.value.forEach((col) => {
-      if (isActionCol(col) && col.actions) {
+      if (isActionCol(col) && Array.isArray(col.actions)) {
         const actionCol = { ...col }
         const actions = normalizeRowActions(col.actions)
         if (shouldDefaultActionFixedRight(actionCol)) {
@@ -819,6 +828,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
         delete actionCol.actions
         delete actionCol._slot
         delete actionCol.slot
+        // 允许空 actions（设计器隐藏全部内置操作），不要丢掉列再回落默认编辑/删除
         actionCol.render = row => renderActionColumn(row, actions, col.maxActionButtons)
         cols.push(actionCol)
         return
@@ -837,23 +847,37 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
       cols.push(resolvedCol)
     })
 
-    // 如果没有操作列且没有隐藏，添加默认操作列
+    // 如果没有操作列且没有隐藏，按 builtinRowActions / runtimeActions 合成；禁止无视设计器隐藏配置
     const hasActionColumn = cols.some(isActionCol)
 
     if (!hasActionColumn) {
-      cols.push({
-        prop: 'action',
-        label: '操作',
-        width: 200,
-        fixed: 'right',
-        render: (row) => {
-          const actions = normalizeRowActions([
-            { label: '编辑', key: 'edit', type: 'primary' },
-            { label: '删除', key: 'delete', type: 'error' },
-          ])
-          return renderActionColumn(row, actions)
-        },
-      })
+      const builtins = resolveVisibleBuiltinRowActions(
+        Array.isArray(props.builtinRowActions)
+          ? props.builtinRowActions
+          : (props.options?.builtinRowActions || []),
+        { treeRuntime: props.enableTreeAddChild === true },
+      )
+      const extras = (Array.isArray(props.runtimeActions) ? props.runtimeActions : [])
+        .filter(action => action && action.visible !== false)
+        .filter(action => String(action.position || 'row').toLowerCase() === 'row')
+        .filter(action => !isBuiltinRowActionKey(action.key))
+      const actions = normalizeRowActions([
+        ...builtins.map(item => ({
+          label: item.label,
+          key: item.key,
+          type: item.type || 'default',
+        })),
+        ...extras,
+      ])
+      if (actions.length) {
+        cols.push({
+          prop: 'actions',
+          label: '操作',
+          width: Math.max(200, actions.length * 58),
+          fixed: 'right',
+          render: row => renderActionColumn(row, actions),
+        })
+      }
     }
 
     return cols
@@ -1238,6 +1262,8 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
     const mergedActions = mergeRuntimeActions(actions, row)
     // 过滤不可见的按钮
     const visibleActions = mergedActions.filter((action) => {
+      if (!isRuntimeCrudRowActionAllowed(props, action, row))
+        return false
       if (typeof action.visible === 'function')
         return action.visible(row)
       if (action.visible === false)
@@ -1587,6 +1613,9 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
   }
 
   async function handleConfiguredAction(action, row, options = {}) {
+    if (!allowsRuntimeFlowAction(props.operationAccess, action))
+      return
+
     if (!options.skipExtensionHook && !(await runBeforeRowAction(action, row)))
       return
     const actionType = action.actionType || 'route'
@@ -1628,8 +1657,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
     }
     const targetPageKey = String(action.targetPageKey || '').trim()
     if (targetPageKey && (
-      actionType === 'page'
-      || normalizedActionType === 'PAGE'
+      normalizedActionType === 'PAGE'
       || normalizedActionType === 'OPEN_PAGE'
       || !action.routePath
     )) {
@@ -1969,7 +1997,7 @@ export function applyAiCrudPagePart1(props, emit, deps = {}) {
     childToolbarActionContext, childToolbarItemSelected, childToolbarQuantity, offlineFormRuntime, offlineDraftId, offlineBaseRecordVersion, offlineDraftNotice, offlineDraftHydrating,
     offlineReplayLoading, commandActionTitle, commandActionFormSchema, commandActionFormContext, childToolbarActionTitle, childToolbarQuantityLabel, childToolbarItemOptions, childToolbarQuantityMax,
     visibleToolbarActions, visibleDetailActions, visibleFormActions, maxActionButtons, rowKeyFn, tableRowKeyFn, resolvedCustomQueryConfigKey, toolbarOverflowOptions,
-    toolbarDropdownOptions, activeSourceColumns, formContext, normalizedExpandConfig, hasExpandConfig, resolvedResizable, inlineSwitchUpdatingMap, tableColumns,
+    toolbarDropdownOptions, resolvedColumns, activeSourceColumns, formContext, normalizedExpandConfig, hasExpandConfig, resolvedResizable, inlineSwitchUpdatingMap, tableColumns,
     isEmbeddedTreeTable, resolveEmbeddedTreeConfig, embeddedTreeChildrenField, effectiveShowPagination, effectiveTableProps, collectEmbeddedTreeExpandKeys,
     paginationConfig, searchSlots, tableSlots, formSlots, isDetailMode, resolvedFormOpenMode, usesInlineFormWorkspace, isTabWorkspaceMode,
     inlineWorkspaceVisible, showInlineListPane, showInlineFormWorkspacePane, tiledEditGridCols, activeInlineFormTab, activeInlineFormTitle, inlineFormModeLabel, showInlineFormModeTag,

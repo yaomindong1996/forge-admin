@@ -150,7 +150,7 @@ import SystemTableCell from '@/components/common/SystemTableCell.vue'
 import DictTag from '@/components/DictTag.vue'
 import { useDict } from '@/composables/useDict'
 import { toNumberDictOptions } from '@/utils/dict-options'
-import { createAutoCodeSync } from '@/utils'
+import { createAutoCodeSync } from '@/utils/code-from-label'
 import {
   applyDbTypeDefaults,
   DRIVER_CLASS_MAP,

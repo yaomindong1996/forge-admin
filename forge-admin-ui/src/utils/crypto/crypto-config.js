@@ -127,11 +127,30 @@ export async function loadRuntimeCryptoConfig(fetchImpl = globalThis.fetch) {
 
 async function fetchRuntimeCryptoConfig(fetchImpl = globalThis.fetch) {
   const prefix = String(import.meta.env.VITE_REQUEST_PREFIX || '').replace(/\/$/, '')
-  const response = await fetchImpl(`${prefix}/crypto/config`, {
-    cache: 'no-store',
-    credentials: 'same-origin',
-    headers: { Accept: 'application/json' },
-  })
+  // Prefer index.html early prefetch so /crypto/config starts before Vite /src module flood
+  let response = null
+  const early = typeof window !== 'undefined' ? window.__FORGE_EARLY_CRYPTO_CONFIG__ : null
+  if (early && typeof early.then === 'function') {
+    try {
+      response = await early
+    }
+    catch {
+      response = null
+    }
+    finally {
+      try {
+        delete window.__FORGE_EARLY_CRYPTO_CONFIG__
+      }
+      catch {}
+    }
+  }
+  if (!response) {
+    response = await fetchImpl(`${prefix}/crypto/config`, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
+  }
   if (!response?.ok)
     throw new Error(`HTTP ${response?.status || 'unknown'}`)
   const payload = await response.json()

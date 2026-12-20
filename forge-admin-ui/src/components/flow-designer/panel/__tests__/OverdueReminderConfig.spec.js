@@ -18,19 +18,16 @@ vi.mock('@/api/message', () => ({
 }))
 
 vi.mock('@/composables/useDict', () => ({
-  useDict: () => ({
-    dict: ref({
-      sys_message_channel: [
-        { label: '站内信', value: 'WEB', status: 1 },
-        { label: '邮件', value: 'EMAIL', status: 1 },
-      ],
-      sys_flow_overdue_repeat_mode: [
-        { label: '仅一次', value: 'once', status: 1 },
-        { label: '按间隔重复', value: 'interval', status: 1 },
-      ],
-    }),
-    loading: ref(false),
-  }),
+  getDictData: async type => ({
+    sys_message_channel: [
+      { dictLabel: '站内信', dictValue: 'WEB', status: 1 },
+      { dictLabel: '邮件', dictValue: 'EMAIL', status: 1 },
+    ],
+    sys_flow_overdue_repeat_mode: [
+      { dictLabel: '仅一次', dictValue: 'once', status: 1 },
+      { dictLabel: '按间隔重复', dictValue: 'interval', status: 1 },
+    ],
+  })[type] || [],
 }))
 
 const STUBS = {

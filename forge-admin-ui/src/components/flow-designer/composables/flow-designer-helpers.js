@@ -26,27 +26,60 @@ export function makeEdge(id, source, target, extras = {}) {
   }
 }
 
+export function clearDefaultFlow(json, edge, replacement = '') {
+  const owner = json.nodes.find(node => node.id === edge.source)
+  if (owner?.config?.defaultFlowId === edge.id)
+    owner.config.defaultFlowId = replacement
+}
+
+function branchMetadata(edge) {
+  return {
+    condition: edge.condition,
+    conditionType: edge.conditionType,
+    isDefault: Boolean(edge.isDefault),
+    branchId: edge.branchId,
+  }
+}
+
+function edgeSignature(source, target, metadata) {
+  return JSON.stringify([source, target, metadata.condition || '', metadata.conditionType || null, Boolean(metadata.isDefault)])
+}
+
+function reconnectAroundNode(json, nodeId, idGen, transferOutgoing) {
+  const incoming = json.edges.filter(edge => edge.target === nodeId && edge.source !== nodeId)
+  const outgoing = json.edges.filter(edge => edge.source === nodeId && edge.target !== nodeId)
+  json.nodes = json.nodes.filter(node => node.id !== nodeId)
+  json.edges = json.edges.filter(edge => edge.source !== nodeId && edge.target !== nodeId)
+  const used = new Map(json.edges.map(edge => [edgeSignature(edge.source, edge.target, edge), edge.id]))
+
+  for (const input of incoming) {
+    let defaultReplacement = ''
+    for (const output of outgoing) {
+      if (input.source === output.target)
+        continue
+      const metadata = branchMetadata(transferOutgoing ? output : input)
+      if (input.isDefault)
+        metadata.isDefault = !defaultReplacement
+      const key = edgeSignature(input.source, output.target, metadata)
+      let replacement = used.get(key)
+      if (!replacement) {
+        replacement = idGen.nextEdgeId()
+        used.set(key, replacement)
+        json.edges.push(makeEdge(replacement, input.source, output.target, metadata))
+      }
+      if (input.isDefault && metadata.isDefault)
+        defaultReplacement = replacement
+    }
+    clearDefaultFlow(json, input, defaultReplacement)
+  }
+}
+
 /**
  * 删除普通节点：把入边 source 重连到出边 target（笛卡儿组合）。
  * 入边的 condition / branchId / isDefault 优先保留，避免分支链中插入的节点被删除时丢分支元数据。
  */
 export function deletePlain(json, nodeId, idGen) {
-  const incoming = json.edges.filter(e => e.target === nodeId)
-  const outgoing = json.edges.filter(e => e.source === nodeId)
-
-  json.nodes = json.nodes.filter(n => n.id !== nodeId)
-  json.edges = json.edges.filter(e => e.source !== nodeId && e.target !== nodeId)
-
-  for (const inE of incoming) {
-    for (const outE of outgoing) {
-      json.edges.push(makeEdge(idGen.nextEdgeId(), inE.source, outE.target, {
-        condition: inE.condition,
-        conditionType: inE.conditionType,
-        isDefault: inE.isDefault,
-        branchId: inE.branchId,
-      }))
-    }
-  }
+  reconnectAroundNode(json, nodeId, idGen, false)
 }
 
 /**
@@ -56,22 +89,7 @@ export function deletePlain(json, nodeId, idGen) {
  * 避免删除条件网关时把分支上的审批节点一并清掉。
  */
 export function deleteGateway(json, gatewayId, idGen) {
-  const incoming = json.edges.filter(e => e.target === gatewayId)
-  const outgoing = json.edges.filter(e => e.source === gatewayId)
-
-  json.nodes = json.nodes.filter(n => n.id !== gatewayId)
-  json.edges = json.edges.filter(e => e.source !== gatewayId && e.target !== gatewayId)
-
-  for (const inE of incoming) {
-    for (const outE of outgoing) {
-      json.edges.push(makeEdge(idGen.nextEdgeId(), inE.source, outE.target, {
-        condition: outE.condition,
-        conditionType: outE.conditionType,
-        isDefault: outE.isDefault,
-        branchId: outE.branchId,
-      }))
-    }
-  }
+  reconnectAroundNode(json, gatewayId, idGen, true)
 }
 
 /** 流程是否处于自由布局（已有手工坐标或显式标记）。 */

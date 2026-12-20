@@ -74,10 +74,18 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
     @Override
     public IPage<SysUser> selectUserPage(SysUserQuery query) {
+        return selectTenantUserPage(null, query);
+    }
+
+    @Override
+    public IPage<SysUser> selectTenantUserPage(Long tenantId, SysUserQuery query) {
         normalizeUserQueryTenant(query);
+        if (tenantId != null && requireLoginUser().isAdmin()) {
+            query.setTenantId(tenantId);
+        }
         Page<SysUser> page = new Page<>(query.getPageNum(), query.getPageSize());
         IPage<SysUser> result = TenantContextHolder.executeIgnore(() -> userMapper.selectUserPage(page, query));
-        fillDisplayNames(query == null ? null : query.getTenantId(), result.getRecords());
+        fillDisplayNames(query.getTenantId(), result.getRecords());
         return result;
     }
 
@@ -217,9 +225,9 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             Long mainOrgId = dto.getMainOrgId() != null ? dto.getMainOrgId() : dto.getOrgIds().get(0);
             bindUserOrgs(user.getId(), dto.getOrgIds(), mainOrgId, tenantId);
         }
-        // 同步绑定角色。roleIds 传空数组表示清空当前可管理范围内的角色。
+        // 编辑表单维护主组织角色，跨组织分配使用独立的组织授权入口。
         if (updated && dto.getRoleIds() != null) {
-            syncUserRoles(user.getId(), dto.getRoleIds(), tenantId);
+            relationCoordinator().syncUserFormRoles(user.getId(), dto.getRoleIds(), tenantId);
         }
         // 同步绑定岗位
         if (updated && dto.getPostIds() != null) {

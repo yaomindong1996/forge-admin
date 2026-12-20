@@ -119,7 +119,7 @@ export default defineConfig(({ mode, command }) => {
         '@form-create/designer/locale/zh-cn.es',
         '@form-create/element-ui',
         '@stomp/stompjs',
-        '@vicons/ionicons5',
+        // '@vicons/ionicons5' 勿整包预构建：否则任意 named import 都会拉 ~5MB deps chunk
         '@vicons/utils',
         '@vueuse/core',
         'axios',
@@ -160,6 +160,20 @@ export default defineConfig(({ mode, command }) => {
     server: {
       port: VITE_HTTP_PORT,
       open: false,
+      // Pre-transform critical entry graph so first hard-refresh spends less time in /src transform queue
+      warmup: {
+        clientFiles: [
+          './index.html',
+          './src/main.js',
+          './src/App.vue',
+          './src/router/index.js',
+          './src/router/guards/permission-guard.js',
+          './src/utils/http/interceptors.js',
+          './src/utils/crypto/crypto-config.js',
+          './src/utils/crypto/key-exchange.js',
+          './src/store/index.js',
+        ],
+      },
       proxy: {
         // 流程服务代理 - 必须在主代理之前，匹配更具体的路径
         [`${VITE_REQUEST_PREFIX}/api/flow`]: {
@@ -173,7 +187,12 @@ export default defineConfig(({ mode, command }) => {
           secure: false,
           target: VITE_HTTP_PROXY_TARGET,
           changeOrigin: true,
-          rewrite: path => path.replace(new RegExp(`^${VITE_REQUEST_PREFIX}`), ''),
+          rewrite: (path) => {
+            const stripped = path.replace(new RegExp(`^${VITE_REQUEST_PREFIX}`), '')
+            // 公网社区 API 前缀（.env.development.local 可设 VITE_HTTP_PROXY_API_PREFIX=/forge-api）
+            const apiPrefix = String(viteEnv.VITE_HTTP_PROXY_API_PREFIX || '').replace(/\/$/, '')
+            return apiPrefix ? `${apiPrefix}${stripped}` : stripped
+          },
           configure: (proxy, options) => {
             // 配置此项可在响应头中看到请求的真实地址
             proxy.on('proxyRes', (proxyRes, req) => {
@@ -205,6 +224,26 @@ export default defineConfig(({ mode, command }) => {
       cssMinify: 'esbuild',
       // 关闭 CSS 拆包：UnoCSS 会对每个 CSS chunk 再生成一遍，900+ chunk 时能省大半构建时间
       cssCodeSplit: false,
+      // 合并高频公共依赖，避免公网环境下路由切换触发数十个碎片 chunk 排队卡顿
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              if (/[\\/]node_modules[\\/](vue|@vue|vue-router|pinia|pinia-plugin-persistedstate|@vueuse)[\\/]/.test(id))
+                return 'vendor-vue'
+              if (/[\\/]node_modules[\\/](naive-ui|vueuc|seemly|vooks|evtd|treemate|css-render|@css-render)[\\/]/.test(id))
+                return 'vendor-naive'
+              if (/[\\/]node_modules[\\/]@vicons[\\/]/.test(id))
+                return 'vendor-icons'
+              if (/[\\/]node_modules[\\/](echarts|zrender)[\\/]/.test(id))
+                return 'vendor-echarts'
+              if (/[\\/]node_modules[\\/](axios|dayjs|lodash-es|crypto-js|sm-crypto|md5)[\\/]/.test(id))
+                return 'vendor-utils'
+            }
+            return undefined
+          },
+        },
+      },
     },
   }
 })

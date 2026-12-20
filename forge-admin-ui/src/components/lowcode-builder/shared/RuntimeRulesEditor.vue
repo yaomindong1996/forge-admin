@@ -3,7 +3,7 @@
     <div class="runtime-rules-head">
       <div>
         <strong>{{ title }}</strong>
-        <span>设置在什么条件下显示、隐藏或锁定这个组件。</span>
+        <span>设置在什么条件下显示、隐藏或锁定这个组件。多条件可选「且 / 或」，并可对整组结果取反。</span>
       </div>
       <n-button size="tiny" type="primary" secondary @click="addRule">
         添加规则
@@ -11,7 +11,7 @@
     </div>
 
     <div v-if="!localRules.length" class="runtime-rules-empty">
-      暂无规则。常见用法：状态为“已完成”时隐藏按钮，或状态为“已支付”时金额字段只读。
+      暂无规则。常见用法：两个字段都等于某值时才显示（条件关系选「且」，添加两个条件）；需要「非」时打开结果取反；或状态为“已支付”时金额只读。
     </div>
 
     <div v-for="(rule, index) in localRules" :key="rule.id || index" class="runtime-rule-card">
@@ -37,54 +37,86 @@
         />
       </label>
 
-      <div class="runtime-rule-grid">
+      <div class="runtime-rule-conditions-head">
+        <label>
+          <span>条件关系</span>
+          <n-select
+            :value="rule.mode === 'any' ? 'any' : 'all'"
+            :options="conditionModeOptions"
+            size="small"
+            @update:value="patchRule(index, { mode: $event === 'any' ? 'any' : 'all' })"
+          />
+        </label>
+        <label class="runtime-rule-negate">
+          <span>结果取反（非）</span>
+          <n-switch
+            size="small"
+            :value="rule.negate === true"
+            @update:value="patchRule(index, { negate: $event || false })"
+          />
+        </label>
+        <n-button size="tiny" secondary @click="addCondition(index)">
+          添加条件
+        </n-button>
+      </div>
+
+      <div
+        v-for="(condition, conditionIndex) in ruleConditions(rule)"
+        :key="`${rule.id || index}_${conditionIndex}`"
+        class="runtime-rule-grid runtime-rule-condition"
+      >
         <label>
           <span>看哪里的数据</span>
           <n-select
-            :value="firstCondition(rule).source || 'record'"
+            :value="condition.source || 'formData'"
             :options="sourceOptions"
             size="small"
-            @update:value="patchFirstCondition(index, { source: $event || 'record', field: '' })"
+            @update:value="patchCondition(index, conditionIndex, { source: $event || 'formData', field: '' })"
           />
         </label>
         <label>
-          <span>{{ sourceFieldLabel(firstCondition(rule).source) }}</span>
+          <span>{{ sourceFieldLabel(condition.source) }}</span>
           <n-select
-            v-if="!isFreePathSource(firstCondition(rule).source)"
-            :value="firstCondition(rule).field || ''"
+            v-if="!isFreePathSource(condition.source)"
+            :value="condition.field || ''"
             :options="fieldOptions"
             size="small"
             filterable
             clearable
             placeholder="选择字段"
-            @update:value="patchFirstCondition(index, { field: $event || '' })"
+            @update:value="patchCondition(index, conditionIndex, { field: $event || '' })"
           />
           <n-input
             v-else
-            :value="firstCondition(rule).field || ''"
+            :value="condition.field || ''"
             size="small"
             placeholder="例如 id、recordId、status"
-            @update:value="patchFirstCondition(index, { field: $event || '' })"
+            @update:value="patchCondition(index, conditionIndex, { field: $event || '' })"
           />
         </label>
         <label>
           <span>当条件</span>
           <n-select
-            :value="firstCondition(rule).operator || 'eq'"
+            :value="condition.operator || 'eq'"
             :options="operatorOptions"
             size="small"
-            @update:value="patchFirstCondition(index, { operator: $event || 'eq' })"
+            @update:value="patchCondition(index, conditionIndex, { operator: $event || 'eq' })"
           />
         </label>
-        <label v-if="!['empty', 'notEmpty'].includes(firstCondition(rule).operator)" class="runtime-rule-wide">
+        <label v-if="!['empty', 'notEmpty'].includes(condition.operator)" class="runtime-rule-wide">
           <span>值</span>
           <n-input
-            :value="firstCondition(rule).value ?? ''"
+            :value="condition.value ?? ''"
             size="small"
             placeholder="例如 PAID、1、已完成"
-            @update:value="patchFirstCondition(index, { value: $event })"
+            @update:value="patchCondition(index, conditionIndex, { value: $event })"
           />
         </label>
+        <div v-if="ruleConditions(rule).length > 1" class="runtime-rule-condition-actions">
+          <n-button size="tiny" quaternary type="error" @click="removeCondition(index, conditionIndex)">
+            删除此条件
+          </n-button>
+        </div>
       </div>
 
       <div v-if="effectKind(rule) === 'visibility'" class="runtime-rule-grid">
@@ -191,12 +223,20 @@ const effectKindOptions = [
   { label: '必填', value: 'required' },
   { label: '文字颜色', value: 'textColor' },
 ]
+const conditionModeOptions = [
+  { label: '全部满足（且）', value: 'all' },
+  { label: '任一满足（或）', value: 'any' },
+]
 
-function isFreePathSource(source = 'record') {
-  return ['query', 'params', 'route', 'user'].includes(source || 'record')
+function createEmptyCondition(source = 'formData') {
+  return { source, field: '', operator: 'eq', value: '' }
 }
 
-function sourceFieldLabel(source = 'record') {
+function isFreePathSource(source = 'formData') {
+  return ['query', 'params', 'route', 'user'].includes(source || 'formData')
+}
+
+function sourceFieldLabel(source = 'formData') {
   const map = {
     record: '字段',
     row: '行字段',
@@ -206,13 +246,13 @@ function sourceFieldLabel(source = 'record') {
     route: '路由路径',
     user: '用户字段',
   }
-  return map[source || 'record'] || '字段'
+  return map[source || 'formData'] || '字段'
 }
 
-function firstCondition(rule = {}) {
+function ruleConditions(rule = {}) {
   return Array.isArray(rule.conditions) && rule.conditions.length
-    ? rule.conditions[0]
-    : { source: 'record', field: '', operator: 'eq', value: '' }
+    ? rule.conditions
+    : [createEmptyCondition()]
 }
 
 function addRule() {
@@ -222,7 +262,8 @@ function addRule() {
       id: `rule_${Date.now()}`,
       enabled: true,
       mode: 'all',
-      conditions: [{ source: 'record', field: '', operator: 'eq', value: '' }],
+      negate: false,
+      conditions: [createEmptyCondition()],
       effect: { visible: true, whenUnmatched: 'hidden' },
     },
   ])
@@ -236,14 +277,33 @@ function patchRule(index, patch = {}) {
   emitRules(localRules.value.map((rule, idx) => idx === index ? { ...rule, ...patch } : rule))
 }
 
-function patchFirstCondition(index, patch = {}) {
+function addCondition(ruleIndex) {
   emitRules(localRules.value.map((rule, idx) => {
-    if (idx !== index)
+    if (idx !== ruleIndex)
       return rule
-    const conditions = Array.isArray(rule.conditions) && rule.conditions.length
-      ? [...rule.conditions]
-      : [{ source: 'record', field: '', operator: 'eq', value: '' }]
-    conditions[0] = { source: 'record', ...conditions[0], ...patch }
+    const conditions = [...ruleConditions(rule), createEmptyCondition(ruleConditions(rule)[0]?.source || 'formData')]
+    return { ...rule, mode: rule.mode === 'any' ? 'any' : 'all', conditions }
+  }))
+}
+
+function removeCondition(ruleIndex, conditionIndex) {
+  emitRules(localRules.value.map((rule, idx) => {
+    if (idx !== ruleIndex)
+      return rule
+    const conditions = ruleConditions(rule).filter((_, cIdx) => cIdx !== conditionIndex)
+    return { ...rule, conditions: conditions.length ? conditions : [createEmptyCondition()] }
+  }))
+}
+
+function patchCondition(ruleIndex, conditionIndex, patch = {}) {
+  emitRules(localRules.value.map((rule, idx) => {
+    if (idx !== ruleIndex)
+      return rule
+    const conditions = ruleConditions(rule).map((condition, cIdx) => {
+      if (cIdx !== conditionIndex)
+        return condition
+      return { source: 'formData', ...condition, ...patch }
+    })
     return { ...rule, conditions }
   }))
 }
@@ -375,9 +435,45 @@ function emitRules(rules = []) {
   min-width: 0;
 }
 
+.runtime-rule-conditions-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.runtime-rule-conditions-head label,
+.runtime-rule-negate {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.runtime-rule-negate {
+  align-content: end;
+}
+
+.runtime-rule-conditions-head span {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .runtime-rule-grid {
   display: grid;
   gap: 8px;
+}
+
+.runtime-rule-condition {
+  border: 1px dashed #e4e4e7;
+  border-radius: 8px;
+  padding: 8px;
+  background: var(--bg-secondary);
+}
+
+.runtime-rule-condition-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .runtime-rule-grid label,

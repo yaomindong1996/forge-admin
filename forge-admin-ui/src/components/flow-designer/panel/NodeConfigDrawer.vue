@@ -48,7 +48,7 @@ const props = defineProps({
   mountTo: { type: Object, default: null },
 })
 
-const emit = defineEmits(['update:visible', 'save', 'update:edge'])
+const emit = defineEmits(['update:visible', 'save'])
 
 const drawerWidth = computed(() => {
   const preferred = Number(props.width) || 400
@@ -58,12 +58,15 @@ const drawerWidth = computed(() => {
 })
 
 const draftNode = ref(null)
+const draftEdgeUpdates = ref(new Map())
 
 watch(
   () => [props.visible, props.node],
   ([v, n]) => {
-    if (v && n)
+    if (v && n) {
       draftNode.value = cloneDeep(n)
+      draftEdgeUpdates.value.clear()
+    }
   },
   { immediate: true },
 )
@@ -84,7 +87,7 @@ const configExtraProps = computed(() => {
   if (!['condition', 'parallel', 'inclusive'].includes(draftNode.value?.nodeType))
     return {}
   return {
-    outgoingEdges: props.outgoingEdges,
+    outgoingEdges: props.outgoingEdges.map(edge => ({ ...edge, ...draftEdgeUpdates.value.get(edge.id) })),
     nodes: props.nodes,
     formFieldCatalog: props.formFieldCatalog,
     focusEdgeId: props.focusEdgeId,
@@ -114,10 +117,13 @@ function handleClose() {
 function buildDraftPatch() {
   if (!draftNode.value)
     return null
-  return {
+  const patch = {
     name: draftNode.value.name,
     config: draftNode.value.config,
   }
+  if (draftNode.value.nodeType === 'advanced')
+    patch.rawXml = draftNode.value.rawXml
+  return patch
 }
 
 function commitDraft() {
@@ -126,7 +132,10 @@ function commitDraft() {
   const patch = buildDraftPatch()
   if (!patch || !draftNode.value)
     return false
-  emit('save', patch, draftNode.value.id)
+  if (draftEdgeUpdates.value.size)
+    emit('save', patch, draftNode.value.id, Array.from(draftEdgeUpdates.value.entries()))
+  else
+    emit('save', patch, draftNode.value.id)
   return true
 }
 
@@ -147,7 +156,8 @@ function updateNode(nextNode) {
 }
 
 function updateEdge(edgeId, patch) {
-  emit('update:edge', edgeId, patch)
+  if (!props.readonly)
+    draftEdgeUpdates.value.set(edgeId, { ...draftEdgeUpdates.value.get(edgeId), ...patch })
 }
 
 function cloneDeep(v) {

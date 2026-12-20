@@ -9,7 +9,7 @@
       <AiButton v-if="searchFields.length" size="sm" variant="secondary" @click="searchFields.length > 1 ? openFilter() : $emit('toggle-search')">
         {{ searchFields.length > 1 ? `筛选${activeSearchCount ? `(${activeSearchCount})` : ''}` : searchExpanded ? '收起筛选' : '筛选' }}
       </AiButton>
-      <AiButton size="sm" @click="$emit('create')">新增</AiButton>
+      <AiButton v-if="config.operationAccess?.create !== false" size="sm" @click="$emit('create')">新增</AiButton>
     </view>
   </view>
 
@@ -28,7 +28,7 @@
   </view>
 
   <view v-if="records.length" class="runtime-record-list">
-    <view v-for="row in records" :key="String(row[config.rowKey || 'id'])" class="runtime-record-card" @click="$emit('open-row', row)">
+    <view v-for="row in records" :key="String(row[config.rowKey || 'id'])" class="runtime-record-card" @click="config.operationAccess?.detail !== false && $emit('open-row', row)">
       <view class="runtime-record-card__head">
         <text class="runtime-record-card__title">{{ rowTitle(row) }}</text>
         <text v-if="displayStatus(row)" class="runtime-record-card__status">{{ displayStatus(row) }}</text>

@@ -867,6 +867,8 @@ function isAiCrudToolbarSwitchOn(block = {}, key) {
     return props.enableCustomQuery !== false
   if (key === 'exportTasks')
     return props.showExportTasks !== false
+  if (key === 'listPrint')
+    return props.showListPrint !== false
   return false
 }
 
@@ -881,6 +883,7 @@ function updateAiCrudToolbarSwitch(key, checked) {
     export: { showExport: value },
     customQuery: { enableCustomQuery: value },
     exportTasks: { showExportTasks: value },
+    listPrint: { showListPrint: value },
   }
   patchBlockProps(selectedBlock.value.id, propPatchMap[key] || {})
 }

@@ -79,7 +79,9 @@ public class SysUserController {
         SysUser user = userService.selectUserById(id);
         clearAuthFields(user);
         LoginUser loginUser = SessionHelper.getLoginUser();
-        if (loginUser != null && loginUser.isAdmin()) {
+        Long tenantId = loginUser.getTenantId();
+        user.setTenantId(tenantId);
+        if (loginUser.isAdmin()) {
             List<SysUserTenantVO> userTenants = userService.selectUserTenants(id);
             List<SysUserTenantVO> enabledUserTenants = userTenants.stream()
                     .filter(item -> item.getStatus() == null || !EnableStatus.DISABLED.matches(item.getStatus()))
@@ -92,15 +94,11 @@ public class SysUserController {
                     .filter(name -> name != null && !name.isBlank())
                     .distinct()
                     .collect(java.util.stream.Collectors.joining(",")));
-        } else if (loginUser != null) {
-            Long tenantId = loginUser.getTenantId();
-            user.setTenantId(tenantId);
+        } else {
             user.setTenantIds(tenantId == null ? List.of() : List.of(tenantId));
         }
         // 填充用户岗位ID列表
-        user.setPostIds(userService.selectUserPostIds(id));
-        // 填充用户角色ID列表，支持新增/编辑表单直接维护角色
-        user.setRoleIds(userService.selectUserRoleIds(id));
+        user.setPostIds(userService.selectUserPostIds(id, tenantId));
         // 填充用户组织ID列表，支持新增/编辑表单直接维护组织与主组织
         List<UserOrgBindingVO> orgBindings = userService.selectUserOrgBindings(id, user.getTenantId());
         user.setOrgIds(orgBindings.stream()
@@ -113,6 +111,9 @@ public class SysUserController {
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(user.getOrgIds().isEmpty() ? null : user.getOrgIds().get(0)));
+        user.setRoleIds(user.getMainOrgId() == null
+                ? userService.selectUserRoleIds(id, tenantId)
+                : userService.selectUserOrgRoleIds(id, user.getMainOrgId(), tenantId));
         return RespInfo.success(user);
     }
 

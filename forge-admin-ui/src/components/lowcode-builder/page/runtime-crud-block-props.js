@@ -2,8 +2,10 @@ import { resolveCrudPagePresentation } from '../shared/runtime-crud-page-mode'
 import {
   appendDesignPreviewToApiValue,
   applyTableColumnLayout,
+  composeActionColumns,
   ensureManagedFlowStatusColumns,
   filterCrudItemsByFieldRefs,
+  mergeConfiguredRuntimeActions,
   resolveColumnsByFieldRefs,
   includeCompiledChildColumnRefs,
   includeManagedRuntimeFieldRefs,
@@ -20,6 +22,7 @@ import {
   resolveTableColumnFieldRefs,
 } from './list-page-field-bindings'
 import { hydrateRuntimeFormLayout } from '../shared/runtime-form-layout'
+import { isTreeEnabledFlag } from '../shared/runtime-tree-table'
 import { applyCrudHookRules, CRUD_HOOK_RULE_TARGETS, normalizeCrudHookRules } from './crud-hook-rules'
 
 /**
@@ -234,19 +237,15 @@ export function buildRuntimeCrudBlockProps({
     })
     .filter(([, value]) => value))
   // 嵌入式树表：仅显式 enabled 时保留 /tree；残留 showPagination=false + tree 不能误改写
-  const treeEnabled = runtimeProps.treeConfig?.enabled === true
-    || runtimeProps.treeConfig?.enabled === 1
-    || runtimeProps.treeConfig?.enabled === '1'
-    || runtimeProps.treeConfig?.enabled === 'true'
-    || runtimeProps.options?.treeConfig?.enabled === true
-    || runtimeProps.options?.treeConfig?.enabled === 1
-    || runtimeProps.options?.treeConfig?.enabled === '1'
-    || runtimeProps.options?.treeConfig?.enabled === 'true'
+  const treeEnabled = isTreeEnabledFlag(runtimeProps.treeConfig?.enabled)
+    || isTreeEnabledFlag(runtimeProps.options?.treeConfig?.enabled)
   if (treeEnabled && runtimeProps.showPagination === false && runtimeProps.apiConfig?.tree) {
     const treeList = runtimeProps.apiConfig.list || runtimeProps.apiConfig.tree
     if (treeList)
       runtimeBlockApiConfig.list = treeList
   }
+  const builtinRowActions = resolveBlockBuiltinRowActions(blockProps, runtimeProps)
+  const formChrome = resolveBlockFormChrome(blockProps, runtimeProps, formChromeOpts)
   return {
     ...runtimeProps,
     ...resolveCrudPagePresentation(blockProps, runtimeProps),
@@ -279,21 +278,42 @@ export function buildRuntimeCrudBlockProps({
     emptyFilterTitle: blockProps.emptyFilterTitle || runtimeProps.emptyFilterTitle,
     emptyFilterDescription: blockProps.emptyFilterDescription || runtimeProps.emptyFilterDescription,
     // 列表列：设计预览跟 tableZone columns；运行态跟修理后的 fieldRefs，缺列从字段目录合成
-    columns: ensureManagedFlowStatusColumns(
-      applyTableColumnLayout(
-        resolveColumnsByFieldRefs(
-          columnSource,
-          runtimeTableFieldRefs,
-          runtimeProps.fieldCatalog,
+    // 区块 customActions / builtinRowActions（设计器「字段与操作」）必须并进操作列；
+    // 预览配置常无操作列，composeActionColumns 会按内置+自定义补一列
+    builtinRowActions,
+    columns: composeActionColumns(
+      ensureManagedFlowStatusColumns(
+        applyTableColumnLayout(
+          resolveColumnsByFieldRefs(
+            columnSource,
+            runtimeTableFieldRefs,
+            runtimeProps.fieldCatalog,
+          ),
+          blockProps,
         ),
-        blockProps,
+        runtimeProps.fieldCatalog,
+        blockProps.fieldSettings,
       ),
-      runtimeProps.fieldCatalog,
-      blockProps.fieldSettings,
+      builtinRowActions,
+      mergeConfiguredRuntimeActions(
+        {
+          runtimeActions: runtimeProps.runtimeActions,
+          rowActions: runtimeProps.rowActions || runtimeProps.options?.rowActions,
+        },
+        blockProps.customActions,
+      ).filter(action => String(action.position || 'row').toLowerCase() === 'row'),
+      { treeRuntime: resolveEnableTreeAddChild(blockProps, runtimeProps) },
     ),
-    runtimeActions: Array.isArray(runtimeProps.runtimeActions)
-      ? runtimeProps.runtimeActions
-      : [],
+    runtimeActions: mergeConfiguredRuntimeActions(
+      {
+        runtimeActions: runtimeProps.runtimeActions,
+        rowActions: runtimeProps.rowActions || runtimeProps.options?.rowActions,
+        toolbarActions: runtimeProps.toolbarActions || runtimeProps.options?.toolbarActions,
+        detailActions: runtimeProps.detailActions || runtimeProps.options?.detailActions,
+        formActions: runtimeProps.formActions || runtimeProps.options?.formActions,
+      },
+      blockProps.customActions,
+    ),
     toolbarActions: Array.isArray(blockProps.toolbarActions)
       ? blockProps.toolbarActions
       : (runtimeProps.toolbarActions || []),
@@ -347,18 +367,8 @@ export function buildRuntimeCrudBlockProps({
     editXGap: runtimeProps.editXGap ?? blockProps.editXGap,
     editYGap: runtimeProps.editYGap ?? blockProps.editYGap,
     tableRowGap: normalizeTableRowGap(runtimeProps.tableRowGap ?? blockProps.rowGap, 8),
-    modalWidth: preferBlockFormChrome
-      ? (blockProps.modalWidth || runtimeProps.modalWidth)
-      : (runtimeProps.modalWidth || blockProps.modalWidth),
-    detailModalWidth: preferBlockFormChrome
-      ? (blockProps.detailModalWidth || runtimeProps.detailModalWidth)
-      : (runtimeProps.detailModalWidth || blockProps.detailModalWidth),
-    formOpenMode: resolveEffectiveFormOpenMode(blockProps, runtimeProps, formChromeOpts),
+    ...formChrome,
     tabWorkspace: runtimeProps.tabWorkspace?.maxTabs ? runtimeProps.tabWorkspace : (blockProps.tabWorkspace || runtimeProps.tabWorkspace),
-    modalType: resolveEffectiveModalType(blockProps, runtimeProps, formChromeOpts),
-    drawerPlacement: preferBlockFormChrome
-      ? (blockProps.drawerPlacement || runtimeProps.drawerPlacement)
-      : (runtimeProps.drawerPlacement || blockProps.drawerPlacement),
     hideModalFooter: blockProps.hideModalFooter ?? runtimeProps.hideModalFooter,
     hideDefaultDetailContent: blockProps.hideDefaultDetailContent ?? runtimeProps.hideDefaultDetailContent,
     hideToolbar: blockProps.hideToolbar ?? runtimeProps.hideToolbar,
@@ -369,6 +379,8 @@ export function buildRuntimeCrudBlockProps({
     showExport: blockProps.showExport ?? runtimeProps.showExport ?? true,
     // 与属性面板 isAiCrudToolbarSwitchOn（!== false）默认亮起对齐
     showExportTasks: blockProps.showExportTasks ?? runtimeProps.showExportTasks ?? true,
+    showListPrint: blockProps.showListPrint ?? runtimeProps.showListPrint ?? true,
+    listPrintTitle: blockProps.listPrintTitle || runtimeProps.listPrintTitle || '',
     enableCustomQuery: blockProps.enableCustomQuery ?? runtimeProps.enableCustomQuery ?? true,
     customQueryConfigKey: blockProps.customQueryConfigKey
       || runtimeProps.customQueryConfigKey
@@ -415,6 +427,25 @@ export function buildRuntimeCrudBlockProps({
       ...(runtimeProps.submitDefaultParams || {}),
       ...(blockProps.submitDefaultParams || {}),
     },
+  }
+}
+
+function resolveBlockBuiltinRowActions(blockProps, runtimeProps) {
+  if (Array.isArray(blockProps.builtinRowActions) && blockProps.builtinRowActions.length)
+    return blockProps.builtinRowActions
+  return runtimeProps.builtinRowActions || runtimeProps.options?.builtinRowActions || []
+}
+
+function resolveBlockFormChrome(blockProps, runtimeProps, options) {
+  const [preferred, fallback] = options.preferBlockFormChrome
+    ? [blockProps, runtimeProps]
+    : [runtimeProps, blockProps]
+  return {
+    modalWidth: preferred.modalWidth || fallback.modalWidth,
+    detailModalWidth: preferred.detailModalWidth || fallback.detailModalWidth,
+    formOpenMode: resolveEffectiveFormOpenMode(blockProps, runtimeProps, options),
+    modalType: resolveEffectiveModalType(blockProps, runtimeProps, options),
+    drawerPlacement: preferred.drawerPlacement || fallback.drawerPlacement,
   }
 }
 

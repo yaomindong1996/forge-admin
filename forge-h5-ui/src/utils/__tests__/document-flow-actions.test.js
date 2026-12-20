@@ -36,7 +36,7 @@ test('hidden actions are skipped and disabled actions keep the reason', () => {
 })
 
 test('missing permissions hide buttons and explain why', () => {
-  const can = key => key !== 'start' && key !== 'withdraw'
+  const can = key => !['start', 'resubmit', 'withdraw'].includes(key)
   const { buttons, hint } = buildDocumentFlowButtons(runtime([
     { actionType: 'RESUBMIT_FLOW' },
     { actionType: 'WITHDRAW_FLOW' },

@@ -101,4 +101,31 @@ describe('role permission settings application mode', () => {
     expect(wrapper.text()).toContain('角色默认：')
     expect(wrapper.text()).toContain('仅本人数据')
   })
+
+  it('explains a legacy page override and lets the user inherit an unset default', async () => {
+    const moduleCode = 'ai:business:order'
+    const wrapper = mountSettings({
+      permissionModules: [{ key: 'orders', name: '订单', pages: [{ name: '订单权限', moduleCode, showFunctionPanel: false }] }],
+      dataScopeSettings: { defaultDataScope: null, modules: [{ moduleCode, dataScope: 6, flowRelatedVisible: true }] },
+      dataScopeOptions: [{ label: '本组织数据', value: 3 }],
+      dataScopeLabels: [{ label: '本租户数据', value: 2 }, { label: '本组织数据', value: 3 }],
+    })
+    await flushPromises()
+
+    expect(wrapper.get('.scope-current').text()).toContain('页面覆盖本租户数据（历史配置）')
+    expect(wrapper.text()).not.toContain('还可查看本人发起')
+
+    await wrapper.findAll('.scope-option').find(option => option.text() === '覆盖为本组织数据').trigger('click')
+    const override = wrapper.emitted('update:dataScopeSettings').at(-1)[0]
+    expect(override.defaultDataScope).toBeNull()
+    expect(override.modules[0].dataScope).toBe(3)
+    await wrapper.setProps({ dataScopeSettings: override })
+    expect(wrapper.get('.scope-current').text()).toContain('页面覆盖本组织数据')
+
+    await wrapper.findAll('.scope-option').find(option => option.text() === '继承角色默认（未设置）').trigger('click')
+    const inherited = wrapper.emitted('update:dataScopeSettings').at(-1)[0]
+    expect(inherited.modules[0].dataScope).toBeNull()
+    await wrapper.setProps({ dataScopeSettings: inherited })
+    expect(wrapper.get('.scope-current').text()).toContain('继承角色默认未设置')
+  })
 })

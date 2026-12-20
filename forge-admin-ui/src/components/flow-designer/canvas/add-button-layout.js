@@ -1,5 +1,7 @@
 /** 把「＋」放在连线最长段中点，避免正交折线时漂到节点正下方。 */
 
+import { findClearNodePosition } from './node-spacing.js'
+
 export function longestSegmentMidpoint(points) {
   if (!Array.isArray(points) || points.length < 2)
     return null
@@ -19,6 +21,19 @@ export function longestSegmentMidpoint(points) {
   }
 }
 
+/** 自由布局在线上插入时，优先使用线段中点附近的空位。 */
+export function findEdgeInsertionPosition(points, size, nodePositions) {
+  const midpoint = longestSegmentMidpoint(points)
+  if (!midpoint)
+    return null
+  const { x, y } = findClearNodePosition({
+    ...size,
+    x: midpoint.x - size.width / 2,
+    y: midpoint.y - size.height / 2,
+  }, nodePositions.values())
+  return { x, y }
+}
+
 export function verticalSegmentMidpoint(sourcePos, targetPos) {
   const sourceBottomY = sourcePos.y + sourcePos.height
   if (!targetPos)
@@ -28,7 +43,7 @@ export function verticalSegmentMidpoint(sourcePos, targetPos) {
   return sourceBottomY + gap / 2
 }
 
-export function buildAddButtonPositions({ nodes, edges, getNode, nodePositions, edgePaths }) {
+export function buildAddButtonPositions({ edges, getNode, nodePositions, edgePaths }) {
   const list = []
   for (const edge of edges || []) {
     const source = getNode(edge.source)

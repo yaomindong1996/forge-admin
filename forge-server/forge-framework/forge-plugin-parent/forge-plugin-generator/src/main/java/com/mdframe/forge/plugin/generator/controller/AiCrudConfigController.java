@@ -11,11 +11,13 @@ import com.mdframe.forge.plugin.generator.service.AiCrudConfigService;
 import com.mdframe.forge.plugin.generator.service.businessapp.BusinessObjectDesignerService;
 import com.mdframe.forge.plugin.generator.service.businessapp.BusinessObjectService;
 import com.mdframe.forge.plugin.generator.service.businessapp.BusinessApplicationRuntimeConfigOverlayService;
+import com.mdframe.forge.plugin.generator.service.fieldacl.LowcodeRuntimeOperations;
 import com.mdframe.forge.plugin.generator.service.lowcode.LowcodeCodegenService;
 import com.mdframe.forge.starter.core.annotation.crypto.ApiDecrypt;
 import com.mdframe.forge.starter.core.annotation.crypto.ApiEncrypt;
 import com.mdframe.forge.starter.core.domain.PageQuery;
 import com.mdframe.forge.starter.core.domain.RespInfo;
+import com.mdframe.forge.starter.core.session.SessionHelper;
 import jakarta.servlet.http.HttpServletResponse;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +39,7 @@ public class AiCrudConfigController {
     private final BusinessObjectDesignerService businessObjectDesignerService;
     private final BusinessApplicationRuntimeConfigOverlayService runtimeConfigOverlayService;
     private final com.mdframe.forge.plugin.generator.service.printing.PrintRuntimeActionProjectionService printActionProjectionService;
+    private final LowcodeRuntimeOperations runtimeOperations;
 
     @GetMapping("/page")
     @SaCheckPermission("ai:crud-config:list")
@@ -75,6 +78,9 @@ public class AiCrudConfigController {
         }
         AiCrudConfigRenderVO renderConfig = crudConfigService.getRenderConfig(configKey, designPreview);
         runtimeConfigOverlayService.overlay(configKey, appId, applicationId, renderConfig, designPreview);
+        if (!designPreview) {
+            runtimeOperations.applyAccess(renderConfig, SessionHelper.getLoginUser());
+        }
         return RespInfo.success(printActionProjectionService.overlay(
                 configKey, applicationId, pageId, renderConfig, designPreview));
     }

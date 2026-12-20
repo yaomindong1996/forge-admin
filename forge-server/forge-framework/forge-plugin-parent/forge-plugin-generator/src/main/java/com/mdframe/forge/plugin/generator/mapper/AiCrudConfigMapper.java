@@ -19,6 +19,8 @@ public interface AiCrudConfigMapper extends BaseMapper<AiCrudConfig> {
     AiCrudConfig selectByConfigKey(@Param("tenantId") Long tenantId,
                                    @Param("configKey") String configKey);
 
+    List<AiCrudConfig> selectFieldAclTargets(@Param("tenantId") Long tenantId);
+
     AiCrudConfig selectPublishedByObjectCode(@Param("tenantId") Long tenantId,
                                              @Param("objectCode") String objectCode);
 

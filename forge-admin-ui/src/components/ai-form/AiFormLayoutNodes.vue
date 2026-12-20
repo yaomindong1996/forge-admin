@@ -448,7 +448,7 @@ function isFieldNode(node = {}) {
 
 function resolveNodeSpan(node = {}) {
   const cols = Math.max(1, Number(props.gridCols) || 1)
-  if (isRowNode(node) || isCardNode(node) || isTabsNode(node) || isCollapseNode(node) || isCrudNode(node) || isSubTableNode(node) || isSectionTitleNode(node) || isGroupTitleNode(node))
+  if (isRowNode(node) || isCardNode(node) || isTabsNode(node) || isCollapseNode(node) || isFullWidthContentNode(node))
     return cols
   const raw = Number(node.layout?.span || node.props?.span || node.span)
   if (isTableNode(node))
@@ -459,6 +459,13 @@ function resolveNodeSpan(node = {}) {
   // n-grid(cols=N) + n-gi(span=S<=N) 与 CSS grid repeat(N,1fr) + grid-column:span S 完全同义。
   // 历史上这里曾有「span>=24 或 span>=cols 时强制归 1」的补丁，导致设计态整行(span=24)预览变 1/24、
   // 半行(span>=cols)预览变一格，设计/预览严重不一致，已按统一语义移除。
+  //
+  // 搜索区默认 4 列；不少系统页仍按 24 栅格写 span（如 8≈三分之一）。
+  // 若直接 min(4, 8)→4，每个条件占满一行，搜索/重置被挤到下一行。搜索态把「大于列数」的 span 按 24→cols 换算。
+  if (props.itemContext?.isSearch === true && raw > cols) {
+    const mapped = Math.round((raw * cols) / 24)
+    return Math.max(1, Math.min(cols, mapped || 1))
+  }
   return Math.max(1, Math.min(cols, raw))
 }
 
@@ -470,6 +477,10 @@ function resolveNodeKey(node = {}) {
   // 设计器 schema 的组件 id 由 normalizeFormDesignerSchema 保证唯一；无 id 的手写 schema
   // 仍回退 field，与历史行为一致。
   return node.key || node.id || node.field || `${node.nodeType || node.type || 'node'}_${node.label || ''}`
+}
+
+function isFullWidthContentNode(node) {
+  return isCrudNode(node) || isSubTableNode(node) || isSectionTitleNode(node) || isGroupTitleNode(node)
 }
 
 function resolveGap(value, fallback) {

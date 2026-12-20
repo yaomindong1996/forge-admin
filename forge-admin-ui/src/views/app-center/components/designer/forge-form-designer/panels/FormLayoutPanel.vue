@@ -81,6 +81,34 @@
       </div>
     </div>
     <div class="compact-config-row">
+      <label>打印纸型</label>
+      <n-select
+        :value="schema.layout?.printSettings?.pageSize || 'A4'"
+        :options="printPageSizeOptions"
+        size="small"
+        @update:value="updatePrintSettings({ pageSize: $event || 'A4' })"
+      />
+    </div>
+    <div class="compact-config-row">
+      <label>打印方向</label>
+      <div class="segmented-mini form-config-segment">
+        <button
+          type="button"
+          :class="{ active: (schema.layout?.printSettings?.orientation || 'portrait') === 'portrait' }"
+          @click="updatePrintSettings({ orientation: 'portrait' })"
+        >
+          纵向
+        </button>
+        <button
+          type="button"
+          :class="{ active: (schema.layout?.printSettings?.orientation || 'portrait') === 'landscape' }"
+          @click="updatePrintSettings({ orientation: 'landscape' })"
+        >
+          横向
+        </button>
+      </div>
+    </div>
+    <div class="compact-config-row">
       <label>标签位置</label>
       <div class="segmented-mini form-config-segment">
         <button
@@ -173,7 +201,7 @@
 
 <script setup>
 import { computed, onMounted } from 'vue'
-import { useFormDesignerStore } from '@/store'
+import { useFormDesignerStore } from '@/store/modules/designer/formDesigner'
 import {
   FORM_LAYOUT_COLUMN_MAX,
   FORM_LAYOUT_COLUMN_PRESETS,
@@ -202,10 +230,31 @@ const drawerPlacementOptions = [
   { label: '左侧', value: 'left' },
 ]
 
+const printPageSizeOptions = [
+  { label: 'A4', value: 'A4' },
+  { label: 'A5', value: 'A5' },
+  { label: 'Letter', value: 'Letter' },
+]
+
 const normalizedFormGridColumns = computed(() => normalizeFormLayoutColumns(schema.value.layout?.gridColumns || 2))
 
 function updateFormLayout(patch = {}) {
   designerStore.updateLayout(patch)
+}
+
+/** 轻量打印设置：写入 layout.printSettings，打印 CSS / 预览只读共用 */
+function updatePrintSettings(patch = {}) {
+  const previous = schema.value.layout?.printSettings && typeof schema.value.layout.printSettings === 'object'
+    ? schema.value.layout.printSettings
+    : {}
+  updateFormLayout({
+    printSettings: {
+      pageSize: 'A4',
+      orientation: 'portrait',
+      ...previous,
+      ...patch,
+    },
+  })
 }
 
 /** update-value-on-input=false：输入过程用内部草稿，失焦/回车再提交，避免受控回写顶掉 */

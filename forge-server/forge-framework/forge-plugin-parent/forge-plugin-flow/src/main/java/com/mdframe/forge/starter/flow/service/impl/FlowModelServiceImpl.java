@@ -20,6 +20,7 @@ import com.mdframe.forge.starter.flow.service.FlowModelService;
 import com.mdframe.forge.starter.flow.service.FlowOrgIntegrationService;
 import com.mdframe.forge.starter.flow.event.FlowModelPublishEvent;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.context.ApplicationEventPublisher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -195,7 +196,7 @@ public class FlowModelServiceImpl extends ServiceImpl<FlowModelMapper, FlowModel
             flowModel.setBpmnXml(normalizeBpmnXml(flowModel.getBpmnXml(), "创建流程模型"));
         }
         
-        // 检查Key是否重复
+        // 检查Key是否重复（仅未删除）；软删同 key 走 restoreOrCreateModel
         if (checkModelKeyExists(flowModel.getModelKey(), null)) {
             throw new RuntimeException("模型Key已存在：" + flowModel.getModelKey());
         }
@@ -210,10 +211,61 @@ public class FlowModelServiceImpl extends ServiceImpl<FlowModelMapper, FlowModel
         try {
             save(flowModel);
         } catch (DuplicateKeyException exception) {
+            FlowModel restored = tryRestoreSoftDeletedModel(flowModel);
+            if (restored != null) {
+                return restored;
+            }
             throw new BusinessException("模型Key已存在：" + flowModel.getModelKey(), exception);
         }
         log.info("创建流程模型成功：{}", flowModel.getModelKey());
         return flowModel;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public FlowModel restoreOrCreateModel(FlowModel flowModel) {
+        if (flowModel == null || flowModel.getModelKey() == null || flowModel.getModelKey().isBlank()) {
+            throw new BusinessException("模型Key不能为空");
+        }
+        FlowModel restored = tryRestoreSoftDeletedModel(flowModel);
+        if (restored != null) {
+            return restored;
+        }
+        return createModel(flowModel);
+    }
+
+    /**
+     * 编码已存在但 getByKey 为空时，通常是软删残留占住 uk_flow_model_tenant_key。
+     * 恢复 del_flag 并覆盖 BPMN/名称等导入字段，便于市场包重导。
+     */
+    private FlowModel tryRestoreSoftDeletedModel(FlowModel incoming) {
+        Long tenantId = requireTenantId();
+        String modelKey = incoming.getModelKey() == null ? null : incoming.getModelKey().trim();
+        if (modelKey == null || modelKey.isEmpty()) {
+            return null;
+        }
+        FlowModel existing = getBaseMapper().selectByModelKeyAndTenantIdIncludingDeleted(modelKey, tenantId);
+        if (existing == null || existing.getDelFlag() == null || existing.getDelFlag() == 0) {
+            return null;
+        }
+        existing.setDelFlag(0);
+        existing.setModelName(StringUtils.defaultIfBlank(incoming.getModelName(), existing.getModelName()));
+        existing.setDescription(incoming.getDescription() != null ? incoming.getDescription() : existing.getDescription());
+        existing.setCategory(StringUtils.defaultIfBlank(incoming.getCategory(), existing.getCategory()));
+        existing.setFlowType(StringUtils.defaultIfBlank(incoming.getFlowType(), existing.getFlowType()));
+        existing.setDesignerType(normalizeDesignerType(
+                StringUtils.defaultIfBlank(incoming.getDesignerType(), existing.getDesignerType())));
+        existing.setFormType(StringUtils.defaultIfBlank(incoming.getFormType(), existing.getFormType()));
+        existing.setNotifyType("redis");
+        if (incoming.getBpmnXml() != null && !incoming.getBpmnXml().isBlank()) {
+            existing.setBpmnXml(normalizeBpmnXml(incoming.getBpmnXml(), "恢复软删流程模型"));
+        }
+        existing.setStatus(FlowModelStatus.DESIGNING.getCode());
+        existing.setUpdateTime(LocalDateTime.now());
+        existing.setLastUpdateBy(SessionHelper.getLoginUser().getUsername());
+        updateById(existing);
+        log.info("恢复软删流程模型成功：{}", modelKey);
+        return existing;
     }
 
     @Override

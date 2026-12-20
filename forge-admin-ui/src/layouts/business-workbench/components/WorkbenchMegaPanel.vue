@@ -2,11 +2,18 @@
   <Transition name="mega-panel">
     <div
       v-if="expandedMenu" :id="panelId"
-      class="business-mega-panel" :class="{ 'is-rail': variant === 'rail' }"
+      class="business-mega-panel"
+      :class="{ 'is-rail': variant === 'rail', 'is-direct': panelKind === 'direct' }"
       :aria-label="`${expandedMenu.label}子菜单`" :data-menu-key="expandedMenu.key"
-      :style="variant === 'rail' ? undefined : panelAnchorStyle"
+      :style="panelKind ? railPanelStyle : panelAnchorStyle"
     >
-      <div ref="panelInner" class="business-mega-inner" @mousemove="trackPointer">
+      <!-- 单列面板的形态取自整个模块，搜索只改变可见入口 -->
+      <SideFlyoutDirectPanel
+        v-if="panelKind === 'direct'" v-model:search="searchQuery"
+        :label="expandedMenu.label" :items="filteredSections.map(section => section.entry)"
+        @close="store.closeMenus()"
+      />
+      <div v-else ref="panelInner" class="business-mega-inner" @mousemove="trackPointer">
         <aside class="mega-panel-aside">
           <div class="mega-panel-heading">
             <span class="mega-panel-icon" aria-hidden="true">
@@ -30,6 +37,7 @@
 
           <nav
             v-if="filteredSections.length"
+            ref="sectionNav"
             class="mega-section-nav"
             :aria-label="`${expandedMenu.label}二级菜单`"
             @mouseleave="onSectionNavLeave"
@@ -40,7 +48,7 @@
                 'is-active': activeSection?.key === section.key,
                 'is-current': isRouteSection(section),
               }"
-              :aria-current="isRouteSection(section) ? 'page' : undefined"
+              :aria-current="isRouteSection(section) ? (section.hasChildren ? 'true' : 'page') : undefined"
               @click="handleSection(section)"
               @mouseenter="scheduleSectionPreview(section, $event)"
               @mouseleave="onSectionButtonLeave(section, $event)"
@@ -71,7 +79,7 @@
             <div>
               <strong>{{ activeSection?.title || (searchQuery ? '搜索结果' : '请选择菜单') }}</strong>
               <span v-if="activeSection">{{ activeSection.hasChildren ? `${activeFeatureCount} 个可访问入口` : '直接入口' }}</span>
-              <span v-else-if="!searchQuery">悬停或点击左侧二级菜单查看入口</span>
+              <span v-else-if="!searchQuery">{{ hoverCapable ? '悬停或点击左侧二级菜单查看入口' : '点击左侧二级菜单进入功能' }}</span>
               <span v-else>共 {{ filteredSections.length }} 个匹配项</span>
             </div>
             <button class="mega-close" type="button" aria-label="关闭菜单" @click="store.closeMenus()">
@@ -79,7 +87,7 @@
             </button>
           </header>
 
-          <div v-if="activeSection" class="mega-links">
+          <div v-if="activeSection" ref="sectionLinks" class="mega-links">
             <section v-if="activeSection.hasChildren" :key="activeSection.key" class="mega-section-content">
               <WorkbenchMenuBranch :items="activeSection.items" />
             </section>
@@ -99,7 +107,7 @@
 
           <div v-else-if="searchQuery" class="mega-search-empty" role="status">
             <i class="i-lucide:search-x" aria-hidden="true" />
-            <strong>没有找到相关菜单</strong>
+            <strong>没有匹配的菜单</strong>
             <span>请换一个关键词，或清空搜索查看全部功能。</span>
             <button type="button" @click="searchQuery = ''">
               清空搜索
@@ -109,19 +117,26 @@
           <div v-else class="mega-search-empty" role="status">
             <i class="i-lucide:mouse-pointer-click" aria-hidden="true" />
             <strong>请选择左侧菜单</strong>
-            <span>悬停或点击二级菜单后，这里会显示对应功能入口。</span>
+            <span>{{ hoverCapable ? '悬停或点击二级菜单后，这里会显示对应功能入口。' : '点击二级菜单即可进入对应功能。' }}</span>
           </div>
         </section>
       </div>
+      <NavigationResize
+        v-if="panelKind && !widths.isNarrow" :kind="panelKind" label="菜单面板" inset
+      />
     </div>
   </Transition>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import IconRenderer from '@/components/IconRenderer.vue'
+import { useNavigationListReveal } from '@/layouts/components/composables/useSideMenuPosition'
+import NavigationResize from '@/layouts/components/NavigationResize.vue'
+import SideFlyoutDirectPanel from '@/layouts/side-flyout/components/SideFlyoutDirectPanel.vue'
 import { useBusinessWorkbenchStore } from '@/stores/layout/businessWorkbenchStore'
-import { countMenuLeaves, filterMegaSections, resolveMegaActiveSection } from '../menu-model'
+import { useNavigationWidthsStore } from '@/stores/layout/navigationWidths'
+import { countMenuLeaves, filterMegaSections, resolveMegaActiveSection, shouldFallbackMegaSection, shouldNavigateMegaSection, sideFlyoutPanelKind } from '../menu-model'
 import { useWorkbenchNavigation } from '../useWorkbenchNavigation'
 import WorkbenchMenuBranch from './WorkbenchMenuBranch.vue'
 
@@ -129,20 +144,30 @@ const props = defineProps({
   variant: { type: String, default: 'dropdown' },
 })
 const store = useBusinessWorkbenchStore()
+const widths = useNavigationWidthsStore()
 const panelId = computed(() => props.variant === 'rail' ? 'side-flyout-panel' : 'business-mega-panel')
 const { activeKey, expandedMenu, navigate, sections, trail } = useWorkbenchNavigation()
 /** 必须在同一个二级上停住才切三级；路过或斜向进入右侧都不切 */
 const SECTION_INTENT_MS = 520
 
 const panelInner = ref(null)
+const sectionNav = useTemplateRef('sectionNav')
+const sectionLinks = useTemplateRef('sectionLinks')
 const searchQuery = ref('')
 const selectedSectionKey = ref(null)
+const hoverMedia = typeof window !== 'undefined' ? window.matchMedia('(hover: hover)') : null
+const hoverCapable = ref(hoverMedia?.matches === true)
 const panelAnchorStyle = ref({})
 let sectionIntentTimer
 let pendingSectionKey = null
 let browsingFeatures = false
 let lastPointer = { x: 0, y: 0 }
 const filteredSections = computed(() => filterMegaSections(sections.value, searchQuery.value))
+const panelKind = computed(() => props.variant === 'rail' ? sideFlyoutPanelKind(sections.value) : null)
+const railPanelStyle = computed(() => {
+  const width = widths.displayWidth(panelKind.value)
+  return width === null ? undefined : { '--side-flyout-panel-width': `${width}px` }
+})
 const menuDescription = computed(() => `集中查看和使用${expandedMenu.value?.label || '当前模块'}下的授权能力。`)
 const currentSectionKey = computed(() => trail.value[1]?.key)
 const routeSectionKey = computed(() => {
@@ -157,7 +182,10 @@ const activeSection = computed(() => resolveMegaActiveSection(filteredSections.v
   previewKey: selectedSectionKey.value,
   routeSectionKey: routeSectionKey.value,
   activeKey: activeKey.value,
-}))
+}) ?? (shouldFallbackMegaSection({ hoverCapable: hoverCapable.value, panelKind: panelKind.value }) ? filteredSections.value[0] : undefined))
+
+useNavigationListReveal(sectionNav, [() => expandedMenu.value?.key, routeSectionKey])
+useNavigationListReveal(sectionLinks, [() => activeSection.value?.key, activeKey], '[aria-current="page"]')
 
 function isRouteSection(section) {
   return Boolean(section?.key) && String(section.key) === routeSectionKey.value
@@ -253,13 +281,17 @@ function unlockSectionPreview() {
   browsingFeatures = false
 }
 
+function syncHoverCapable() {
+  hoverCapable.value = hoverMedia?.matches === true
+}
+
 function handleSection(section) {
   browsingFeatures = false
   cancelSectionIntent()
-  if (section.hasChildren)
-    selectedSectionKey.value = section.key
-  else
+  if (shouldNavigateMegaSection(section, { hoverCapable: hoverCapable.value }))
     navigate(section.entry)
+  else
+    selectedSectionKey.value = section.key
 }
 
 /** 面板仍挂在触发菜单下方（非顶栏全宽）；内部布局用 container query 自适应 */
@@ -310,9 +342,11 @@ watch(searchQuery, () => {
 onMounted(() => {
   syncPanelAnchor()
   window.addEventListener('resize', syncPanelAnchor)
+  hoverMedia?.addEventListener('change', syncHoverCapable)
 })
 onBeforeUnmount(() => {
   cancelSectionIntent()
   window.removeEventListener('resize', syncPanelAnchor)
+  hoverMedia?.removeEventListener('change', syncHoverCapable)
 })
 </script>

@@ -24,14 +24,7 @@ final class DynamicCrudRecordQueryExecutor {
                                    String primaryKeyColumn,
                                    Object id,
                                    DynamicCrudRepository.SqlCondition dataScopeCondition) {
-        support.validateTableName(tableName);
-        support.validateIdentifier(primaryKeyColumn);
-        StringBuilder whereClause = support.buildIdWhereClause(tableName, primaryKeyColumn);
-        MapSqlParameterSource params = support.buildIdQueryParams(id);
-        support.appendSqlCondition(whereClause, params, dataScopeCondition);
-        String sql = support.buildSelectSql("SELECT *", tableName, whereClause);
-        List<Map<String, Object>> results = support.jdbc().queryForList(sql, params);
-        return results.isEmpty() ? null : results.get(0);
+        return queryRecordById(tableName, primaryKeyColumn, id, dataScopeCondition, false);
     }
 
     List<Map<String, Object>> selectByIds(String tableName,
@@ -44,7 +37,7 @@ final class DynamicCrudRecordQueryExecutor {
             return List.of();
         }
         MapSqlParameterSource params = support.buildBaseQueryParams();
-        params.addValue("ids", ids);
+        params.addValue("ids", support.coercePrimaryKeyValues(tableName, primaryKeyColumn, ids));
         StringBuilder whereClause = new StringBuilder(primaryKeyColumn + " IN (:ids)");
         support.appendBaseQueryConditions(whereClause, params, tableName);
         support.appendSqlCondition(whereClause, params, dataScopeCondition);
@@ -55,12 +48,22 @@ final class DynamicCrudRecordQueryExecutor {
                                             String primaryKeyColumn,
                                             Object id,
                                             DynamicCrudRepository.SqlCondition dataScopeCondition) {
+        return queryRecordById(tableName, primaryKeyColumn, id, dataScopeCondition, true);
+    }
+
+    private Map<String, Object> queryRecordById(String tableName, String primaryKeyColumn, Object id,
+                                                DynamicCrudRepository.SqlCondition dataScopeCondition,
+                                                boolean lockRow) {
         support.validateTableName(tableName);
         support.validateIdentifier(primaryKeyColumn);
         StringBuilder whereClause = support.buildIdWhereClause(tableName, primaryKeyColumn);
-        MapSqlParameterSource params = support.buildIdQueryParams(id);
+        MapSqlParameterSource params = support.buildIdQueryParams(tableName, primaryKeyColumn, id);
         support.appendSqlCondition(whereClause, params, dataScopeCondition);
-        String sql = support.selectForUpdate(support.buildSelectSql("SELECT *", tableName, whereClause));
+        String sql = support.buildSelectSql("SELECT *", tableName, whereClause);
+        if (lockRow) {
+            // SQL Server 等方言不能直接拼 FOR UPDATE，走方言实现
+            sql = support.selectForUpdate(sql);
+        }
         List<Map<String, Object>> results = support.jdbc().queryForList(sql, params);
         return results.isEmpty() ? null : results.get(0);
     }

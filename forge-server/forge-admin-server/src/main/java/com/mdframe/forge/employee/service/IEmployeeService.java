@@ -27,6 +27,8 @@ public interface IEmployeeService extends IService<Employee> {
      */
     List<Employee> selectEmployeeList(EmployeeQuery query);
 
+    List<Employee> selectEmployeeExportRows(EmployeeQuery query);
+
     /**
      * 根据ID查询员工信息表详情
      */

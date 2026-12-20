@@ -3,6 +3,7 @@ package com.mdframe.forge.starter.datascope.listener;
 import com.mdframe.forge.starter.datascope.config.DataScopeProperties;
 import com.mdframe.forge.starter.datascope.event.DataScopeCacheRefreshedEvent;
 import com.mdframe.forge.starter.datascope.service.impl.DataScopeServiceImpl;
+import com.mdframe.forge.starter.datascope.service.impl.FieldPermissionServiceImpl;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 public class DataScopeCacheSynchronizer {
     private final ObjectProvider<RedissonClient> redissonProvider;
     private final ObjectProvider<DataScopeServiceImpl> serviceProvider;
+    private final ObjectProvider<FieldPermissionServiceImpl> fieldPermissionServiceProvider;
     private final DataScopeProperties properties;
     private final String instanceId = UUID.randomUUID().toString();
     // 合并密集通知，最多保留一个待执行刷新；数据库加载不占用订阅回调线程。
@@ -75,6 +77,10 @@ public class DataScopeCacheSynchronizer {
             reloadExecutor.execute(() -> {
                 try {
                     serviceProvider.getObject().reloadLocalDataScopeCache();
+                    FieldPermissionServiceImpl fieldPermissionService = fieldPermissionServiceProvider.getIfAvailable();
+                    if (fieldPermissionService != null) {
+                        fieldPermissionService.reloadLocalCache();
+                    }
                 } catch (Exception exception) {
                     log.error("跨实例数据权限刷新失败，后续请求将重试加载", exception);
                 }

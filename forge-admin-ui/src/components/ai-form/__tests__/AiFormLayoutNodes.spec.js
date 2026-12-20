@@ -53,9 +53,9 @@ const AiFormItemStub = {
   template: '<div class="ai-form-item-stub" />',
 }
 
-function mountNodes(nodes, gridCols = 1) {
+function mountNodes(nodes, gridCols = 1, itemContext = {}) {
   return mount(AiFormLayoutNodes, {
-    props: { nodes, formValue: {}, gridCols },
+    props: { nodes, formValue: {}, gridCols, itemContext },
     global: {
       stubs: { NGrid: NGridStub, NGi: NGiStub, AiFormItem: AiFormItemStub },
     },
@@ -90,6 +90,16 @@ describe('aiFormLayoutNodes span semantics (设计态=运行态栅格语义)', (
   it('顶层 2 列下 span=12 的字段 clamp 到 2（与设计器 min(parentCols, span) 一致，而非补丁的 1）', () => {
     const wrapper = mountNodes([fieldNode('a', 12)], 2)
     expect(wrapper.find('.n-gi-stub').attributes('data-span')).toBe('2')
+  })
+
+  it('搜索态 4 列下历史 span=8（按 24 栅格）应换算为 1，避免条件竖排占满行', () => {
+    const wrapper = mountNodes(
+      [fieldNode('a', 8), fieldNode('b', 8), fieldNode('c', 8)],
+      4,
+      { isSearch: true },
+    )
+    const spans = wrapper.findAll('.n-gi-stub').map(el => el.attributes('data-span'))
+    expect(spans).toEqual(['1', '1', '1'])
   })
 
   it('无 span 的字段默认占 1 格', () => {

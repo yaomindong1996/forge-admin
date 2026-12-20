@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { layoutDesignerFlow } from '../../canvas/designer-layout.js'
 import { convertBpmnToJson } from '../bpmn-to-json.js'
 import { convertJsonToBpmn } from '../json-to-bpmn.js'
 import { findElementsByLocalName, getAttr, parseBpmnXml } from '../xml-utils.js'
@@ -17,6 +18,18 @@ const SAMPLE_LINEAR = [
   '  </bpmn:process>',
   '</bpmn:definitions>',
 ].join('\n')
+
+it('bPMN 往返保留事件子流程配置', () => {
+  const source = SAMPLE_LINEAR.replace(
+    /<bpmn:userTask [^>]*\/>/,
+    '<bpmn:subProcess id="T1" triggeredByEvent="true"/>',
+  )
+  const reloaded = convertBpmnToJson(convertJsonToBpmn(convertBpmnToJson(source)))
+  expect(reloaded.nodes.find(node => node.id === 'T1')).toMatchObject({
+    nodeType: 'subProcess',
+    config: { triggeredByEvent: true },
+  })
+})
 
 const SAMPLE_BRANCH = [
   '<?xml version="1.0" encoding="UTF-8"?>',
@@ -158,5 +171,33 @@ describe('free-layout end marker round trip', () => {
     expect(reloaded.nodes.find(node => node.id === 'E').uiPosition).toEqual({ x: 330, y: 348, w: 20, h: 20 })
     const endPosition = layoutFlow(reloaded).nodePositions.get('E')
     expect(endPosition).toMatchObject({ x: 330, y: 348, width: 20, height: 20 })
+  })
+
+  it('重开已保存的流程后保留手动锚点、折线及分支条件', () => {
+    const flow = convertBpmnToJson(SAMPLE_BRANCH)
+    flow.config.freeLayout = true
+    const layout = layoutDesignerFlow(flow)
+    for (const node of flow.nodes) {
+      const { x, y, width, height } = layout.nodePositions.get(node.id)
+      node.uiPosition = { x, y, w: width, h: height }
+    }
+    const edge = flow.edges.find(item => item.id === 'F_a')
+    const geometry = {
+      uiSourceDock: { side: 'left', t: 0.5 },
+      uiTargetDock: { side: 'top', t: 0.5 },
+      uiWaypoints: [{ x: 100, y: 165 }, { x: 100, y: 220 }],
+    }
+    Object.assign(edge, geometry)
+
+    const xml = convertJsonToBpmn(flow)
+    const reloaded = convertBpmnToJson(xml)
+    const reloadedEdge = reloaded.edges.find(item => item.id === edge.id)
+    expect(reloadedEdge).toMatchObject({ ...geometry, condition: edge.condition, target: edge.target })
+    expect(reloaded.edges.find(item => item.id === 'F_else').isDefault).toBe(true)
+    const diagramEdge = findElementsByLocalName(parseBpmnXml(xml), 'BPMNEdge')
+      .find(item => getAttr(item, 'bpmnElement') === edge.id)
+    const diagramPoints = findElementsByLocalName(diagramEdge, 'waypoint')
+      .map(item => ({ x: Number(getAttr(item, 'x')), y: Number(getAttr(item, 'y')) }))
+    expect(diagramPoints).toEqual(layoutDesignerFlow(reloaded).edgePaths.get(edge.id).points)
   })
 })

@@ -144,10 +144,9 @@ public class SysTenantServiceImpl extends ServiceImpl<SysTenantMapper, SysTenant
 
     @Override
     public IPage<SysUser> selectTenantUsers(Long tenantId, SysUserQuery query) {
-        assertCanAccessTenant(tenantId);
+        assertCanManageTenant(tenantId);
         SysUserQuery userQuery = query == null ? new SysUserQuery() : query;
-        userQuery.setTenantId(tenantId);
-        return userService.selectUserPage(userQuery);
+        return userService.selectTenantUserPage(tenantId, userQuery);
     }
 
     @Override
@@ -159,7 +158,7 @@ public class SysTenantServiceImpl extends ServiceImpl<SysTenantMapper, SysTenant
         if (userId == null) {
             throw new RuntimeException("用户ID不能为空");
         }
-        assertCanAccessTenant(tenantId);
+        assertCanManageTenant(tenantId);
 
         LoginUser loginUser = requireLoginUser();
         if (Objects.equals(loginUser.getUserId(), userId) && Objects.equals(loginUser.getTenantId(), tenantId)) {
@@ -321,7 +320,7 @@ public class SysTenantServiceImpl extends ServiceImpl<SysTenantMapper, SysTenant
 
     @Override
     public boolean updateTenant(SysTenantDTO dto) {
-        assertCanAccessTenant(dto.getId());
+        assertCanManageTenant(dto == null ? null : dto.getId());
         assertDefaultTenantNotDisabled(dto);
         SysTenant tenant = new SysTenant();
         BeanUtil.copyProperties(dto, tenant);
@@ -465,6 +464,25 @@ public class SysTenantServiceImpl extends ServiceImpl<SysTenantMapper, SysTenant
         if (!tenantId.equals(loginUser.getTenantId())) {
             throw new RuntimeException("无权访问该租户");
         }
+    }
+
+    /**
+     * 改租户、列成员、移出用户会改成员关系或把租户禁用。
+     * 这些接口没有单独的 API 权限资源，只校验「会话租户相同」时，普通用户就能调用。
+     * 超级管理员可操作任意租户；租户管理员只能操作当前租户。
+     */
+    private void assertCanManageTenant(Long tenantId) {
+        if (tenantId == null) {
+            throw new RuntimeException("租户ID不能为空");
+        }
+        LoginUser loginUser = requireLoginUser();
+        if (loginUser.isAdmin()) {
+            return;
+        }
+        if (loginUser.isTenantAdmin() && tenantId.equals(loginUser.getTenantId())) {
+            return;
+        }
+        throw new RuntimeException("只有租户管理员可以维护当前租户");
     }
 
     private void validateTenantAvailable(Long tenantId) {

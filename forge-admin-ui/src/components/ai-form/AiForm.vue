@@ -314,8 +314,17 @@ const actionModalValue = ref({})
 const actionModalLayout = ref({})
 const fieldValidators = new Map()
 
-const fieldPermissionMap = computed(() => createFieldPermissionMap(props.fieldPermissions))
-const arrayPermissionMap = computed(() => createArrayPermissionMap(props.fieldPermissions))
+const resolvedFieldPermissions = computed(() => {
+  if (props.fieldPermissions && (
+    (Array.isArray(props.fieldPermissions) && props.fieldPermissions.length)
+    || (!Array.isArray(props.fieldPermissions) && props.fieldPermissions)
+  )) {
+    return props.fieldPermissions
+  }
+  return props.context?.fieldPermissions || []
+})
+const fieldPermissionMap = computed(() => createFieldPermissionMap(resolvedFieldPermissions.value))
+const arrayPermissionMap = computed(() => createArrayPermissionMap(resolvedFieldPermissions.value))
 const hasExplicitFieldPermissions = computed(() => fieldPermissionMap.value.size > 0 || arrayPermissionMap.value.size > 0)
 
 // 初始化表单数据。

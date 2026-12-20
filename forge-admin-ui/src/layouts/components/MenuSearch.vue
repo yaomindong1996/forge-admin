@@ -3,62 +3,70 @@
     <n-tooltip placement="bottom" trigger="hover">
       <template #trigger>
         <button class="search-trigger" type="button" title="搜索全部菜单 (Ctrl + K)" aria-label="搜索全部菜单" @click="handleOpen">
-          <i class="i-mdi-magnify" />
+          <i class="i-lucide:search" aria-hidden="true" />
         </button>
       </template>
       <span>搜索菜单 (Ctrl + K)</span>
     </n-tooltip>
 
-    <!-- 搜索弹窗 -->
     <n-modal
       v-model:show="showModal"
       :show-icon="false"
       :mask-closable="true"
-      preset="dialog"
+      preset="card"
       class="menu-search-modal"
-      :style="{ width: '600px', padding: 0 }"
+      :bordered="false"
       :closable="false"
+      :style="modalStyle"
+      @after-enter="focusInput"
     >
-      <div class="search-container">
-        <!-- 搜索输入框 -->
-        <div class="search-input-wrapper">
-          <i class="search-icon i-mdi-magnify" />
+      <div class="search-container" @keydown.esc.stop="handleClose">
+        <div class="search-input-wrapper" :class="{ focused: inputFocused }">
+          <i class="search-icon i-lucide:search" aria-hidden="true" />
           <input
             ref="inputRef"
             v-model="searchKeyword"
             type="text"
             class="search-input"
             placeholder="搜索菜单名称、路径..."
+            autocomplete="off"
+            @focus="inputFocused = true"
+            @blur="inputFocused = false"
             @keydown.up.prevent="handleKeyUp"
             @keydown.down.prevent="handleKeyDown"
             @keydown.enter.prevent="handleEnter"
-            @keydown.esc="handleClose"
+            @keydown.esc.prevent="handleClose"
           >
-          <span class="esc-hint">ESC</span>
+          <kbd class="esc-hint">ESC</kbd>
         </div>
 
-        <!-- 搜索结果列表 -->
         <div v-if="filteredMenus.length > 0" class="search-results">
-          <div class="results-header">
-            <span class="results-count">找到 {{ filteredMenus.length }} 个结果</span>
+          <div class="section-header">
+            <i class="i-lucide:list-filter" aria-hidden="true" />
+            <span>搜索结果</span>
+            <span class="section-count">{{ filteredMenus.length }}</span>
+            <span class="section-line" aria-hidden="true" />
           </div>
-          <div ref="listRef" class="results-list">
-            <div
+          <div ref="listRef" class="results-list" role="listbox">
+            <button
               v-for="(item, index) in filteredMenus"
               :key="item.path"
+              type="button"
               class="result-item"
+              role="option"
+              :aria-selected="selectedIndex === index"
               :class="{ active: selectedIndex === index }"
               @click="handleSelect(item)"
               @mouseenter="selectedIndex = index"
             >
-              <div class="item-icon">
+              <div class="item-icon" :class="toneClass(index)">
                 <IconRenderer
                   v-if="getMenuIcon(item)"
                   :icon="getMenuIcon(item)"
-                  :font-size="18"
+                  :font-size="16"
                   custom-style="color: currentColor"
                 />
-                <i v-else class="i-mdi-file-outline" />
+                <i v-else class="i-lucide:file-text" />
               </div>
               <div class="item-content">
                 <div class="item-title" v-html="highlightText(item.title)" />
@@ -66,16 +74,13 @@
                   {{ item.path }}
                 </div>
               </div>
-              <div class="item-badge">
-                <i class="i-mdi-arrow-top-left" />
-              </div>
-            </div>
+              <i class="item-enter i-lucide:corner-down-left" aria-hidden="true" />
+            </button>
           </div>
         </div>
 
-        <!-- 空状态 -->
         <div v-else-if="searchKeyword" class="search-empty">
-          <i class="empty-icon i-mdi-magnify-close" />
+          <i class="empty-icon i-lucide:search-x" aria-hidden="true" />
           <p class="empty-text">
             未找到匹配的菜单
           </p>
@@ -84,50 +89,53 @@
           </p>
         </div>
 
-        <!-- 最近访问 -->
         <div v-else class="recent-visits">
-          <div class="recent-header">
-            <i class="i-mdi-history" />
+          <div class="section-header">
+            <i class="i-lucide:history" aria-hidden="true" />
             <span>最近访问</span>
+            <span class="section-line" aria-hidden="true" />
           </div>
-          <div class="recent-list">
-            <div
-              v-for="item in recentMenus"
+          <div v-if="recentMenus.length" class="recent-list" role="listbox">
+            <button
+              v-for="(item, index) in recentMenus"
               :key="item.path"
+              type="button"
               class="recent-item"
+              role="option"
+              :aria-selected="selectedIndex === index"
+              :class="{ active: selectedIndex === index }"
               @click="handleSelect(item)"
+              @mouseenter="selectedIndex = index"
             >
-              <div class="item-icon">
+              <div class="item-icon" :class="toneClass(index)">
                 <IconRenderer
                   v-if="getMenuIcon(item)"
                   :icon="getMenuIcon(item)"
-                  :font-size="18"
+                  :font-size="16"
                   custom-style="color: currentColor"
                 />
-                <i v-else class="i-mdi-file-outline" />
+                <i v-else class="i-lucide:file-text" />
               </div>
-              <div class="item-content">
-                <div class="item-title">
-                  {{ item.title }}
-                </div>
-              </div>
-            </div>
+              <span class="recent-title">{{ item.title }}</span>
+            </button>
           </div>
+          <p v-else class="recent-empty">
+            暂无最近访问，搜索菜单后会自动记录
+          </p>
         </div>
 
-        <!-- 底部提示 -->
         <div class="search-footer">
           <div class="footer-item">
-            <span class="key"><i class="i-mdi-arrow-up" /></span>
-            <span class="key"><i class="i-mdi-arrow-down" /></span>
+            <kbd class="key"><i class="i-lucide:arrow-up" /></kbd>
+            <kbd class="key"><i class="i-lucide:arrow-down" /></kbd>
             <span>选择</span>
           </div>
           <div class="footer-item">
-            <span class="key">↵</span>
+            <kbd class="key">↵</kbd>
             <span>确认</span>
           </div>
           <div class="footer-item">
-            <span class="key">esc</span>
+            <kbd class="key">esc</kbd>
             <span>关闭</span>
           </div>
         </div>
@@ -146,20 +154,21 @@ import { escapeHtml } from '@/utils/sanitize-html'
 const permissionStore = usePermissionStore()
 const { handleMenuSelect: baseHandleMenuSelect } = useMenu()
 
-// 弹窗显示状态
 const showModal = ref(false)
-// 搜索关键词
 const searchKeyword = ref('')
-// 选中的索引
 const selectedIndex = ref(0)
-// 输入框引用
 const inputRef = ref(null)
-// 列表引用
 const listRef = ref(null)
-// 最近访问的菜单（从 localStorage 读取）
 const recentMenus = ref([])
+const inputFocused = ref(false)
 
-// 扁平化所有菜单
+const modalStyle = {
+  width: 'min(640px, calc(100vw - 32px))',
+  padding: 0,
+  borderRadius: '16px',
+  overflow: 'hidden',
+}
+
 const flatMenus = computed(() => {
   const menus = permissionStore.menus || []
   const result = []
@@ -168,10 +177,8 @@ const flatMenus = computed(() => {
     if (!Array.isArray(items))
       return
     items.forEach((item) => {
-      // 获取菜单名称（兼容 name/label/title 字段）
       const menuName = item.name || item.label || item.title || item.meta?.title || ''
       const menuPath = item.path || ''
-      // 只添加有路径的菜单项
       if (menuPath && menuPath !== '/') {
         result.push({
           ...item,
@@ -181,9 +188,8 @@ const flatMenus = computed(() => {
           fullTitle: parentName ? `${parentName} / ${menuName}` : menuName,
         })
       }
-      if (item.children && item.children.length > 0) {
+      if (item.children && item.children.length > 0)
         flatten(item.children, menuName)
-      }
     })
   }
 
@@ -191,21 +197,25 @@ const flatMenus = computed(() => {
   return result
 })
 
-// 过滤后的菜单
 const filteredMenus = computed(() => {
-  if (!searchKeyword.value.trim()) {
+  if (!searchKeyword.value.trim())
     return []
-  }
-
   const keyword = searchKeyword.value.toLowerCase().trim()
   return flatMenus.value.filter((item) => {
-    const titleMatch = item.title?.toLowerCase().includes(keyword)
-    const pathMatch = item.path?.toLowerCase().includes(keyword)
-    return titleMatch || pathMatch
+    return item.title?.toLowerCase().includes(keyword) || item.path?.toLowerCase().includes(keyword)
   })
 })
 
-// 高亮匹配文本
+const activeList = computed(() => {
+  if (searchKeyword.value.trim())
+    return filteredMenus.value
+  return recentMenus.value
+})
+
+function toneClass(index) {
+  return `tone-${index % 3}`
+}
+
 function highlightText(text) {
   const escaped = escapeHtml(text)
   const keyword = searchKeyword.value.trim()
@@ -219,73 +229,63 @@ function getMenuIcon(item) {
   return item?.icon || item?.meta?.icon || item?.menuIcon || item?.resourceIcon || ''
 }
 
-// 打开弹窗
+function focusInput() {
+  nextTick(() => inputRef.value?.focus())
+}
+
 function handleOpen() {
   showModal.value = true
   searchKeyword.value = ''
   selectedIndex.value = 0
   loadRecentMenus()
-  nextTick(() => {
-    inputRef.value?.focus()
-  })
+  focusInput()
 }
 
-// 关闭弹窗
 function handleClose() {
   showModal.value = false
+  inputFocused.value = false
 }
 
-// 选择菜单
 function handleSelect(item) {
   if (!item || !item.path)
     return
-
-  // 保存到最近访问
   saveRecentMenu(item)
-
-  // 跳转路由
   baseHandleMenuSelect(item.key || item.id, item.path)
   handleClose()
 }
 
-// 键盘向上
 function handleKeyUp() {
-  if (filteredMenus.value.length === 0)
+  const list = activeList.value
+  if (!list.length)
     return
-  selectedIndex.value = (selectedIndex.value - 1 + filteredMenus.value.length) % filteredMenus.value.length
+  selectedIndex.value = (selectedIndex.value - 1 + list.length) % list.length
   scrollToSelected()
 }
 
-// 键盘向下
 function handleKeyDown() {
-  if (filteredMenus.value.length === 0)
+  const list = activeList.value
+  if (!list.length)
     return
-  selectedIndex.value = (selectedIndex.value + 1) % filteredMenus.value.length
+  selectedIndex.value = (selectedIndex.value + 1) % list.length
   scrollToSelected()
 }
 
-// 回车确认
 function handleEnter() {
-  if (filteredMenus.value.length > 0 && selectedIndex.value >= 0) {
-    handleSelect(filteredMenus.value[selectedIndex.value])
-  }
+  const list = activeList.value
+  if (list.length > 0 && selectedIndex.value >= 0)
+    handleSelect(list[selectedIndex.value])
 }
 
-// 滚动到选中项
 function scrollToSelected() {
   nextTick(() => {
     const list = listRef.value
     if (!list)
       return
-
     const selectedItem = list.children[selectedIndex.value]
-    if (selectedItem) {
-      selectedItem.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    }
+    selectedItem?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   })
 }
 
-// 加载最近访问
 function loadRecentMenus() {
   try {
     const stored = localStorage.getItem('recentMenus')
@@ -311,25 +311,17 @@ function loadRecentMenus() {
   }
 }
 
-// 保存到最近访问
 function saveRecentMenu(item) {
   try {
     const stored = localStorage.getItem('recentMenus')
     let recent = stored ? JSON.parse(stored) : []
-
-    // 移除已存在的相同项
     recent = recent.filter(m => m.path !== item.path)
-
-    // 添加到开头
     recent.unshift({
       path: item.path,
       title: item.title,
       icon: getMenuIcon(item),
     })
-
-    // 只保留最近10个
     recent = recent.slice(0, 10)
-
     localStorage.setItem('recentMenus', JSON.stringify(recent))
   }
   catch (e) {
@@ -337,19 +329,19 @@ function saveRecentMenu(item) {
   }
 }
 
-// 监听搜索结果变化，重置选中索引
 watch(filteredMenus, () => {
   selectedIndex.value = 0
 })
 
-// 全局快捷键
+watch(searchKeyword, () => {
+  selectedIndex.value = 0
+})
+
 function handleKeydown(e) {
-  // Ctrl/Cmd + K 打开搜索
   if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
     e.preventDefault()
-    if (!showModal.value) {
+    if (!showModal.value)
       handleOpen()
-    }
   }
 }
 
@@ -369,127 +361,225 @@ onUnmounted(() => {
   align-items: center;
 }
 
-/* 搜索触发按钮 */
 .search-trigger {
-  width: 36px;
-  height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: 8px;
   background: transparent;
-  cursor: pointer;
-  transition: all 0.2s ease;
   color: var(--chrome-text, var(--text-secondary));
-  font-size: 22px;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .search-trigger:hover {
   color: var(--chrome-text, var(--text-primary));
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
 }
 
-/* 弹窗样式 */
-:deep(.menu-search-modal) {
-  .n-dialog__content {
-    padding: 0 !important;
-  }
+.search-trigger i {
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+:deep(.menu-search-modal.n-card) {
+  border: 0;
+  border-radius: 16px;
+  background: var(--bg-primary, #fff);
+  box-shadow:
+    0 24px 48px color-mix(in srgb, #0f172a 16%, transparent),
+    0 2px 8px color-mix(in srgb, #0f172a 6%, transparent);
+}
+
+:deep(.menu-search-modal .n-card-header),
+:deep(.menu-search-modal .n-card__footer) {
+  display: none;
+}
+
+:deep(.menu-search-modal .n-card__content) {
+  padding: 0 !important;
 }
 
 .search-container {
   display: flex;
   flex-direction: column;
-  max-height: 500px;
+  min-height: 280px;
+  max-height: min(560px, calc(100vh - 96px));
 }
 
-/* 搜索输入框 */
 .search-input-wrapper {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--border-color);
+  gap: 10px;
+  margin: 18px 20px 8px;
+  padding: 0 12px;
+  height: 48px;
+  border: 1px solid var(--border-light, #e5e7eb);
+  border-radius: 10px;
+  background: var(--bg-secondary, #f6f8fb);
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.search-input-wrapper.focused {
+  border-color: color-mix(in srgb, var(--primary-color, #356de0) 55%, transparent);
+  background: color-mix(in srgb, var(--primary-color, #356de0) 6%, #fff);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color, #356de0) 12%, transparent);
 }
 
 .search-icon {
-  font-size: 20px;
-  color: var(--text-color-secondary);
+  flex: none;
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  color: var(--text-tertiary, #94a3b8);
+}
+
+.search-input-wrapper.focused .search-icon {
+  color: var(--primary-color, #356de0);
 }
 
 .search-input {
   flex: 1;
-  border: none;
+  min-width: 0;
+  height: 100%;
+  border: 0;
   outline: none;
-  font-size: 16px;
   background: transparent;
-  color: var(--text-color);
+  color: var(--text-primary, #0f172a);
+  font: inherit;
+  font-size: 15px;
 }
 
 .search-input::placeholder {
-  color: var(--text-color-placeholder);
+  color: var(--text-tertiary, #94a3b8);
 }
 
-.esc-hint {
-  padding: 4px 8px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.06);
-  font-size: 12px;
-  color: var(--text-color-secondary);
+.esc-hint,
+.key {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border-light, #e5e7eb);
+  border-radius: 6px;
+  background: var(--bg-primary, #fff);
+  color: var(--text-tertiary, #94a3b8);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
 }
 
-/* 搜索结果 */
-.search-results {
-  flex: 1;
-  overflow: hidden;
+.section-header {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 20px 12px;
+  color: var(--text-primary, #0f172a);
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.results-header {
-  padding: 8px 20px;
+.section-header i {
+  width: 15px;
+  height: 15px;
+  color: var(--text-secondary, #64748b);
+}
+
+.section-count {
+  color: var(--text-tertiary, #94a3b8);
   font-size: 12px;
-  color: var(--text-color-secondary);
-  border-bottom: 1px solid var(--border-color-light);
+  font-weight: 500;
+}
+
+.section-line {
+  flex: 1;
+  height: 1px;
+  background: var(--border-light, #eef2f6);
+}
+
+.search-results {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .results-list {
   flex: 1;
-  overflow-y: auto;
-  padding: 8px;
-  max-height: 300px;
+  max-height: 320px;
+  margin: 0 12px;
+  padding: 0 0 4px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-tertiary) 40%, transparent) transparent;
+}
+
+.result-item,
+.recent-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .result-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   padding: 10px 12px;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  margin-bottom: 4px;
+  border-radius: 10px;
 }
 
 .result-item:hover,
 .result-item.active {
-  background: rgba(var(--primary-color-rgb), 0.1);
-}
-
-.result-item.active {
-  background: rgba(var(--primary-color-rgb), 0.15);
+  border-color: color-mix(in srgb, var(--primary-color, #356de0) 28%, transparent);
+  background: color-mix(in srgb, var(--primary-color, #356de0) 8%, #fff);
 }
 
 .item-icon {
-  width: 36px;
-  height: 36px;
-  display: flex;
+  display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
+  width: 34px;
+  height: 34px;
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.04);
-  font-size: 18px;
-  color: var(--text-color-secondary);
+  font-size: 16px;
+}
+
+.item-icon.tone-0 {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.item-icon.tone-1 {
+  background: #f5f3ff;
+  color: #7c3aed;
+}
+
+.item-icon.tone-2 {
+  background: #ecfdf5;
+  color: #059669;
 }
 
 .item-content {
@@ -498,178 +588,150 @@ onUnmounted(() => {
 }
 
 .item-title {
+  margin-bottom: 2px;
+  color: var(--text-primary, #0f172a);
   font-size: 14px;
   font-weight: 500;
-  color: var(--text-color);
-  margin-bottom: 2px;
+  line-height: 1.35;
 }
 
 .item-title :deep(mark) {
-  background: rgba(var(--primary-color-rgb), 0.2);
-  color: var(--primary-color);
   padding: 0 2px;
   border-radius: 2px;
+  background: color-mix(in srgb, var(--primary-color, #356de0) 16%, transparent);
+  color: var(--primary-color, #356de0);
 }
 
 .item-path {
-  font-size: 12px;
-  color: var(--text-color-secondary);
   overflow: hidden;
+  color: var(--text-tertiary, #94a3b8);
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.item-badge {
+.item-enter {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--text-tertiary, #94a3b8);
   opacity: 0;
-  transition: opacity 0.2s ease;
-  font-size: 14px;
-  color: var(--text-color-secondary);
+  transition: opacity 0.15s ease;
 }
 
-.result-item:hover .item-badge,
-.result-item.active .item-badge {
+.result-item:hover .item-enter,
+.result-item.active .item-enter {
   opacity: 1;
+  color: var(--primary-color, #356de0);
 }
 
-/* 空状态 */
 .search-empty {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 40px 20px;
+  padding: 48px 20px;
   text-align: center;
 }
 
 .empty-icon {
-  font-size: 48px;
-  color: var(--text-color-placeholder);
-  margin-bottom: 16px;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 12px;
+  color: var(--text-tertiary, #94a3b8);
+  font-size: 36px;
 }
 
 .empty-text {
-  font-size: 16px;
-  color: var(--text-color);
-  margin-bottom: 8px;
+  margin: 0 0 6px;
+  color: var(--text-primary, #0f172a);
+  font-size: 15px;
+  font-weight: 500;
 }
 
 .empty-hint {
+  margin: 0;
+  color: var(--text-tertiary, #94a3b8);
   font-size: 13px;
-  color: var(--text-color-secondary);
 }
 
-/* 最近访问 */
 .recent-visits {
-  padding: 16px 20px;
-}
-
-.recent-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--text-color-secondary);
-  margin-bottom: 12px;
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 4px;
 }
 
 .recent-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
+  padding: 0 20px 8px;
 }
 
 .recent-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.04);
-  cursor: pointer;
-  transition: all 0.2s ease;
+  width: auto;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 12px 8px 8px;
+  border: 1px solid var(--border-light, #e5e7eb);
+  border-radius: 10px;
+  background: var(--bg-primary, #fff);
+}
+
+.recent-item:hover,
+.recent-item.active {
+  border-color: color-mix(in srgb, var(--primary-color, #356de0) 40%, transparent);
+  background: color-mix(in srgb, var(--primary-color, #356de0) 8%, #fff);
+}
+
+.recent-title {
+  overflow: hidden;
+  max-width: 148px;
+  color: var(--text-primary, #0f172a);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-empty {
+  margin: 8px 20px 16px;
+  color: var(--text-tertiary, #94a3b8);
   font-size: 13px;
 }
 
-.recent-item:hover {
-  background: rgba(var(--primary-color-rgb), 0.1);
-}
-
-/* 底部提示 */
 .search-footer {
   display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
   align-items: center;
   justify-content: flex-end;
-  gap: 16px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--border-color);
+  margin-top: auto;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--border-light, #eef2f6);
+  color: var(--text-tertiary, #94a3b8);
   font-size: 12px;
-  color: var(--text-color-secondary);
 }
 
 .footer-item {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-.key {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.06);
-  font-size: 11px;
-  font-weight: 500;
+.key i {
+  width: 12px;
+  height: 12px;
 }
 
-/* 滚动条样式 */
 .results-list::-webkit-scrollbar {
   width: 6px;
 }
 
-.results-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
 .results-list::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.15);
-  border-radius: 3px;
-}
-
-.results-list::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.25);
-}
-
-/* 暗色模式适配 */
-:deep(.dark) {
-  .search-trigger {
-    background: color-mix(in srgb, var(--bg-primary) 8%, transparent);
-    color: rgba(255, 255, 255, 0.6);
-  }
-
-  .search-trigger:hover {
-    background: color-mix(in srgb, var(--bg-primary) 12%, transparent);
-    color: rgba(255, 255, 255, 0.9);
-  }
-
-  .search-shortcut {
-    background: color-mix(in srgb, var(--bg-primary) 10%, transparent);
-    color: rgba(255, 255, 255, 0.5);
-  }
-
-  .item-icon {
-    background: color-mix(in srgb, var(--bg-primary) 8%, transparent);
-  }
-
-  .recent-item {
-    background: color-mix(in srgb, var(--bg-primary) 8%, transparent);
-  }
-
-  .esc-hint,
-  .key {
-    background: color-mix(in srgb, var(--bg-primary) 10%, transparent);
-  }
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-tertiary) 40%, transparent);
 }
 </style>

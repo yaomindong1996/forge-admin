@@ -1,5 +1,5 @@
 /** ai/agent setup part 1. */
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   agentAdd,
@@ -9,25 +9,19 @@ import {
   agentToolAdd,
   agentToolDelete,
   agentToolPage,
-  agentToolUpdate,
   agentUpdate,
   contextConfigAdd,
   contextConfigDelete,
   contextConfigList,
   contextConfigUpdate,
-  knowledgePage,
   modelListByProvider,
   providerPage,
+  resourceToolsCatalog,
   routePolicyPage,
-  skillAddAgentSkill,
-  skillDeleteAgentSkill,
-  skillGetAgentSkills,
-  skillPage,
-  streamAgentChat,
 } from '@/api/ai'
 import { useDict } from '@/composables/useDict'
 import { generateUUID } from '@/utils'
-import AgentConfigForm from '../components/AgentConfigForm.vue'
+
 export function applyAgentPagePart1() {
   const __impl = {}
   const mut = {
@@ -48,7 +42,7 @@ export function applyAgentPagePart1() {
   const stopChat = (...args) => __impl.stopChat(...args)
   const updateToolEnabled = (...args) => __impl.updateToolEnabled(...args)
   const useSuggestedQuestion = (...args) => __impl.useSuggestedQuestion(...args)
-  
+
   const router = useRouter()
   const { dict } = useDict('ai_agent_model_selection_mode')
 
@@ -189,7 +183,12 @@ export function applyAgentPagePart1() {
 
   const baseModalTitle = computed(() => baseMode.value === 'create' ? '创建智能体' : '编辑基础信息')
   const enabledContextCount = computed(() => contextConfigs.value.filter(config => config.enabled).length)
-  const selectedMcpToolLabels = computed(() => (agentForm.extraConfig.mcpTools || []).map(getMcpToolLabel))
+  // 外层卡片计数以真实绑定表为准（不是 extraConfig.mcpTools 旧字段）
+  const enabledBoundTools = computed(() => agentTools.value.filter(tool => tool.enabled))
+  const selectedMcpToolLabels = computed(() =>
+    enabledBoundTools.value.map(tool => tool.displayTitle || tool.toolKey).filter(Boolean),
+  )
+  const boundToolCount = computed(() => enabledBoundTools.value.length)
   const suggestedQuestionCount = computed(() => (agentForm.extraConfig.suggestedQuestions || []).filter(Boolean).length)
   const publishTimeText = computed(() => {
     if (agentForm.status !== '0') {
@@ -565,7 +564,10 @@ export function applyAgentPagePart1() {
     baseModalVisible.value = false
     chatInput.value = ''
     await hydrateAgentForm(agent)
-    await loadAgentContexts(agent.agentCode)
+    await Promise.all([
+      loadAgentContexts(agent.agentCode),
+      loadAgentTools(),
+    ])
     resetConversation()
     await nextTick()
     agentFormRef.value?.restoreValidation?.()
@@ -616,8 +618,53 @@ export function applyAgentPagePart1() {
   }
 
   async function handleCreateAgent() {
-    // 进入 AI 生成向导页（描述需求 → AI 自动生成配置）
-    router.push('/ai/agent-create')
+    openBaseModal()
+  }
+
+  function resetAgentSearch() {
+    filter.keyword = ''
+    filter.status = 'all'
+    pagination.page = 1
+    loadAgents()
+  }
+
+  function getAgentCardActions(agent) {
+    return [
+      { label: '编辑基础信息', key: 'edit' },
+      { label: agent.status === '0' ? '下线智能体' : '发布智能体', key: 'toggle-status' },
+      { label: '删除智能体', key: 'delete' },
+    ]
+  }
+
+  function handleAgentCardAction(key, agent) {
+    if (key === 'edit') {
+      handleEditAgent(agent)
+      return
+    }
+    if (key === 'toggle-status') {
+      if (agent.status === '0') {
+        window.$dialog?.warning({
+          title: '下线智能体',
+          content: `下线后用户将无法访问「${agent.agentName}」，确定下线吗？`,
+          positiveText: '确定下线',
+          negativeText: '取消',
+          onPositiveClick: () => handleTogglePublish(agent),
+        })
+      }
+      else {
+        handleTogglePublish(agent)
+      }
+      return
+    }
+    if (key === 'delete') {
+      window.$dialog?.warning({
+        title: '删除智能体',
+        content: `确定删除智能体「${agent.agentName}」吗？删除后不可恢复。`,
+        positiveText: '确定删除',
+        negativeText: '取消',
+        onPositiveClick: () => handleDeleteAgent(agent),
+      })
+    }
   }
 
   async function handleEditAgent(agent) {
@@ -645,12 +692,14 @@ export function applyAgentPagePart1() {
   }
 
   function buildBaseAgentPayload(status = '1') {
+    const defaultProvider = providerList.value.find(item => item.isDefault === '1') || providerList.value[0]
     return {
       ...createEmptyAgent(),
       agentName: baseForm.agentName,
       agentCode: baseForm.agentCode,
       description: baseForm.description,
-      providerId: providerList.value[0]?.id ? toIdString(providerList.value[0].id) : null,
+      providerId: defaultProvider?.id ? toIdString(defaultProvider.id) : null,
+      modelName: defaultProvider?.defaultModel || null,
       status,
       knowledgeIds: null,
       ragMode: 'none',
@@ -890,9 +939,10 @@ export function applyAgentPagePart1() {
     viewMode.value = 'market'
   }
 
-  function goToChat() {
-    if (agentForm.id) {
-      router.push({ path: '/ai/agent/chat', query: { agentId: agentForm.id } })
+  function goToChat(agent) {
+    const targetId = agent?.id || agentForm.id
+    if (targetId) {
+      router.push({ path: '/ai/agent-chat', query: { agentId: targetId } })
     }
   }
 
@@ -905,8 +955,24 @@ export function applyAgentPagePart1() {
       return
     toolLoading.value = true
     try {
-      const res = await agentToolPage({ agentId: agentForm.id, pageNum: 1, pageSize: 200 })
-      agentTools.value = res.data?.records || []
+      const [toolsRes, catalogRes] = await Promise.all([
+        agentToolPage({ agentId: agentForm.id, pageNum: 1, pageSize: 200 }),
+        resourceToolsCatalog({}).catch(() => null),
+      ])
+      const catalog = Array.isArray(catalogRes?.data?.tools)
+        ? catalogRes.data.tools
+        : (Array.isArray(catalogRes?.data) ? catalogRes.data : [])
+      const titleByKey = new Map(catalog.map(item => [item.toolKey, item]))
+      agentTools.value = (toolsRes.data?.records || []).map((row) => {
+        const meta = titleByKey.get(row.toolKey)
+        return {
+          ...row,
+          // 后端存 '1'/'0'，开关需要布尔值，避免显示成一直关闭
+          enabled: row.enabled === true || row.enabled === 1 || row.enabled === '1',
+          displayTitle: meta?.title || row.toolKey,
+          sourceLabel: meta?.sourceLabel || (row.toolSource === 'mcp' ? 'MCP' : row.toolSource),
+        }
+      })
     }
     catch { agentTools.value = [] }
     finally { toolLoading.value = false }
@@ -997,22 +1063,140 @@ export function applyAgentPagePart1() {
   __impl.removeTool = removeTool
 
   return {
-    __impl, mut, addContextConfig, addTool, backToMarket, buildBaseAgentPayload, createDefaultExtraConfig, createEmptyAgent,
-    findAgentByCode, finishAgentReasoning, formatRelativeTime, formatTime, getAgentGradient, getAgentInitial, getAgentTools, getContextPreview,
-    getMcpToolLabel, getProviderDefaultModel, goToChat, handleAgentPageSizeChange, handleAgentSSEChunk, handleCreateAgent, handleDeleteAgent, handleEditAgent,
-    handleOpenDesigner, handleOpenWorkbenchBaseSettings, handlePendingPublishAction, handlePublishAgent, handlePublishMenuUpdate, handleSaveBaseInfo, handleSaveDraft, handleTogglePublish,
-    hydrateAgentForm, loadAgentContexts, loadAgentTools, loadAgents, loadKnowledgeList, loadModels, loadProviders, loadRoutePolicies,
-    loadSkills, mergeBaseAgentPayload, openBaseModal, openWorkbench, parseExtraConfig, parseKnowledgeIds, removeContextConfig, removeTool,
-    resetAgentForm, resetBaseForm, resetConversation, resetModelParams, saveAgent, saveSkillBindings, scrollChatToBottom, scrollLatestReasoningToBottom,
-    sendChatMessage, serializeAgent, stopChat, syncContextConfigs, toIdString, toNullableInteger, toNullableNumber, updateToolEnabled,
-    useSuggestedQuestion, validateContextConfigs, router, viewMode, agentLoading, saveLoading, publishLoading, modelLoading,
-    toolModalVisible, contextModalVisible, agentTools, showAddTool, newTool, toolLoading, allSkills, boundSkillIds,
-    skillLoading, skillSaveLoading, knowledgeOptions, knowledgeLoading, baseModalVisible, publishMenuVisible, baseSaveLoading, agentFormRef,
-    baseFormRef, messageListRef, agentList, providerList, modelList, routePolicyList, contextConfigs, deletedContextIds,
-    expandedContextNames, chatMessages, chatInput, chatSending, chatStatusText, sessionId, pagination, filter,
-    baseMode, baseEditingAgent, defaultPrompt, agentForm, modelParamEnabled, baseForm, statusFilterOptions, contextTypeOptions,
-    reservedMcpToolOptions, baseRules, agentRules, providerOptions, modelOptions, modelSelectionModeOptions, routePolicyOptions, selectedProviderName,
-    selectedModelLabel, pageCount, baseModalTitle, enabledContextCount, selectedMcpToolLabels, suggestedQuestionCount, publishTimeText, openingStatement,
-    previewMessages, suggestedQuestionList, canSendChat,
+    __impl,
+    mut,
+    addContextConfig,
+    addTool,
+    backToMarket,
+    buildBaseAgentPayload,
+    createDefaultExtraConfig,
+    createEmptyAgent,
+    findAgentByCode,
+    finishAgentReasoning,
+    formatRelativeTime,
+    formatTime,
+    getAgentCardActions,
+    getAgentGradient,
+    getAgentInitial,
+    getAgentTools,
+    getContextPreview,
+    getMcpToolLabel,
+    getProviderDefaultModel,
+    goToChat,
+    handleAgentCardAction,
+    handleAgentPageSizeChange,
+    handleAgentSSEChunk,
+    handleCreateAgent,
+    handleDeleteAgent,
+    handleEditAgent,
+    handleOpenDesigner,
+    handleOpenWorkbenchBaseSettings,
+    handlePendingPublishAction,
+    handlePublishAgent,
+    handlePublishMenuUpdate,
+    handleSaveBaseInfo,
+    handleSaveDraft,
+    handleTogglePublish,
+    hydrateAgentForm,
+    loadAgentContexts,
+    loadAgentTools,
+    loadAgents,
+    loadKnowledgeList,
+    loadModels,
+    loadProviders,
+    loadRoutePolicies,
+    loadSkills,
+    mergeBaseAgentPayload,
+    openBaseModal,
+    openWorkbench,
+    parseExtraConfig,
+    parseKnowledgeIds,
+    removeContextConfig,
+    removeTool,
+    resetAgentForm,
+    resetAgentSearch,
+    resetBaseForm,
+    resetConversation,
+    resetModelParams,
+    saveAgent,
+    saveSkillBindings,
+    scrollChatToBottom,
+    scrollLatestReasoningToBottom,
+    sendChatMessage,
+    serializeAgent,
+    stopChat,
+    syncContextConfigs,
+    toIdString,
+    toNullableInteger,
+    toNullableNumber,
+    updateToolEnabled,
+    useSuggestedQuestion,
+    validateContextConfigs,
+    router,
+    viewMode,
+    agentLoading,
+    saveLoading,
+    publishLoading,
+    modelLoading,
+    toolModalVisible,
+    contextModalVisible,
+    agentTools,
+    showAddTool,
+    newTool,
+    toolLoading,
+    allSkills,
+    boundSkillIds,
+    skillLoading,
+    skillSaveLoading,
+    knowledgeOptions,
+    knowledgeLoading,
+    baseModalVisible,
+    publishMenuVisible,
+    baseSaveLoading,
+    agentFormRef,
+    baseFormRef,
+    messageListRef,
+    agentList,
+    providerList,
+    modelList,
+    routePolicyList,
+    contextConfigs,
+    deletedContextIds,
+    expandedContextNames,
+    chatMessages,
+    chatInput,
+    chatSending,
+    chatStatusText,
+    sessionId,
+    pagination,
+    filter,
+    baseMode,
+    baseEditingAgent,
+    defaultPrompt,
+    agentForm,
+    modelParamEnabled,
+    baseForm,
+    statusFilterOptions,
+    contextTypeOptions,
+    reservedMcpToolOptions,
+    baseRules,
+    agentRules,
+    providerOptions,
+    modelOptions,
+    modelSelectionModeOptions,
+    routePolicyOptions,
+    selectedProviderName,
+    selectedModelLabel,
+    pageCount,
+    baseModalTitle,
+    enabledContextCount,
+    selectedMcpToolLabels,
+    boundToolCount,
+    suggestedQuestionCount,
+    publishTimeText,
+    openingStatement,
+    previewMessages,
+    suggestedQuestionList,
+    canSendChat,
   }
 }

@@ -25,6 +25,7 @@ const props = defineProps({
   showPorts: { type: Boolean, default: true },
   portsActive: Boolean,
   connectSource: Boolean,
+  connectTarget: Boolean,
   /** source=强调出线；target=强调入线；null=四边都可 */
   reattachWhich: { type: String, default: null },
 })
@@ -82,7 +83,7 @@ const visiblePorts = computed(() => {
     if (props.node?.nodeType === 'end')
       return side === 'top'
     if (props.node?.nodeType === 'start' && side === 'top')
-      return props.portsActive
+      return false
     return true
   })
 })
@@ -114,6 +115,7 @@ function handleConnect() {
       'is-ports-active': portsActive,
       'is-selected': selected,
       'is-connect-source': connectSource,
+      'is-connect-target': connectTarget,
     }"
     :style="wrapStyle"
     :data-node-id="node?.id"
@@ -146,6 +148,7 @@ function handleConnect() {
       ]"
       :title="p.title"
       :aria-label="p.title"
+      :data-port-side="p.side"
       @pointerdown.stop.prevent="onPortPointerDown($event, p.side)"
     />
   </div>
@@ -169,7 +172,8 @@ function handleConnect() {
 .node-renderer-wrap.is-ports-active {
   cursor: crosshair;
 }
-.node-renderer-wrap.is-connect-source {
+.node-renderer-wrap.is-connect-source,
+.node-renderer-wrap.is-connect-target {
   outline: 2px solid var(--primary-color, #356de0);
   outline-offset: 2px;
   border-radius: 8px;
@@ -186,13 +190,17 @@ function handleConnect() {
 }
 /* 仅结束小圆用圆形框 */
 .node-renderer-wrap.is-ports-active:has([data-node-type='end'])::after,
-.node-renderer-wrap.is-connect-source:has([data-node-type='end']) {
+.node-renderer-wrap.is-connect-source:has([data-node-type='end']),
+.node-renderer-wrap.is-connect-target:has([data-node-type='end']) {
   border-radius: 50%;
 }
-/* 整边可点：透明热区覆盖四边；中心小圆仅作视觉提示，落点按指针投影 */
+/* 可交互区域围绕端口，避免按住节点卡片边缘时误触连线。 */
 .node-port {
   position: absolute;
   z-index: 3;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
   margin: 0;
   border: none;
   border-radius: 0;
@@ -204,6 +212,8 @@ function handleConnect() {
 }
 .node-port::after {
   position: absolute;
+  top: 50%;
+  left: 50%;
   width: 6px;
   height: 6px;
   border: 1.5px solid var(--primary-color, #356de0);
@@ -211,6 +221,7 @@ function handleConnect() {
   background: var(--bg-primary, #fff);
   content: '';
   pointer-events: none;
+  transform: translate(-50%, -50%);
 }
 .node-renderer-wrap:hover .node-port,
 .node-renderer-wrap.is-selected .node-port,
@@ -222,49 +233,20 @@ function handleConnect() {
   height: 7px;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-color, #356de0) 28%, transparent);
 }
-/* 热区略伸出便于点中；可见圆点中心落在卡片四边中点，与连线端点同心 */
 .node-port--top {
-  top: -6px;
-  left: 0;
-  width: 100%;
-  height: 12px;
-}
-.node-port--top::after {
-  top: 50%;
+  top: 0;
   left: 50%;
-  transform: translate(-50%, -50%);
 }
 .node-port--bottom {
-  bottom: -6px;
-  left: 0;
-  width: 100%;
-  height: 12px;
-}
-.node-port--bottom::after {
-  top: 50%;
+  top: 100%;
   left: 50%;
-  transform: translate(-50%, -50%);
 }
 .node-port--left {
-  top: 0;
-  left: -6px;
-  width: 12px;
-  height: 100%;
-}
-.node-port--left::after {
   top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
+  left: 0;
 }
 .node-port--right {
-  top: 0;
-  right: -6px;
-  width: 12px;
-  height: 100%;
-}
-.node-port--right::after {
   top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
+  left: 100%;
 }
 </style>

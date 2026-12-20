@@ -32,12 +32,13 @@ public class DataQueryRuntimeCache {
     private final ICacheService cacheService;
 
     public Optional<DataDatasetQueryResultVO> get(DataDataset dataset, DataDatasetQueryDTO query,
-                                                  List<String> dimensions, int pageNum, int pageSize) {
+                                                  List<String> dimensions, int pageNum, int pageSize,
+                                                  DataDatasetRowScopeCondition scope) {
         if (!cacheable(dataset)) {
             return Optional.empty();
         }
         try {
-            String payload = cacheService.get(buildKey(dataset, query, dimensions, pageNum, pageSize), String.class);
+            String payload = cacheService.get(buildKey(dataset, query, dimensions, pageNum, pageSize, scope), String.class);
             return payload == null ? Optional.empty()
                     : Optional.ofNullable(JSON.parseObject(payload, DataDatasetQueryResultVO.class));
         } catch (Exception exception) {
@@ -47,12 +48,12 @@ public class DataQueryRuntimeCache {
     }
 
     public void put(DataDataset dataset, DataDatasetQueryDTO query, List<String> dimensions,
-                    int pageNum, int pageSize, DataDatasetQueryResultVO result) {
+                    int pageNum, int pageSize, DataDatasetRowScopeCondition scope, DataDatasetQueryResultVO result) {
         if (!cacheable(dataset) || result == null) {
             return;
         }
         try {
-            cacheService.set(buildKey(dataset, query, dimensions, pageNum, pageSize),
+            cacheService.set(buildKey(dataset, query, dimensions, pageNum, pageSize, scope),
                     JSON.toJSONString(result), resolveTtl(dataset.getCacheTtlSeconds()), TimeUnit.SECONDS);
         } catch (Exception exception) {
             log.warn("写入数据集缓存失败，datasetId={}", dataset.getId());
@@ -65,7 +66,7 @@ public class DataQueryRuntimeCache {
     }
 
     String buildKey(DataDataset dataset, DataDatasetQueryDTO query, List<String> dimensions,
-                    int pageNum, int pageSize) {
+                    int pageNum, int pageSize, DataDatasetRowScopeCondition scope) {
         Map<String, Object> fingerprint = new LinkedHashMap<>();
         fingerprint.put("datasetId", dataset.getId());
         fingerprint.put("updateTime", dataset.getUpdateTime());
@@ -74,7 +75,11 @@ public class DataQueryRuntimeCache {
         fingerprint.put("params", normalize(query == null ? null : query.getParams()));
         fingerprint.put("pageNum", pageNum);
         fingerprint.put("pageSize", pageSize);
-        return "dataset:runtime:" + SessionHelper.getTenantId() + ":" + SessionHelper.getUserId()
+        if (scope != null && scope.isEnabled()) {
+            fingerprint.put("scopeSql", scope.getConditionSql());
+            fingerprint.put("scopeParams", normalize(scope.getParams()));
+        }
+        return "dataset:runtime:v2:" + SessionHelper.getTenantId() + ":" + SessionHelper.getUserId()
                 + ":" + sha256(JSON.toJSONString(fingerprint));
     }
 

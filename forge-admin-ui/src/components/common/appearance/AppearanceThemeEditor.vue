@@ -1,7 +1,7 @@
 <template>
   <section class="theme-editor">
     <!-- 一键方案 -->
-    <div class="theme-presets" aria-label="配色方案">
+    <div v-if="layout !== 'empty'" class="theme-presets" aria-label="配色方案">
       <button
         v-for="preset in navigationPresets" :key="preset.key" type="button"
         :class="{ active: matchesPreset(preset) }" @click="applyPreset(preset)"
@@ -104,9 +104,9 @@ import { computed, ref } from 'vue'
 import { defaultThemeConfig } from '@/config/theme.config'
 import {
   navigationPresets,
+  resolveNavigationAccent,
   resolveNavigationMode,
   resolveNavigationTheme,
-  resolveTopMenuActiveBarColor,
   solidColor,
   updateNavigationBases,
   updateNavigationMode,
@@ -121,7 +121,7 @@ const manualMode = computed(() => resolveNavigationMode(model.value, advancedDar
 const hasHeader = computed(() => !['simple', 'bento', 'empty'].includes(props.layout))
 const hasTopMenu = computed(() => ['top-menu', 'top-side-menu', 'business-workbench'].includes(props.layout))
 const baseFields = computed(() => [
-  { key: 'primary', label: '品牌主色' },
+  { key: 'primary', label: props.layout === 'empty' ? '系统主色' : '导航主色' },
   ...(['simple', 'bento', 'empty'].includes(props.layout) ? [] : [{ key: 'header', label: '顶栏背景' }]),
   ...(props.layout === 'empty' ? [] : [{ key: 'side', label: '导航背景' }]),
 ])
@@ -165,11 +165,7 @@ const sampleStyle = computed(() => ({
   '--sample-header': rendered.value.header.backgroundColor,
   '--sample-header-text': rendered.value.header.textColor,
   '--sample-top-menu-text': rendered.value.topMenu.textColorActive,
-  '--sample-active-bar': resolveTopMenuActiveBarColor(
-    rendered.value.topMenu.activeBarColor,
-    rendered.value.primaryColor,
-    rendered.value.header.backgroundColor,
-  ),
+  '--sample-active-bar': rendered.value.navigationIndicatorColor,
   '--sample-side': rendered.value.sideMenu.backgroundColor,
   '--sample-side-text': rendered.value.sideMenu.textColor,
   '--sample-active': rendered.value.sideMenu.backgroundColorActive,
@@ -179,7 +175,7 @@ const sampleStyle = computed(() => ({
 }))
 function baseValue(key) {
   if (key === 'primary')
-    return model.value.primaryColor
+    return props.layout === 'empty' ? model.value.primaryColor : resolveNavigationAccent(model.value)
   return model.value[key === 'side' ? 'sideMenu' : 'header']?.backgroundColor
 }
 function pathValue(path) {
@@ -187,6 +183,10 @@ function pathValue(path) {
   return solidColor(model.value[group]?.[field], defaultThemeConfig[group]?.[field])
 }
 function updateBase(key, value) {
+  if (key === 'primary' && props.layout === 'empty') {
+    model.value = { ...model.value, primaryColor: value }
+    return
+  }
   model.value = updateNavigationBases(model.value, { [key]: value })
 }
 function applyPreset(preset) {

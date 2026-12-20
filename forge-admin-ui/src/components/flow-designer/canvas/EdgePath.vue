@@ -4,17 +4,14 @@
  * 选中后：仅纯横/竖段出蓝块并跟手平移；斜线段无蓝块，拖动才生成拐点（单击不加）
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ARROW_SIZE, buildArrowPolygon, shortenPointsForArrow } from './edge-arrow.js'
-import { pinHoverOnSegment, projectHoverOnOrthoSegment } from './edge-segment-edit.js'
 import {
   buildPathD,
   getEdgeColor,
   getEdgeDashArray,
   getEdgeMidpoint,
 } from '../utils/path-builder.js'
-
-/** 设计器默认线色：比点阵底更深一档，保证灰线上也能看清 */
-const DESIGNER_EDGE = '#5b6f86'
+import { ARROW_SIZE, buildArrowPolygon, shortenPointsForArrow } from './edge-arrow.js'
+import { pinHoverOnSegment, projectHoverOnOrthoSegment } from './edge-segment-edit.js'
 
 const props = defineProps({
   edge: { type: Object, required: true },
@@ -34,7 +31,6 @@ const props = defineProps({
   /** stroke=只画线；chrome=只画选中把手；full=全部 */
   renderMode: { type: String, default: 'full' },
 })
-
 const emit = defineEmits([
   'click',
   'hitPointerDown',
@@ -42,6 +38,10 @@ const emit = defineEmits([
   'bendDown',
   'segmentDown',
 ])
+/** 设计器默认线色：比点阵底更深一档，保证灰线上也能看清 */
+const DESIGNER_EDGE = '#5b6f86'
+const RETURN_EDGE = '#79869a'
+const DESIGNER_ARROW_SIZE = 7
 
 const points = computed(() => {
   const raw = props.path?.points
@@ -51,6 +51,7 @@ const points = computed(() => {
 })
 
 const useGeometricArrow = computed(() => props.geometricArrow || (props.interactive && props.neutral))
+const arrowSize = computed(() => props.neutral ? DESIGNER_ARROW_SIZE : ARROW_SIZE)
 
 /** 可见描边：几何箭头时缩短末段，避免线从三角穿出 */
 const strokePoints = computed(() => {
@@ -58,7 +59,7 @@ const strokePoints = computed(() => {
   if (pts.length < 2)
     return pts
   if (useGeometricArrow.value && props.hideEndpoint !== 'target' && !props.selected)
-    return shortenPointsForArrow(pts, ARROW_SIZE)
+    return shortenPointsForArrow(pts, arrowSize.value)
   return pts
 })
 
@@ -66,9 +67,8 @@ const pathD = computed(() => {
   const pts = strokePoints.value
   if (pts.length < 2)
     return ''
-  // 设计器强制正交/直线，避开 rounded 短段问题
-  const type = pts.length === 2 ? 'straight' : 'orthogonal'
-  const d = buildPathD(pts, type)
+  const round = props.neutral && !props.selected && props.path.type !== 'polyline'
+  const d = buildPathD(pts, round ? 'rounded' : 'orthogonal', { cornerRadius: 5 })
   if (d && !d.includes('NaN') && !d.includes('undefined'))
     return d
   const a = pts[0]
@@ -273,18 +273,18 @@ const strokeColor = computed(() => {
     return '#356de0'
   // 设计器中性线：主题灰蓝，比死黑柔和，比浅灰更清晰
   if (props.neutral && !props.status)
-    return DESIGNER_EDGE
+    return props.path.feedback ? RETURN_EDGE : DESIGNER_EDGE
   return getEdgeColor(props.edge, props.status) || DESIGNER_EDGE
 })
 
 const dashArray = computed(() => {
   if (props.interactive && props.neutral)
-    return null
+    return props.path.feedback ? '6 4' : null
   return getEdgeDashArray(props.status)
 })
 
 const midpoint = computed(() => getEdgeMidpoint(points.value))
-const strokeWidth = computed(() => (props.selected ? 2.8 : (props.neutral ? 2.4 : 1.7)))
+const strokeWidth = computed(() => props.selected ? 2.4 : 1.7)
 
 const labelVisible = computed(() => {
   if (props.showLabel != null)
@@ -320,7 +320,7 @@ const arrowPoints = computed(() => {
   // 选中态只显示端点圆，避免箭头与圆叠成「穿帮」
   if (!useGeometricArrow.value || props.hideEndpoint === 'target' || props.selected)
     return null
-  return buildArrowPolygon(points.value, ARROW_SIZE)
+  return buildArrowPolygon(points.value, arrowSize.value)
 })
 
 const markerEnd = computed(() => {
@@ -331,7 +331,7 @@ const markerEnd = computed(() => {
 </script>
 
 <template>
-  <g class="edge-path" :class="{ 'is-interactive': interactive, 'is-selected': selected }">
+  <g class="edge-path" :class="{ 'is-interactive': interactive, 'is-selected': selected }" :data-flow-edge-id="edge.id">
     <path
       v-if="showHit && hitPathD"
       :d="hitPathD"

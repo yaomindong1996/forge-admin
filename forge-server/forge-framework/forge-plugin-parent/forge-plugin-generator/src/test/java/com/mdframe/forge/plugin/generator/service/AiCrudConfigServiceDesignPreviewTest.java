@@ -25,7 +25,7 @@ class AiCrudConfigServiceDesignPreviewTest {
     @Test
     @DisplayName("business application editors can preview draft CRUD configs")
     void applicationEditorCanPreviewDraftCrudConfig() {
-        AiCrudConfigService service = new AiCrudConfigService(null, null, null, null, null, null);
+        AiCrudConfigService service = new AiCrudConfigService(null, null, null, null, null, null, null);
         try (MockedStatic<SessionHelper> session = mockStatic(SessionHelper.class)) {
             session.when(() -> SessionHelper.hasPermission("ai:businessObject:design")).thenReturn(false);
             session.when(() -> SessionHelper.hasPermission("ai:businessApplication:edit")).thenReturn(true);
@@ -42,7 +42,7 @@ class AiCrudConfigServiceDesignPreviewTest {
         AiCrudConfigVersionMapper versions = mock(AiCrudConfigVersionMapper.class);
         LowcodeRuntimeConfigBuilder runtimeBuilder = mock(LowcodeRuntimeConfigBuilder.class);
         AiCrudConfigService service = new AiCrudConfigService(
-                objectMapper, null, runtimeBuilder, null, versions, null);
+                objectMapper, null, runtimeBuilder, null, versions, null, null);
 
         AiCrudConfig draft = new AiCrudConfig();
         draft.setId(77L);
@@ -82,7 +82,7 @@ class AiCrudConfigServiceDesignPreviewTest {
         AiCrudConfigVersionMapper versions = mock(AiCrudConfigVersionMapper.class);
         LowcodeRuntimeConfigBuilder runtimeBuilder = mock(LowcodeRuntimeConfigBuilder.class);
         AiCrudConfigService service = new AiCrudConfigService(
-                objectMapper, null, runtimeBuilder, null, versions, null);
+                objectMapper, null, runtimeBuilder, null, versions, null, null);
 
         AiCrudConfig draft = new AiCrudConfig();
         draft.setId(88L);

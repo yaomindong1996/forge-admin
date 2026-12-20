@@ -255,14 +255,44 @@ export function applyExtensionEditorDrawerPart1(props, emit) {
     steps.push({ code: 'SERVER', label: '后端确认' })
     return steps.map((step, index) => ({ ...step, order: index + 1 }))
   })
+  const LIST_SCENE_HOOKS = new Set(['BEFORE_LIST', 'AFTER_LIST', 'ROW_ACTION'])
+
+  function filterHooksByScene(hooks, scene) {
+    if (!scene || scene === 'all' || !hooks)
+      return hooks
+    if (scene === 'list')
+      return hooks.filter(hook => LIST_SCENE_HOOKS.has(hook))
+    if (scene === 'form')
+      return hooks.filter(hook => !LIST_SCENE_HOOKS.has(hook))
+    return hooks
+  }
+
+  const createScene = computed(() => {
+    if (isEdit.value)
+      return null
+    const scene = props.createDefaults?.scene
+    return scene === 'list' || scene === 'form' ? scene : null
+  })
+
   const allowedHooksForType = computed(() => {
+    let hooks = null
     if (form.extensionType === 'SCOPED_CSS')
-      return ['PAGE_INIT']
-    if (form.extensionType === 'CLIENT_JS')
-      return ['PAGE_INIT', 'FORM_CHANGE', 'BEFORE_SUBMIT', 'AFTER_SUBMIT', 'ROW_ACTION']
-    if (form.extensionType === 'SERVER_BINDING' && selectedHandler.value)
-      return [...(selectedHandler.value.allowedHooks || [])]
-    return null
+      hooks = ['PAGE_INIT']
+    else if (form.extensionType === 'CLIENT_JS')
+      hooks = ['PAGE_INIT', 'FORM_CHANGE', 'BEFORE_SUBMIT', 'AFTER_SUBMIT', 'ROW_ACTION']
+    else if (form.extensionType === 'SERVER_BINDING' && selectedHandler.value)
+      hooks = [...(selectedHandler.value.allowedHooks || [])]
+    // VISUAL_RULE / 未选 handler 时 null 表示钩子矩阵全开；有场景时仍按场景收窄
+    if (hooks === null && createScene.value) {
+      const allHooks = [
+        'BEFORE_CREATE', 'AFTER_CREATE', 'BEFORE_UPDATE', 'AFTER_UPDATE', 'BEFORE_DELETE', 'AFTER_DELETE',
+        'BEFORE_LIST', 'AFTER_LIST', 'BEFORE_DETAIL', 'AFTER_DETAIL', 'BEFORE_SUMMARY', 'AFTER_SUMMARY',
+        'BEFORE_IMPORT', 'AFTER_IMPORT', 'BEFORE_EXPORT', 'AFTER_EXPORT',
+        'PAGE_INIT', 'FORM_CHANGE', 'BEFORE_SUBMIT', 'AFTER_SUBMIT', 'ROW_ACTION',
+      ]
+      return filterHooksByScene(allHooks, createScene.value)
+    }
+    return filterHooksByScene(hooks, createScene.value)
   })
   const cssResult = computed(() => {
     if (form.extensionType !== 'SCOPED_CSS' || !form.content.trim())

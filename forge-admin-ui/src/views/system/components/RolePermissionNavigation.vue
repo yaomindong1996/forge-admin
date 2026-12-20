@@ -1,216 +1,69 @@
-<template>
-  <aside class="permission-sidebar" aria-label="菜单目录导航">
-    <div class="sidebar-search">
-      <n-input
-        v-model:value="keyword"
-        clearable
-        placeholder="搜索菜单或目录"
-        aria-label="搜索菜单或目录"
-        size="small"
-      >
-        <template #prefix>
-          <i class="i-material-symbols:search" aria-hidden="true" />
-        </template>
-      </n-input>
-
-      <n-dropdown
-        trigger="click"
-        placement="bottom-start"
-        :options="globalBatchOptions"
-        @select="key => emit('globalAction', key)"
-      >
-        <n-button
-          size="small"
-          secondary
-          :disabled="loading || navigationTree.length === 0"
-          class="batch-menu-button is-sidebar-batch"
-        >
-          <template #icon>
-            <i class="i-material-symbols:admin-panel-settings" />
-          </template>
-          <span>全局授权</span>
-          <i class="i-material-symbols:keyboard-arrow-down batch-menu-chevron" aria-hidden="true" />
-        </n-button>
-      </n-dropdown>
-
-      <div class="sidebar-action-row" role="group" aria-label="目录快捷操作">
-        <button
-          type="button"
-          class="sidebar-action-button"
-          :disabled="batchActionDisabled"
-          title="展开左侧所有可展开目录"
-          aria-label="展开全部目录"
-          @click="expandAll"
-        >
-          <i class="i-material-symbols:unfold-more" aria-hidden="true" />
-          <span>展开全部</span>
-        </button>
-        <button
-          type="button"
-          class="sidebar-action-button"
-          :disabled="batchActionDisabled"
-          title="收起左侧所有目录"
-          aria-label="收起全部目录"
-          @click="collapseAll"
-        >
-          <i class="i-material-symbols:unfold-less" aria-hidden="true" />
-          <span>收起全部</span>
-        </button>
-        <button
-          type="button"
-          class="sidebar-action-button is-primary"
-          :disabled="batchActionDisabled"
-          title="勾选全部菜单、按钮和接口权限"
-          aria-label="全选权限"
-          @click="emit('globalAction', 'global:all')"
-        >
-          <i class="i-material-symbols:done-all" aria-hidden="true" />
-          <span>全选</span>
-        </button>
-        <button
-          type="button"
-          class="sidebar-action-button is-danger"
-          :disabled="batchActionDisabled"
-          title="取消全部菜单、按钮和接口权限"
-          aria-label="清空权限"
-          @click="emit('globalAction', 'global:clear')"
-        >
-          <i class="i-material-symbols:playlist-remove" aria-hidden="true" />
-          <span>清空</span>
-        </button>
-      </div>
-    </div>
-
-    <div class="module-nav-list">
-      <div v-if="loading" class="module-skeleton-list" aria-label="菜单目录加载中">
-        <div v-for="index in 8" :key="`module-skeleton-${index}`" class="module-skeleton-item">
-          <n-skeleton circle size="small" />
-          <n-skeleton text :width="index % 3 === 0 ? '58%' : '72%'" />
-          <n-skeleton circle size="small" class="module-skeleton-status" />
-        </div>
-      </div>
-
-      <n-tree
-        v-else-if="filteredTree.length"
-        block-line
-        selectable
-        :data="filteredTree"
-        :expanded-keys="expandedKeys"
-        :selected-keys="selectedKey ? [selectedKey] : []"
-        :render-label="renderLabel"
-        key-field="key"
-        label-field="label"
-        children-field="children"
-        @update:selected-keys="handleSelect"
-        @update:expanded-keys="handleExpand"
-      />
-
-      <n-empty v-else description="没有匹配的菜单或目录" size="small" />
-    </div>
-
-    <div class="sidebar-legend">
-      <span><i class="i-material-symbols:check-circle" />已满配</span>
-      <span><i class="i-material-symbols:do-not-disturb-on" />部分配</span>
-      <span><i class="i-material-symbols:radio-button-unchecked" />未配置</span>
-    </div>
-  </aside>
-</template>
-
 <script setup>
-import { NCheckbox } from 'naive-ui'
+import { NButton, NDropdown, NInput, NSkeleton, NTree } from 'naive-ui'
 import { computed, h, ref, watch } from 'vue'
 import {
   collectPermissionNavigationExpandableKeys,
   filterPermissionNavigationTree,
   findPermissionNavigationMatch,
+  findPermissionNavigationNode,
   findPermissionNavigationPath,
   navigationNodeStatus,
 } from './role-permission-model'
+import RoleAuthorizationEmpty from './RoleAuthorizationEmpty.vue'
+import RolePermissionTreeItem from './RolePermissionTreeItem.vue'
 
 defineOptions({ name: 'RolePermissionNavigation' })
 
 const props = defineProps({
-  navigationTree: {
-    type: Array,
-    default: () => [],
-  },
-  selectedKey: {
-    type: String,
-    default: '',
-  },
-  checkedKeys: {
-    type: Array,
-    default: () => [],
-  },
-  loading: {
-    type: Boolean,
-    default: false,
-  },
-  globalBatchOptions: {
-    type: Array,
-    default: () => [],
-  },
+  navigationTree: { type: Array, default: () => [] },
+  selectedKey: { type: String, default: '' },
+  checkedKeys: { type: Array, default: () => [] },
+  loading: { type: Boolean, default: false },
+  globalBatchOptions: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['update:selected-key', 'update:checked-keys', 'globalAction'])
 const keyword = ref('')
 const expandedKeys = ref([])
-
+const grantMode = ref(false)
 const filteredTree = computed(() => filterPermissionNavigationTree(props.navigationTree, keyword.value))
-const batchActionDisabled = computed(() => props.loading || props.navigationTree.length === 0)
+const expandableKeys = computed(() => collectPermissionNavigationExpandableKeys(filteredTree.value))
 
 watch([() => props.navigationTree, keyword], () => {
-  const currentPath = findPermissionNavigationPath(filteredTree.value, props.selectedKey)
   if (keyword.value.trim()) {
-    expandedKeys.value = collectPermissionNavigationExpandableKeys(filteredTree.value)
+    expandedKeys.value = expandableKeys.value
     return
   }
-  expandCurrentPath(currentPath)
+  expandCurrentPath(props.selectedKey)
 }, { immediate: true })
 
-watch(() => props.selectedKey, (selectedKey) => {
-  expandCurrentPath(findPermissionNavigationPath(filteredTree.value, selectedKey))
-})
+watch(() => props.selectedKey, expandCurrentPath)
 
-watch(keyword, (value) => {
-  if (!value.trim())
-    return
-  const match = findPermissionNavigationMatch(props.navigationTree, value)
-  if (match && String(match.key) !== String(props.selectedKey))
-    emit('update:selected-key', String(match.key))
-})
+function expandCurrentPath(key) {
+  const ancestors = findPermissionNavigationPath(filteredTree.value, key).slice(0, -1)
+  if (ancestors.length)
+    expandedKeys.value = [...new Set([...expandedKeys.value, ...ancestors])]
+}
 
 function handleSelect(keys) {
   const key = keys?.[0]
-  if (key !== undefined && key !== null)
-    emit('update:selected-key', String(key))
-}
-
-function handleExpand(keys) {
-  expandedKeys.value = Array.isArray(keys) ? [...keys] : []
-}
-
-function expandAll() {
-  expandedKeys.value = collectPermissionNavigationExpandableKeys(filteredTree.value)
-}
-
-function collapseAll() {
-  expandedKeys.value = []
-}
-
-function expandCurrentPath(path) {
-  if (path.length <= 1)
+  const node = findPermissionNavigationNode(filteredTree.value, key)
+  if (!node)
     return
-  expandedKeys.value = [...new Set([...expandedKeys.value, ...path.slice(0, -1)])]
+  if (node.children?.length && !expandedKeys.value.includes(node.key))
+    expandedKeys.value = [...expandedKeys.value, node.key]
+  emit('update:selected-key', node.key)
+}
+
+function selectSearchMatch() {
+  const match = findPermissionNavigationMatch(filteredTree.value, keyword.value)
+  if (match)
+    handleSelect([match.key])
 }
 
 function handleCheck(option, checked) {
-  const resourceIds = option?.resourceIds || []
-  if (resourceIds.length === 0)
-    return
-
   const next = new Map(props.checkedKeys.map(id => [String(id), id]))
-  for (const id of resourceIds) {
+  for (const id of option.resourceIds) {
     if (checked)
       next.set(String(id), id)
     else
@@ -220,270 +73,261 @@ function handleCheck(option, checked) {
 }
 
 function renderLabel({ option }) {
-  const status = navigationNodeStatus(option, props.checkedKeys)
-  const isPage = option.nodeType === 'page'
-  const icon = isPage
-    ? option.navigationHidden ? 'i-material-symbols:visibility-off-outline' : 'i-material-symbols:description'
-    : 'i-material-symbols:folder-open'
-
-  return h('div', { class: ['permission-tree-label', isPage ? 'is-page' : 'is-directory'] }, [
-    h(NCheckbox, {
-      'class': 'permission-tree-checkbox',
-      'size': 'small',
-      'checked': status === 'all',
-      'indeterminate': status === 'partial',
-      'aria-label': `${status === 'all' ? '取消' : '勾选'}${option.label}`,
-      'onUpdate:checked': checked => handleCheck(option, checked),
-      'onClick': event => event.stopPropagation(),
-    }),
-    h('i', { class: ['permission-tree-icon', icon] }),
-    h('span', { class: 'permission-tree-name' }, option.label),
-    isPage && option.navigationHidden
-      ? h('span', {
-          class: 'permission-tree-hidden',
-          title: '该菜单不会显示在用户导航中，但权限资源仍可单独授权',
-        }, '导航隐藏')
-      : null,
-    h('span', { class: ['permission-tree-status', `is-${status}`] }, status === 'all' ? '已选' : status === 'partial' ? '部分' : ''),
-  ])
+  return h(RolePermissionTreeItem, {
+    node: option,
+    status: navigationNodeStatus(option, props.checkedKeys),
+    grantMode: grantMode.value,
+    onCheck: checked => handleCheck(option, checked),
+  })
 }
 </script>
+
+<template>
+  <aside class="permission-sidebar" aria-label="业务页面导航">
+    <header class="permission-sidebar__header">
+      <div class="permission-sidebar__heading">
+        <strong>业务页面</strong>
+        <NDropdown trigger="click" placement="bottom-start" :options="globalBatchOptions" @select="key => emit('globalAction', key)">
+          <NButton size="tiny" quaternary :disabled="loading || !navigationTree.length" class="permission-sidebar__batch">
+            批量授权
+            <template #icon>
+              <i class="i-lucide:layers" aria-hidden="true" />
+            </template>
+          </NButton>
+        </NDropdown>
+      </div>
+
+      <NInput
+        v-model:value="keyword"
+        clearable
+        placeholder="搜索目录或页面"
+        :input-props="{ 'aria-label': '搜索目录或页面' }"
+        size="small"
+        @keyup.enter="selectSearchMatch"
+      >
+        <template #prefix>
+          <i class="i-lucide:search" aria-hidden="true" />
+        </template>
+      </NInput>
+
+      <div class="permission-sidebar__controls">
+        <NButton
+          size="tiny"
+          :type="grantMode ? 'primary' : 'default'"
+          :secondary="grantMode"
+          :quaternary="!grantMode"
+          aria-label="勾选授权"
+          :aria-pressed="grantMode"
+          :disabled="loading || !navigationTree.length"
+          @click="grantMode = !grantMode"
+        >
+          <template #icon>
+            <i class="i-lucide:square-check" aria-hidden="true" />
+          </template>
+          勾选授权
+        </NButton>
+        <div class="permission-sidebar__tree-actions" role="group" aria-label="目录展开控制">
+          <NButton
+            quaternary
+            size="tiny"
+            tag="button"
+            title="展开全部目录"
+            aria-label="展开全部目录"
+            :disabled="loading || !expandableKeys.length"
+            @click="expandedKeys = [...expandableKeys]"
+          >
+            <template #icon>
+              <i class="i-lucide:chevrons-up-down" aria-hidden="true" />
+            </template>
+            展开
+          </NButton>
+          <NButton
+            quaternary
+            size="tiny"
+            tag="button"
+            title="收起全部目录"
+            aria-label="收起全部目录"
+            :disabled="loading || !expandedKeys.length"
+            @click="expandedKeys = []"
+          >
+            <template #icon>
+              <i class="i-lucide:chevrons-down-up" aria-hidden="true" />
+            </template>
+            收起
+          </NButton>
+        </div>
+      </div>
+      <p v-if="grantMode" class="permission-sidebar__hint">
+        勾选目录可授权其下的所有页面和功能。
+      </p>
+    </header>
+
+    <div class="permission-sidebar__scroll" aria-label="可滚动的业务页面列表">
+      <div v-if="loading" class="permission-sidebar__loading" aria-label="业务页面加载中">
+        <NSkeleton v-for="index in 7" :key="index" :width="index % 3 === 0 ? '58%' : '78%'" text />
+      </div>
+      <NTree
+        v-else-if="filteredTree.length"
+        block-line
+        show-line
+        selectable
+        :indent="16"
+        :data="filteredTree"
+        :expanded-keys="expandedKeys"
+        :selected-keys="selectedKey ? [selectedKey] : []"
+        :render-label="renderLabel"
+        @update:selected-keys="handleSelect"
+        @update:expanded-keys="keys => expandedKeys = keys"
+      />
+      <RoleAuthorizationEmpty
+        v-else-if="keyword.trim()"
+        scene="navigation"
+        title="没有匹配的页面"
+        compact
+      >
+        <template #extra>
+          <NButton text type="primary" size="tiny" @click="keyword = ''">
+            清除搜索
+          </NButton>
+        </template>
+      </RoleAuthorizationEmpty>
+      <p v-else class="permission-sidebar__empty">
+        当前客户端暂无页面
+      </p>
+    </div>
+
+    <footer v-if="navigationTree.length" class="permission-sidebar__legend" aria-label="授权状态图例">
+      <span><i class="is-allowed" aria-hidden="true" />全部授权</span>
+      <span><i class="is-partial" aria-hidden="true" />部分授权</span>
+      <span><i aria-hidden="true" />未授权</span>
+    </footer>
+  </aside>
+</template>
 
 <style scoped>
 .permission-sidebar {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--border-light, #e2e8f0);
-  background: var(--bg-primary, #fff);
-}
-
-.sidebar-search {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: 0 0 auto;
-  padding: 12px;
-  border-bottom: 1px solid var(--border-light, #f1f5f9);
-}
-
-.batch-menu-button {
   min-width: 0;
-  width: 100%;
+  border-inline-end: 1px solid var(--border-light);
+  background: var(--bg-primary);
 }
 
-.batch-menu-button :deep(.n-button__content) {
-  min-width: 0;
-  gap: 5px;
-}
-
-.batch-menu-button span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.batch-menu-chevron {
-  flex: 0 0 auto;
-  margin-left: 2px;
-  color: var(--text-tertiary, #64748b);
-  font-size: 16px;
-}
-
-.sidebar-action-row {
+.permission-sidebar__header {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: none;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.permission-sidebar__heading,
+.permission-sidebar__controls,
+.permission-sidebar__tree-actions {
+  display: flex;
+  align-items: center;
   gap: 4px;
 }
 
-.sidebar-action-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  gap: 3px;
-  min-height: 28px;
-  padding: 3px 2px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-secondary, #475569);
-  cursor: pointer;
-  font-size: 11px;
-  line-height: 1.2;
-  transition:
-    color 150ms ease,
-    background 150ms ease,
-    border-color 150ms ease;
+.permission-sidebar__heading,
+.permission-sidebar__controls {
+  justify-content: space-between;
 }
 
-.sidebar-action-button:hover:not(:disabled) {
-  border-color: var(--border-light, #e2e8f0);
-  background: var(--bg-secondary, #f8fafc);
-  color: var(--text-primary, #0f172a);
-}
-
-.sidebar-action-button.is-primary {
-  color: var(--primary-color, #4f46e5);
-}
-
-.sidebar-action-button.is-danger {
-  color: var(--error-color, #ef4444);
-}
-
-.sidebar-action-button:disabled {
-  color: var(--text-disabled, #cbd5e1);
-  cursor: not-allowed;
-}
-
-.sidebar-action-button i {
-  flex: 0 0 auto;
+.permission-sidebar__heading strong {
   font-size: 14px;
 }
 
-.module-nav-list {
+.permission-sidebar__batch {
+  color: var(--text-secondary);
+}
+
+.permission-sidebar__hint {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.permission-sidebar__scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px;
+  padding: 7px 8px;
   scrollbar-gutter: stable;
 }
 
-.module-skeleton-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.permission-sidebar__loading {
+  display: grid;
+  gap: 12px;
+  padding: 10px;
 }
 
-.module-skeleton-item {
-  display: flex;
-  align-items: center;
-  min-height: 38px;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: var(--bg-secondary, #f8fafc);
+.permission-sidebar__empty {
+  margin: 20px 0;
+  color: var(--text-tertiary);
+  text-align: center;
 }
 
-.module-skeleton-item :deep(.n-skeleton:nth-child(2)) {
-  flex: 1;
+.permission-sidebar__scroll :deep(.n-tree-node-content) {
   min-width: 0;
+  padding: 5px 4px;
 }
 
-.module-skeleton-status {
-  margin-left: auto;
-}
-
-.module-nav-list :deep(.n-tree) {
-  --n-node-color-active: var(--bg-secondary, #f8fafc);
-  --n-node-color-hover: var(--bg-secondary, #f8fafc);
-  --n-node-text-color: var(--text-secondary, #475569);
-  --n-node-text-color-active: var(--text-primary, #0f172a);
-}
-
-.permission-tree-label {
-  display: flex;
-  align-items: center;
+.permission-sidebar__scroll :deep(.n-tree-node-content__text) {
+  display: block;
   min-width: 0;
-  gap: 6px;
   width: 100%;
-  line-height: 1.35;
 }
 
-.permission-tree-checkbox {
-  flex: 0 0 auto;
+.permission-sidebar__scroll :deep(.n-tree-node--selected) {
+  --n-node-color-active: color-mix(in srgb, var(--primary-color) 10%, var(--bg-primary));
+  --n-node-text-color-active: var(--primary-color);
 }
 
-.permission-tree-icon {
-  flex: 0 0 auto;
-  color: var(--text-tertiary, #94a3b8);
-  font-size: 16px;
-}
-
-.permission-tree-label.is-directory .permission-tree-icon {
-  color: var(--primary-color, #4f46e5);
-}
-
-.permission-tree-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.permission-tree-hidden {
-  flex: 0 0 auto;
-  padding: 1px 5px;
-  border: 1px solid var(--border-light, #e2e8f0);
-  border-radius: 4px;
-  color: var(--text-tertiary, #64748b);
-  font-size: 10px;
-  font-weight: 600;
-}
-
-.permission-tree-status {
-  flex: 0 0 auto;
-  margin-left: auto;
-  min-width: 24px;
-  color: var(--text-tertiary, #94a3b8);
-  font-size: 10px;
-  line-height: 1;
-  text-align: right;
-}
-
-.permission-tree-status.is-all {
-  color: var(--success-color, #10b981);
-}
-
-.permission-tree-status.is-partial {
-  color: var(--warning-color, #f59e0b);
-}
-
-.permission-tree-status.is-none {
-  color: transparent;
-}
-
-.sidebar-legend {
+.permission-sidebar__legend {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--border-light, #f1f5f9);
-  background: var(--bg-secondary, #f8fafc);
-  color: var(--text-tertiary, #64748b);
+  gap: 7px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-light);
+  color: var(--text-tertiary);
   font-size: 11px;
 }
 
-.sidebar-legend span {
+.permission-sidebar__legend > span {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 5px;
   white-space: nowrap;
 }
 
-.sidebar-legend i {
-  font-size: 13px;
+.permission-sidebar__legend i {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--text-disabled, #cbd5e1);
+  border-radius: 50%;
 }
 
-.sidebar-legend span:nth-child(1) i {
-  color: var(--success-color, #10b981);
+.permission-sidebar__legend .is-allowed {
+  border-color: var(--success-color, #10b981);
+  background: var(--success-color, #10b981);
 }
 
-.sidebar-legend span:nth-child(2) i {
-  color: var(--warning-color, #f59e0b);
-}
-
-.sidebar-legend span:nth-child(3) i {
-  color: var(--text-disabled, #cbd5e1);
+.permission-sidebar__legend .is-partial {
+  border-color: var(--warning-color, #f59e0b);
+  background: var(--warning-color, #f59e0b);
 }
 
 @media (max-width: 900px) {
   .permission-sidebar {
-    max-height: 210px;
-    border-right: 0;
-    border-bottom: 1px solid var(--border-light, #e2e8f0);
+    max-height: min(280px, 42vh);
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--border-light);
   }
 }
 </style>

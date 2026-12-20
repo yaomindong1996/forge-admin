@@ -2,6 +2,7 @@ import { NButton, NProgress, NTag } from 'naive-ui'
 import { computed, h, ref } from 'vue'
 import { downloadFile, request } from '@/utils'
 import { postEncrypt } from '@/utils/encrypt-request'
+import { allowsRuntimeCrudOperation } from '../runtime-operation-access'
 
 /** 导入导出私有运行态；props 和查询 ref 保持响应式，轮询由调用方清理。 */
 export function useCrudImportExport({ props, searchParams, parseApiConfig, extractApiUrl, loadList }) {
@@ -11,6 +12,11 @@ export function useCrudImportExport({ props, searchParams, parseApiConfig, extra
 
   // 导出
   const exportLoading = ref(false)
+  const exportAllowed = computed(() => allowsRuntimeCrudOperation(
+    props.operationAccess,
+    'export',
+    props.apiConfig?.export || props.exportApi,
+  ))
 
   // 导出任务
   const exportTaskDrawerVisible = ref(false)
@@ -45,7 +51,7 @@ export function useCrudImportExport({ props, searchParams, parseApiConfig, extra
   })
 
   const showExportTaskEntry = computed(() => {
-    return props.showExport && props.showExportTasks && hasExportTaskApi.value
+    return props.showExport && props.showExportTasks && hasExportTaskApi.value && exportAllowed.value
   })
 
   const activeExportTask = computed(() => {
@@ -192,6 +198,8 @@ export function useCrudImportExport({ props, searchParams, parseApiConfig, extra
    * 导出
    */
   async function handleExport() {
+    if (!exportAllowed.value)
+      return
     exportLoading.value = true
     try {
       const { method, url } = parseApiConfig('export', props.exportApi || props.api, 'post')
@@ -474,6 +482,7 @@ export function useCrudImportExport({ props, searchParams, parseApiConfig, extra
     importModalVisible,
     hasImportTemplate,
     exportLoading,
+    exportAllowed,
     exportTaskDrawerVisible,
     exportTaskLoading,
     exportTasks,

@@ -2,7 +2,8 @@ import api from '@/api'
 import { WHITE_LIST } from '@/config/whitelist.config.js'
 import { useAppStore, useAuthStore, usePermissionStore, useTenantStore, useUserStore } from '@/store'
 import { getPermissions, getUserInfo } from '@/store/helper'
-import { initWebSocketClient, lStorage, request } from '@/utils'
+import { lStorage, request } from '@/utils'
+import { initWebSocketClient } from '@/utils/websocket'
 import { initKeyExchange } from '@/utils/crypto/key-exchange'
 import { ensureClientHomeUrlsLoaded, SSO_BRIDGE_ROUTE } from '@/utils/sso-target'
 import { applyTenantConfig, ensureTenantBranding } from '@/utils/tenant-config'
@@ -46,24 +47,40 @@ function normalizeRoutePath(path) {
   return normalized.startsWith('/') ? normalized : `/${normalized}`
 }
 
-function escapeRegExp(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** 打印工作台合并后菜单仅保留 /print；旧深链仍指向同页组件。 */
+const PRINT_WORKSPACE_ALIASES = new Set([
+  '/print/templates',
+  '/print/sources',
+  '/print/bindings',
+])
+
+function normalizePrintWorkspacePath(path) {
+  const normalized = normalizeRoutePath(path)
+  if (PRINT_WORKSPACE_ALIASES.has(normalized))
+    return '/print'
+  return normalized
 }
 
+/** 按路径段匹配，支持菜单里的 :param；不用动态 RegExp，避免路径被当成正则扫描。 */
 function isSameRoutePath(routePath, targetPath) {
-  const normalizedRoutePath = normalizeOpenPlatformPath(normalizeRoutePath(routePath))
-  const normalizedTargetPath = normalizeOpenPlatformPath(normalizeRoutePath(targetPath))
+  const normalizedRoutePath = normalizePrintWorkspacePath(normalizeOpenPlatformPath(normalizeRoutePath(routePath)))
+  const normalizedTargetPath = normalizePrintWorkspacePath(normalizeOpenPlatformPath(normalizeRoutePath(targetPath)))
   if (!normalizedRoutePath || !normalizedTargetPath)
     return false
   if (normalizedRoutePath === normalizedTargetPath)
     return true
   if (!normalizedRoutePath.includes(':'))
     return false
-  const pattern = normalizedRoutePath
-    .split('/')
-    .map(segment => segment.startsWith(':') ? '[^/]+' : escapeRegExp(segment))
-    .join('/')
-  return new RegExp(`^${pattern}$`).test(normalizedTargetPath)
+  const routeSegments = normalizedRoutePath.split('/')
+  const targetSegments = normalizedTargetPath.split('/')
+  if (routeSegments.length !== targetSegments.length)
+    return false
+  return routeSegments.every((segment, index) => {
+    const targetSegment = targetSegments[index]
+    if (segment.startsWith(':'))
+      return Boolean(targetSegment)
+    return segment === targetSegment
+  })
 }
 
 export function canAccessRoute(to, permissionStore, userStore) {
@@ -203,25 +220,27 @@ export function createPermissionGuard(router) {
             return
           }
 
-          // 获取租户配置（使用用户的租户ID）
-          const tenantConfig = await tenantStore.loadTenantConfig(userInfo?.tenantId)
-
-          // 应用租户配置
-          if (tenantConfig) {
-            await applyTenantConfig(tenantConfig, appStore)
-          }
           permissionStore.setPermissions(permissions)
 
-          if (!deferAdminMenu) {
-            const res = await api.getMenu(1)
-            if (res.code === 200 && res.data) {
-              permissionStore.setMenuData(res.data)
-            }
-            else {
-              console.error('菜单数据获取失败或格式不正确:', res)
-            }
-            void ensureClientHomeUrlsLoaded()
-          }
+          // 租户配置与菜单互不依赖：并行拉，缩短刷新空白（H1）
+          const tenantTask = (async () => {
+            const tenantConfig = await tenantStore.loadTenantConfig(userInfo?.tenantId)
+            if (tenantConfig)
+              await applyTenantConfig(tenantConfig, appStore)
+          })()
+          const menuTask = deferAdminMenu
+            ? Promise.resolve()
+            : (async () => {
+                const res = await api.getMenu(1)
+                if (res.code === 200 && res.data) {
+                  permissionStore.setMenuData(res.data)
+                }
+                else {
+                  console.error('菜单数据获取失败或格式不正确:', res)
+                }
+                void ensureClientHomeUrlsLoaded()
+              })()
+          await Promise.all([tenantTask, menuTask])
 
           // 在成功获取用户信息和权限后初始化 WebSocket 客户端
           initWebSocketClient()
@@ -279,24 +298,25 @@ export function createPermissionGuard(router) {
             return
           }
 
-          // 获取租户配置（使用用户的租户ID）
-          const tenantConfig = await tenantStore.loadTenantConfig(userInfo?.tenantId)
-
-          // 应用租户配置
-          if (tenantConfig) {
-            await applyTenantConfig(tenantConfig, appStore)
-          }
           permissionStore.setPermissions(permissions)
 
-          // 重新获取菜单数据
-          const res = await api.getMenu(1)
-          if (res.code === 200 && res.data) {
-            permissionStore.setMenuData(res.data)
-          }
-          else {
-            console.error('重新获取菜单数据失败或格式不正确:', res)
-          }
-          void ensureClientHomeUrlsLoaded()
+          // 租户与菜单并行（H1）
+          const tenantReloadTask = (async () => {
+            const tenantConfig = await tenantStore.loadTenantConfig(userInfo?.tenantId)
+            if (tenantConfig)
+              await applyTenantConfig(tenantConfig, appStore)
+          })()
+          const menuReloadTask = (async () => {
+            const res = await api.getMenu(1)
+            if (res.code === 200 && res.data) {
+              permissionStore.setMenuData(res.data)
+            }
+            else {
+              console.error('重新获取菜单数据失败或格式不正确:', res)
+            }
+            void ensureClientHomeUrlsLoaded()
+          })()
+          await Promise.all([tenantReloadTask, menuReloadTask])
         }
         catch (error) {
           console.error('重新获取用户信息或菜单数据失败:', error)

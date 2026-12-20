@@ -63,6 +63,28 @@ describe('用户管理拆分行为契约', () => {
     expect(store.beforeSubmit({ allowedClients: [] }).allowedClients).toBeNull()
   })
 
+  it('根据目标用户类型禁用超范围角色，并允许移除已选的不兼容角色', () => {
+    mocks.login.isAdmin = true
+    const field = findSchemaField(store.editSchema, 'roleIds')
+    const remoteOptions = [
+      { label: '平台角色', value: 10, dataScope: 1 },
+      { label: '租户管理员', value: 20, dataScope: 2 },
+      { label: '部门成员', value: 30, dataScope: 3 },
+    ]
+    const roleOptions = formData => field.options({ remoteOptions, formData })
+    expect(roleOptions({ userType: '0' })).toEqual(remoteOptions)
+    expect(roleOptions({ userType: '1' }).map(option => Boolean(option.disabled))).toEqual([true, false, false])
+    expect(roleOptions({ userType: '2' }).map(option => Boolean(option.disabled))).toEqual([true, true, false])
+    const [selected] = roleOptions({ userType: 1, roleIds: '10,30' })
+    expect(selected.disabled).toBe(false)
+    expect(field.props.renderLabel(selected)).toContain('请移除，仅系统管理员可绑定')
+    const legacyTenantRole = { value: 40, label: '历史租户角色', dataScope: 6 }
+    const [legacyOption] = field.options({ remoteOptions: [legacyTenantRole], formData: { userType: 2 } })
+    expect(legacyOption.disabled).toBe(true)
+    expect(legacyOption.dataScopeHint).toContain('租户管理员')
+    expect(field.quickCreate.forUserAssignment).toBe(true)
+  })
+
   it('多选组织/角色/岗位的逗号串在提交时拆回 ID，避免被当成空列表', () => {
     const data = store.beforeSubmit({
       orgIds: '20,30',
@@ -88,6 +110,16 @@ describe('用户管理拆分行为契约', () => {
     expect(store.searchSchema.find(item => item.field === 'userStatus').props.options).toEqual([{ value: 1, label: '启用' }])
     store.setDictionaries({ sys_user_status: [{ value: '0', label: '停用' }] })
     expect(store.userStatusOptions[0].value).toBe(0)
+  })
+
+  it('保留仍选中的主组织，切换主组织时清除上一组织的角色表单值', () => {
+    const field = findSchemaField(store.editSchema, 'orgIds')
+    const patchFormData = vi.fn()
+    const formData = { id: 8, mainOrgId: 30, roleIds: [3] }
+    field.onChange({ value: [20, 30], formData, context: { patchFormData } })
+    expect(patchFormData).toHaveBeenLastCalledWith({ mainOrgId: 30 })
+    field.onChange({ value: [20], formData, context: { patchFormData } })
+    expect(patchFormData).toHaveBeenLastCalledWith({ mainOrgId: 20, roleIds: null })
   })
 
   it('非管理员用户隐藏自己的敏感操作，批量操作同样保护', async () => {

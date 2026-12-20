@@ -6,12 +6,8 @@ import DictTag from '@/components/DictTag.vue'
 import { useDict } from '@/composables/useDict'
 import { useUserStore } from '@/store'
 import { request } from '@/utils'
-import {
-  buildSystemRoleEditSchema,
-  createRoleKeyAutoCode,
-  resolveRoleEditSchemaOptions,
-  toNumberOptions,
-} from '../schemas/systemRoleEditSchema'
+import { ROLE_ACTION_DROPDOWN_ICONS } from '../role-action-dropdown-icons'
+import { isLegacyTenantScope, roleDataScopeLabel } from '../role-data-scope'
 import {
   buildRoleUserOrgTreeOptions,
   flattenOrgNodes,
@@ -19,25 +15,15 @@ import {
   normalizeNumberList,
   normalizeSingleNumber,
 } from '../role-organization-presentation'
+import {
+  buildSystemRoleEditSchema,
+  createRoleKeyAutoCode,
+  resolveRoleEditSchemaOptions,
+  SYSTEM_ROLE_CREATE_DEFAULTS,
+  toNumberOptions,
+} from '../schemas/systemRoleEditSchema'
 
-export function applyRolePagePart1() {
-  const __impl = {}
-  const mut = {}
-
-  // part2 延迟实现：setup 结束后经 __impl 转发，避免拆分后跨 part 裸引用报错
-  function createFallbackDataScopeSettings(...args) {
-    return __impl.createFallbackDataScopeSettings(...args)
-  }
-  async function loadAuthClientResources(...args) {
-    return __impl.loadAuthClientResources(...args)
-  }
-  async function loadClientList(...args) {
-    return __impl.loadClientList(...args)
-  }
-  async function loadRoleDataScopes(...args) {
-    return __impl.loadRoleDataScopes(...args)
-  }
-
+export function applyRolePagePart1(scopeFocus) {
   const USER_STATUS_DICT = 'sys_user_status'
   const ROLE_DATA_SCOPE_DICT = 'sys_role_data_scope'
   const ROLE_TYPE_DICT = 'sys_role_type'
@@ -55,16 +41,8 @@ export function applyRolePagePart1() {
   const ROLE_ORG_SCOPE_CUSTOM = 2
 
   const authModalVisible = ref(false)
-  const authLoading = ref(false)
-  const authLoadFailed = ref(false)
-  const authSubmitLoading = ref(false)
-  const resourceTreeData = ref([])
-  const checkedResourceKeys = ref([])
-  const dataScopeLoading = ref(false)
-  const dataScopeLoadFailed = ref(false)
-  const dataScopeSettings = ref({ defaultDataScope: 5, modules: [] })
-  const clientList = ref([])
-  const currentAuthClientCode = ref('pc')
+  const authorizationRole = ref({})
+  const authorizationFocus = ref(null)
 
   const currentRole = ref({})
   const addUserModalVisible = ref(false)
@@ -92,12 +70,6 @@ export function applyRolePagePart1() {
 
   const userStatusOptions = computed(() => toNumberOptions(dict.value[USER_STATUS_DICT]))
   const dataScopeOptions = computed(() => toNumberOptions(dict.value[ROLE_DATA_SCOPE_DICT]))
-  const manageableDataScopeOptions = computed(() => {
-    if (userStore.isAdmin)
-      return dataScopeOptions.value
-    const deniedScopes = Number(userStore.userType) === 2 ? [1, 2] : [1]
-    return dataScopeOptions.value.filter(item => !deniedScopes.includes(Number(item.value)))
-  })
   const roleTypeOptions = computed(() => toNumberOptions(dict.value[ROLE_TYPE_DICT]))
   const roleStatusOptions = computed(() => toNumberOptions(dict.value[NORMAL_DISABLE_DICT]))
   const yesNoOptions = computed(() => toNumberOptions(dict.value[YES_NO_DICT]))
@@ -222,17 +194,17 @@ export function applyRolePagePart1() {
       {
         label: '编辑角色',
         key: 'edit',
-        icon: () => h('i', { class: 'i-material-symbols:edit-outline-rounded' }),
+        icon: () => h('i', { 'class': ROLE_ACTION_DROPDOWN_ICONS[0], 'aria-hidden': 'true' }),
       },
       {
         label: '适用组织',
         key: 'org-scope',
-        icon: () => h('i', { class: 'i-material-symbols:account-tree-rounded' }),
+        icon: () => h('i', { 'class': ROLE_ACTION_DROPDOWN_ICONS[1], 'aria-hidden': 'true' }),
       },
       {
         label: '权限授权',
         key: 'auth',
-        icon: () => h('i', { class: 'i-material-symbols:admin-panel-settings-outline-rounded' }),
+        icon: () => h('i', { 'class': ROLE_ACTION_DROPDOWN_ICONS[2], 'aria-hidden': 'true' }),
       },
     ]
     if (role?.id && Number(role.id) !== 1) {
@@ -241,7 +213,7 @@ export function applyRolePagePart1() {
         {
           label: () => h('span', { class: 'role-action-danger' }, '删除角色'),
           key: 'delete',
-          icon: () => h('i', { class: 'i-material-symbols:delete-outline-rounded role-action-danger' }),
+          icon: () => h('i', { 'class': `${ROLE_ACTION_DROPDOWN_ICONS[3]} role-action-danger`, 'aria-hidden': 'true' }),
         },
       )
     }
@@ -289,16 +261,6 @@ export function applyRolePagePart1() {
     return roleScopeMode.value === 'global' ? 'success' : 'info'
   })
 
-  const authClientTabs = computed(() => {
-    if (clientList.value.length > 0)
-      return clientList.value
-    return [{ clientCode: 'pc', clientName: 'PC端' }]
-  })
-  const currentAuthClientName = computed(() => {
-    const client = authClientTabs.value.find(item => item.clientCode === currentAuthClientCode.value)
-    return client?.clientName || currentAuthClientCode.value || '-'
-  })
-
   watch(roleUserOrgOptions, (options) => {
     if (roleUserOrgId.value && options.some(item => item.value === roleUserOrgId.value))
       return
@@ -336,11 +298,12 @@ export function applyRolePagePart1() {
     },
     {
       field: 'roleType',
-      label: '角色类型',
+      label: '分组',
       type: 'select',
       props: {
-        placeholder: '请选择角色类型',
+        placeholder: '请选择分组',
         options: roleTypeOptions.value,
+        clearable: true,
       },
     },
     {
@@ -368,7 +331,7 @@ export function applyRolePagePart1() {
     },
     {
       prop: 'roleType',
-      label: '角色类型',
+      label: '分组',
       width: 120,
       render: (row) => {
         return h(DictTag, { dictType: ROLE_TYPE_DICT, value: row.roleType, size: 'small', forceTag: true })
@@ -379,6 +342,8 @@ export function applyRolePagePart1() {
       label: '数据范围',
       width: 150,
       render: (row) => {
+        if (isLegacyTenantScope(row.dataScope))
+          return resolveRoleDataScopeLabel(row)
         return h(DictTag, { dictType: ROLE_DATA_SCOPE_DICT, value: row.dataScope, size: 'small', forceTag: true })
       },
     },
@@ -397,7 +362,7 @@ export function applyRolePagePart1() {
     },
     {
       prop: 'isSystem',
-      label: '系统角色',
+      label: '内置保护',
       width: 100,
       render: (row) => {
         return h(DictTag, { dictType: YES_NO_DICT, value: row.isSystem, size: 'small', forceTag: true })
@@ -431,6 +396,7 @@ export function applyRolePagePart1() {
     roleKeyAutoCode,
     ...resolveRoleEditSchemaOptions(userStore, dict.value),
     withFieldQuickCreate: true,
+    canEditBuiltInProtection: userStore.isAdmin,
   }))
 
   function resolveOptionLabel(options = [], value, fallback = '') {
@@ -456,7 +422,7 @@ export function applyRolePagePart1() {
 
   function resolveRoleDataScopeLabel(row = {}) {
     const value = resolveRoleDictValue(row, 'dataScope')
-    return resolveOptionLabel(dataScopeOptions.value, value, row.dataScope || '-')
+    return roleDataScopeLabel(value, dataScopeOptions.value)
   }
 
   function resolveRoleStatusLabel(row = {}) {
@@ -532,12 +498,6 @@ export function applyRolePagePart1() {
     if (!formData.id && formData.orgScopeType == null)
       formData.orgScopeType = ROLE_ORG_SCOPE_GLOBAL
     formData.tenantId = userStore.userInfo?.tenantId
-    if (!userStore.isAdmin) {
-      if (Number(userStore.userType) === 2 && [1, 2].includes(Number(formData.dataScope)))
-        formData.dataScope = 5
-      else if (Number(formData.dataScope) === 1)
-        formData.dataScope = 2
-    }
     return formData
   }
 
@@ -553,7 +513,11 @@ export function applyRolePagePart1() {
       const res = await request.get('/system/role/page', { params })
       if (res.code === 200) {
         roleList.value = res.data?.records || res.data?.list || []
-        if (!roleList.value.some(item => item.id === currentRole.value?.id)) {
+        const selected = roleList.value.find(item => item.id === currentRole.value?.id)
+        if (selected) {
+          currentRole.value = selected
+        }
+        else {
           const firstRole = roleList.value[0]
           if (firstRole) {
             await handleSelectRole(firstRole)
@@ -586,7 +550,7 @@ export function applyRolePagePart1() {
 
   function handleAddRole() {
     roleKeyAutoCode.reset()
-    crudRef.value?.showAdd()
+    crudRef.value?.showAdd(SYSTEM_ROLE_CREATE_DEFAULTS)
   }
 
   async function handleSelectRole(row) {
@@ -928,24 +892,14 @@ export function applyRolePagePart1() {
   }
 
   // 授权
-  async function handleAuth(row) {
+  async function handleAuth(row, focus = scopeFocus.value) {
     if (!row?.id)
       return
     if (currentRole.value?.id !== row.id)
       await handleSelectRole(row)
+    authorizationRole.value = row
+    authorizationFocus.value = focus
     authModalVisible.value = true
-    authLoadFailed.value = false
-    dataScopeLoadFailed.value = false
-    dataScopeSettings.value = createFallbackDataScopeSettings()
-
-    await Promise.all([
-      loadClientList(),
-      loadRoleDataScopes(),
-    ])
-    if (!authClientTabs.value.some(item => item.clientCode === currentAuthClientCode.value)) {
-      currentAuthClientCode.value = authClientTabs.value[0]?.clientCode || 'pc'
-    }
-    await loadAuthClientResources()
   }
 
   // 获取所有节点的 key（用于展开/收起）
@@ -959,31 +913,7 @@ export function applyRolePagePart1() {
     return keys
   }
 
-  // 加载资源树
-  async function loadResourceTree() {
-    try {
-      const res = await request.get('/system/resource/assignable-tree', {
-        params: { clientCode: currentAuthClientCode.value },
-      })
-      if (res.code === 200) {
-        resourceTreeData.value = res.data || []
-        return
-      }
-      throw new Error(res.message || '资源树响应异常')
-    }
-    catch (error) {
-      authLoadFailed.value = true
-      console.error('加载资源树失败:', error)
-      window.$message.error('加载资源树失败')
-    }
-  }
-
-  // 加载角色已有的资源
-  // 本 part 的方法直接随返回值导出；__impl 只保留跨 part 的延迟实现。
-
   return {
-    __impl,
-    mut,
     beforeLoadRoleUserList,
     beforeSubmit,
     buildRoleTenantParams,
@@ -1020,7 +950,6 @@ export function applyRolePagePart1() {
     isRoleDisabled,
     isUserEnabled,
     loadAssignedUserIds,
-    loadResourceTree,
     loadRoleApplicableOrgIds,
     loadRoleList,
     loadRoleOrgTree,
@@ -1055,16 +984,8 @@ export function applyRolePagePart1() {
     ROLE_ORG_SCOPE_GLOBAL,
     ROLE_ORG_SCOPE_CUSTOM,
     authModalVisible,
-    authLoading,
-    authLoadFailed,
-    authSubmitLoading,
-    resourceTreeData,
-    checkedResourceKeys,
-    dataScopeLoading,
-    dataScopeLoadFailed,
-    dataScopeSettings,
-    clientList,
-    currentAuthClientCode,
+    authorizationRole,
+    authorizationFocus,
     currentRole,
     addUserModalVisible,
     addUserLoading,
@@ -1085,7 +1006,6 @@ export function applyRolePagePart1() {
     roleOrgTreeExpandAll,
     userStatusOptions,
     dataScopeOptions,
-    manageableDataScopeOptions,
     roleTypeOptions,
     roleStatusOptions,
     yesNoOptions,
@@ -1103,8 +1023,6 @@ export function applyRolePagePart1() {
     roleUserTableColumns,
     roleOrgScopeSummary,
     roleOrgScopeTagType,
-    authClientTabs,
-    currentAuthClientName,
     searchSchema,
     tableColumns,
     editSchema,

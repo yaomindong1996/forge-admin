@@ -18,6 +18,10 @@ public interface SysDictDataMapper extends BaseMapper<SysDictData> {
      */
     List<SysDictData> selectEnabledByType(@Param("dictType") String dictType);
 
+    List<SysDictData> selectTemplateOptionsIfMissing(@Param("dictType") String dictType,
+                                                     @Param("tenantId") Long tenantId,
+                                                     @Param("templateTenantId") Long templateTenantId);
+
     /**
      * 统计同一字典类型下相同键值的有效字典项数量
      *

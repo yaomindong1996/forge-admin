@@ -61,6 +61,7 @@ export function useLowcodeDocumentFlow({ getContext, validate, persist, reloadDe
     loadSeq += 1
     loadedRecordKey = ''
     store.reset()
+    syncPermissions()
     if (store.createProcessCode && getContext().mode === 'create') syncProcessActions()
   }
 
@@ -74,8 +75,11 @@ export function useLowcodeDocumentFlow({ getContext, validate, persist, reloadDe
   }
 
   function syncPermissions() {
+    const { config } = getContext()
+    const access = config?.operationAccess?.flowActions
     store.permissions = {
-      start: authStore.hasPermission(FLOW_PERMISSIONS.start),
+      start: authStore.hasPermission(FLOW_PERMISSIONS.start) && access?.startFlow !== false,
+      resubmit: authStore.hasPermission(FLOW_PERMISSIONS.start) && access?.resubmitFlow !== false,
       withdraw: authStore.hasPermission(FLOW_PERMISSIONS.withdraw),
       processStart: authStore.hasPermission(FLOW_PERMISSIONS.processStart),
     }
@@ -83,7 +87,8 @@ export function useLowcodeDocumentFlow({ getContext, validate, persist, reloadDe
 
   function syncProcessActions() {
     const { config, record } = getContext()
-    store.setProcessActions(collectProcessStartActions(config).filter(action => actionVisible(action, record || {})))
+    store.setProcessActions(collectProcessStartActions(config).filter(action =>
+      config?.operationAccess?.flowActions?.[action.key] !== false && actionVisible(action, record || {})))
   }
 
   // —— 动作分发 ——

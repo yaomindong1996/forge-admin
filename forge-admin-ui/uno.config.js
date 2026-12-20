@@ -5,6 +5,10 @@ import presetRemToPx from '@unocss/preset-rem-to-px'
 import { defineConfig, presetAttributify, presetIcons, presetWind3 } from 'unocss'
 import { getIcons } from './build/index.js'
 import { NODE_PRESENTATION } from './src/components/flow-designer/constants/node-presentation.js'
+import { MENU_DROPDOWN_ICONS } from './src/views/system/menu-dropdown-icons.js'
+import { ROLE_ACTION_DROPDOWN_ICONS } from './src/views/system/role-action-dropdown-icons.js'
+import { ROLE_DATA_SCOPE_ICONS } from './src/views/system/role-data-scope.js'
+import { USER_BATCH_DROPDOWN_ICONS } from './src/views/system/user/user-batch-dropdown-icons.js'
 import { SYSTEM_EDIT_CARD_ICONS } from './src/views/system/styles/system-edit-card-icons.js'
 // 统一的响应式字体插件，集成了静态和动态规则
 import { responsiveFontUnifiedPreset } from './src/plugins/responsive-font-unified.js'
@@ -70,6 +74,25 @@ export default defineConfig({
     // AiForm 分区卡片 header：schema 动态 class 必须 safelist（含 mask 变体）
     ...SYSTEM_EDIT_CARD_ICONS,
     ...SYSTEM_EDIT_CARD_ICONS.map(icon => `${icon}?mask`),
+    // 菜单管理下拉：图标只在 JS options 里，必须 safelist
+    ...MENU_DROPDOWN_ICONS,
+    ...MENU_DROPDOWN_ICONS.map(icon => `${icon}?mask`),
+    // 用户批量操作下拉：图标只在 Pinia options 里，必须 safelist
+    ...USER_BATCH_DROPDOWN_ICONS,
+    ...USER_BATCH_DROPDOWN_ICONS.map(icon => `${icon}?mask`),
+    // 角色数据范围：图标由 roleDataScopeIcon() 动态返回，必须 safelist
+    ...ROLE_DATA_SCOPE_ICONS,
+    ...ROLE_DATA_SCOPE_ICONS.map(icon => `${icon}?mask`),
+    // 角色列表操作下拉：图标只在 JS options 里，必须 safelist
+    ...ROLE_ACTION_DROPDOWN_ICONS,
+    ...ROLE_ACTION_DROPDOWN_ICONS.map(icon => `${icon}?mask`),
+    // 角色授权批量下拉
+    'i-material-symbols:menu-open',
+    'i-material-symbols:verified-user',
+    'i-material-symbols:delete-sweep',
+    'i-material-symbols:menu-open?mask',
+    'i-material-symbols:verified-user?mask',
+    'i-material-symbols:delete-sweep?mask',
     'i-material-symbols:badge-outline',
     'i-material-symbols:account-tree-outline',
     'ai-icon:briefcase',

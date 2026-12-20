@@ -6,6 +6,7 @@ import com.mdframe.forge.plugin.system.dto.SysResourceDTO;
 import com.mdframe.forge.plugin.system.dto.SysResourceQuery;
 import com.mdframe.forge.plugin.system.entity.SysResource;
 import com.mdframe.forge.starter.auth.domain.UserResourceTreeVO;
+import com.mdframe.forge.starter.core.session.LoginUser;
 
 import java.util.List;
 
@@ -101,12 +102,16 @@ public interface ISysResourceService extends IService<SysResource> {
      */
     List<UserResourceTreeVO> selectCurrentUserMenuTree();
 
+    List<UserResourceTreeVO> selectUserMenuTree(LoginUser loginUser);
+
     /**
      * 查询当前用户的权限标识列表（按钮权限）
      *
      * @return 权限标识列表
      */
     List<String> selectCurrentUserPermissions();
+
+    List<String> selectUserPermissions(LoginUser loginUser);
 
     /**
      * 查询当前用户的资源ID列表

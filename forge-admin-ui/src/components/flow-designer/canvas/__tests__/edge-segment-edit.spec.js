@@ -36,6 +36,17 @@ describe('edge-segment-edit', () => {
     expect(next[2].y).toBe(70)
   })
 
+  it('拖整段直线时保留两端锚点及出入方向', () => {
+    const start = { x: 10, y: 0 }
+    const end = { x: 10, y: 100 }
+    const next = moveOrthoSegment([start, end], 0, { x: 60, y: 50 })
+    expect(next[0]).toEqual(start)
+    expect(next.at(-1)).toEqual(end)
+    expect(next[1].x).toBe(start.x)
+    expect(next.at(-2).x).toBe(end.x)
+    expect(toStoredWaypoints(next).filter(point => point.x === 60)).toHaveLength(2)
+  })
+
   it('拖靠近起点的竖直段会插入拐点', () => {
     const pts = [
       { x: 10, y: 0 },

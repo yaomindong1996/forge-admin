@@ -1,5 +1,3 @@
-import { scanWithH5Camera } from './h5-barcode-scanner'
-
 const PLATFORM_UA_PATTERNS = [
   ['WECHAT_ENTERPRISE', /wxwork/i],
   ['DINGTALK', /dingtalk/i],
@@ -152,7 +150,8 @@ function resolveScanner(options, platform) {
   }
   if (['H5', 'BROWSER'].includes(platform)
     && (options.globals?.navigator?.mediaDevices?.getUserMedia || getUserAgentMediaDevices())) {
-    return ({ timeoutMs, signal }) => scanWithH5Camera({ timeoutMs, signal, formats: options.formats })
+    return ({ timeoutMs, signal }) => import('./h5-barcode-scanner')
+      .then(({ scanWithH5Camera }) => scanWithH5Camera({ timeoutMs, signal, formats: options.formats }))
   }
   return null
 }

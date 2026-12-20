@@ -86,6 +86,34 @@ class BusinessFlowServiceChildFieldControlTest {
     }
 
     @Test
+    @DisplayName("弱类型子表列从注册表补齐 optionSource 与开关 0/1")
+    void weakChildColumnsFillOptionSourceAndSwitchValues() throws Exception {
+        BusinessFieldVO status = registryField("status", "select", null);
+        Map<String, Object> statusProps = new LinkedHashMap<>();
+        statusProps.put("optionSource", Map.of("type", "REMOTE", "api", "/api/demo/status"));
+        status.setBasicProps(statusProps);
+        BusinessFieldVO enabled = registryField("enabled", "switch", null);
+        Map<String, Object> switchProps = new LinkedHashMap<>();
+        switchProps.put("checkedValue", 1);
+        switchProps.put("uncheckedValue", 0);
+        enabled.setBasicProps(switchProps);
+        when(fieldDesignService.listFields(20L)).thenReturn(List.of(status, enabled, registryField("remark", "input", null)));
+
+        Map<String, Object> formChild = designerChild(List.of(
+                column("status", "状态"), column("enabled", "启用"), column("remark", "备注")));
+        List<Map<String, Object>> result = merge(List.of(formChild), Map.of());
+        List<Map<String, Object>> fields = fieldsOf(result.get(0));
+
+        assertEquals("select", fields.get(0).get("type"));
+        Map<?, ?> statusFieldProps = (Map<?, ?>) fields.get(0).get("props");
+        assertEquals("REMOTE", ((Map<?, ?>) statusFieldProps.get("optionSource")).get("type"));
+        assertEquals("switch", fields.get(1).get("type"));
+        Map<?, ?> enabledProps = (Map<?, ?>) fields.get(1).get("props");
+        assertEquals(1, enabledProps.get("checkedValue"));
+        assertEquals(0, enabledProps.get("uncheckedValue"));
+    }
+
+    @Test
     @DisplayName("主表引用字段从对象注册表补引用配置，但不改设计器控件类型")
     void mainFieldsFillReferenceMetadataWithoutOverridingDesignerType() throws Exception {
         BusinessFieldVO customer = registryField("customerId", "objectReference", null);

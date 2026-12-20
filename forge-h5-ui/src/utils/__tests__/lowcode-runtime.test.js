@@ -21,6 +21,13 @@ test('list row actions exclude business process start actions', () => {
   assert.deepEqual(actions.map(action => action.actionCode || action.key), ['approve_pass'])
 })
 
+test('list row actions hide the denied standard detail action', () => {
+  const options = { rowActions: [{ key: 'detail' }, { key: 'edit' }] }
+  const denied = normalizeActions({ options, operationAccess: { detail: false } })
+  assert.deepEqual(denied.map(action => action.key), ['edit'])
+  assert.deepEqual(normalizeActions({ options }).map(action => action.key), ['detail', 'edit'])
+})
+
 test('legacy date picker keeps its configured semantic subtype', () => {
   const field = normalizeDesignerField({
     type: 'datePicker',

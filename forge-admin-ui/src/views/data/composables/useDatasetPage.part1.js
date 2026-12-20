@@ -363,11 +363,11 @@ export function applyDatasetPagePart1() {
       prop: 'datasetName',
       label: '数据集',
       width: 280,
+      // 非用户主体不用首字圆标，避免列表装饰感与系统 CRUD 不一致
       render: row => h(SystemTableCell, {
         title: row.datasetName,
         subtitle: [resolveDatasetTypeLabel(row.datasetType), row.datasetCode].filter(Boolean).join(' · '),
         interactive: true,
-        avatar: true,
         tooltip: row.description || row.datasetName,
         onActivate: () => (row.publishStatus === 1 ? handleViewDataset(row) : handleEdit(row)),
       }),

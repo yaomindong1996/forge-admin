@@ -36,6 +36,18 @@ describe('登录与恢复外观使用一致的租户配置', () => {
     finally { warn.mockRestore() }
   })
 
+  it('会话内已切换布局时，再次套用租户配置仍保留该布局', async () => {
+    const store = useAppStore()
+    await applyTenantConfig({ systemLayout: 'side-flyout', systemTheme: '#0f766e' }, store)
+    store.chooseLayout('normal')
+    await applyTenantConfig({ systemLayout: 'side-flyout', systemTheme: '#b91c1c' }, store)
+    expect(store.layout).toBe('normal')
+    expect(store.primaryColor).toBe('#b91c1c')
+    await applyTenantConfig({ systemLayout: 'immersive', systemTheme: '#0f766e' }, store, { applyLayout: true })
+    expect(store.layout).toBe('immersive')
+    expect(store.layoutSessionOverride).toBe(false)
+  })
+
   it('历史主题模式不覆盖 JSON 主色，未知字段和深色配置保留', async () => {
     const store = useAppStore()
     await applyTenantConfig({

@@ -14,7 +14,7 @@
 - 业务数据（字典、配置等）的 `tenant_id` **必须设为 `1`**（默认租户），**禁止设 `0`**
 - `TenantLineInnerInterceptor` 自动追加 `WHERE tenant_id = 当前租户ID`，`0` 的数据对所有租户不可见
 - `sys_resource`（菜单/权限）表不受租户拦截，`tenant_id` 设为 `1` 即可
-- 新建租户走「套餐 → 组成项 → 开通引擎」：超管在「租户套餐」维护 `sys_tenant_package` / `sys_tenant_package_item`；创建时选 `packageId`（可微调 `bootstrapPackages` / `userLimit`），`SysTenantServiceImpl` 解析套餐后调用 `TenantBaseDataBootstrapService` 并写入 `sys_tenant_package_grant` 开通快照。已有空租户可用 `/system/tenant/bootstrapBaseData` 按已绑套餐（或显式 packages）幂等补齐。行政区划等平台表无需拷贝；套餐定义变更不回写已开租户
+- 新建租户走「套餐 → 组成项 → 开通引擎」：超管在「租户套餐」维护 `sys_tenant_package` / `sys_tenant_package_item`（含初始化包）；创建时只选 `packageId`（可改 `userLimit`），初始化包以套餐为准，`SysTenantServiceImpl` 解析套餐后调用 `TenantBaseDataBootstrapService` 并写入 `sys_tenant_package_grant` 开通快照。已有空租户可用 `/system/tenant/bootstrapBaseData` 按已绑套餐（或显式 packages）幂等补齐。行政区划等平台表无需拷贝；套餐定义变更不回写已开租户
 - 运行时仅裁剪菜单可见性：`/auth/current/menu` 按开通快照/套餐 `RESOURCE.resourceIds` 白名单过滤侧栏；未配置白名单、超管、**默认租户（id=1）** 不裁剪。不按套餐拦截 API、按钮权限或插件
 
 ### 5.3 分页参数命名
@@ -152,6 +152,28 @@
 - 版本号必须单调递增；同一版本号只能有一个脚本
 - 已经执行到数据库并进入 `forge_schema_history` 的脚本禁止修改；需要修正时新增下一个版本脚本
 
+#### 新增增量前先占号（不要只看本地文件）
+
+多人并行时「本地最大号 + 1」仍会撞车。占号水位取三者最大值再 +1：
+
+1. 本地 `db/mysql/migration` 文件
+2. `origin/main` 同路径文件（同事已合入但你还没 pull 的）
+3. 可选：共享/本地库 `forge_schema_history` 已成功版本（别人库已跑、脚本尚未进你工作区的）
+
+```bash
+# 只看本地 + origin/main
+node forge-server/scripts/db/next-migration-version.mjs --desc add_foo
+
+# 再并上数据库水位（推荐连共享开发库时）
+node forge-server/scripts/db/next-migration-version.mjs --desc add_foo --from-db \
+  --jdbc 'jdbc:mysql://127.0.0.1:3306/forge_admin_local' --user root --password '***'
+
+# 直接生成 mysql/postgresql/sqlserver 三栈空壳
+node forge-server/scripts/db/next-migration-version.mjs --desc add_foo --create
+```
+
+只读库水位不够：你的库可能落后于文件（例如本地停在 223，仓库已到 241）；只读文件也不够：同事可能已在共享库执行了尚未合入你分支的版本。三者取 max 再顺延。
+
 #### 分支合并 / 社区同步后必须查重版本号
 
 并行分支或 `forge:upstream` 同步后，两边可能各自新增同号迁移（例如两个 `V1.0.218__*.sql`），Flyway 启动会直接失败。
@@ -196,7 +218,9 @@ ORDER BY installed_rank DESC;
 
 ### 5.14 前端 Vue 页面规范（规模 / 拆分 / Store / 注释）
 
-> 本节为全局硬性约束，适用于所有 AI 生成的与修改的前端代码，违反即打回。细则见 `code-copilot/rules/coding-style.md` §7.4–7.6。
+> 本节为全局硬性约束，适用于所有 AI 生成的与修改的前端代码，违反即打回。细则见 `code-copilot/rules/coding-style.md` §7.4–7.6；界面与操作区见 `forge-admin-ui/DESIGN.md`。
+>
+> **操作类下拉必须带图标**：`NDropdown`、三点「更多」、右键/上下文菜单等每一项操作须有左侧语义图标，禁止纯文字操作项（见 DESIGN.md §6）。
 
 #### 单文件行数上限
 
@@ -286,6 +310,19 @@ ORDER BY installed_rank DESC;
   只执行用户授权范围内的操作，不因“发版规范”自动操作生产；禁止用 repair、关闭校验或改旧 SQL 掩盖迁移问题。
 - 收尾在 `execution-log.md` 记录当前/目标版本、CHANGELOG 归属、验证结果、跳过项与发布状态。
   没有真实证据只能报告“待提交 / 待发布 / 待部署”，不能把代码完成或构建通过称为上线成功。
+
+### 5.20 MySQL ↔ PostgreSQL 双库适配（禁止猜类型）
+
+社区支持主库 / 低代码运行库使用 PostgreSQL；默认安装仍是 MySQL。改方言 SQL、动态绑定或低代码 DDL 时必须遵守：
+
+- **SQL 看 `_databaseId`**：Mapper 禁止裸写 `DIV`、`FIND_IN_SET`、`TIMESTAMPDIFF`、`JSON_LENGTH`、`CAST(... AS CHAR)`、MySQL 多表 `UPDATE t JOIN`；PostgreSQL 禁止在 XML 写 `jsonb #>` / `#>>`（MyBatis `#` 冲突，改用 `->` / `->>` 或 `jsonb_extract_path`）。用 `<choose><when test="_databaseId == 'postgresql'">` 成对分支，或跨库便携写法（如 `PortableCsvSql`、`CONCAT(x)` 代替 `CAST AS CHAR`）。
+- **绑定只信列元数据**：PostgreSQL 不做 MySQL 式隐式转换。主键路径数字串可提升为 Long；逻辑删除 `"0"`/`"1"` **禁止**在无列元数据时猜成 Long。读列类型时不要用 `Connection.getCatalog()` 过滤（非 `public` / `apps` schema 会扫丢）。
+- **DDL 先归一 PG cast 字面量**：`information_schema.column_default` 可能返回 `'DRAFT'::character varying`，比对与回写统一走 `SqlStoredDefaultNormalizer`；类型别名对齐 `character varying`↔`varchar`、`integer`↔`int`、`numeric`↔`decimal`。
+- **增量成对**：结构变更必须同时提交 `db/mysql/migration` 与 `db/postgresql/migration` 同号脚本；`node forge-server/scripts/db/check-pg-migration-pairs.mjs`。
+- **flowRelatedVisible**：勿把非数字 / 非本表主键语义的 businessKey 塞进 `id(bigint) IN (...)`。
+- **门禁**：`pnpm db:check-mapper-dialect`（`scripts/check-mapper-dialect.py`）退出码 0 后再宣称 Mapper 方言适配完成。
+
+详单与实战索引见 `code-copilot/changes/postgresql-business-lowcode/pg-adaptation-issues.md` 与同目录 `spec.md`。
 
 ---
 

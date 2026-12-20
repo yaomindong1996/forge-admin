@@ -20,6 +20,7 @@ import com.mdframe.forge.plugin.ai.provider.support.AiProviderFailureDiagnostics
 import com.mdframe.forge.plugin.ai.provider.support.AiProviderSecretMasker;
 import com.mdframe.forge.plugin.ai.provider.support.AiSecretCrypto;
 import com.mdframe.forge.plugin.ai.provider.support.ProviderModelFetcher;
+import com.mdframe.forge.plugin.ai.provider.vo.AiProviderTypeCountVO;
 import com.mdframe.forge.plugin.ai.provider.vo.AiProviderVO;
 import com.mdframe.forge.plugin.ai.model.adapter.AiModelAdapterRegistry;
 import com.mdframe.forge.plugin.ai.model.adapter.AiEmbeddingModelAdapter;
@@ -84,6 +85,11 @@ public class AiProviderService extends ServiceImpl<AiProviderMapper, AiProvider>
                                           String providerName, String providerType, String status) {
         return baseMapper.selectProviderPage(
                 new Page<>(pageNum, pageSize), providerName, providerType, status);
+    }
+
+    public List<AiProviderTypeCountVO> countProviderTypes() {
+        List<AiProviderTypeCountVO> counts = baseMapper.selectProviderTypeCounts();
+        return counts == null ? List.of() : counts;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -196,8 +202,8 @@ public class AiProviderService extends ServiceImpl<AiProviderMapper, AiProvider>
         String model = resolveNonChatTestModel(provider, modelType, request);
         String baseUrl = AiProviderBaseUrlPolicy.normalizeAndValidate(
                 provider.getAdapterCode(), provider.getProviderType(), provider.getBaseUrl());
-        String apiKey = provider.getId() != null && aiSecretCrypto.isEncrypted(provider.getApiKey())
-                ? aiSecretCrypto.decrypt(provider.getApiKey()) : provider.getApiKey();
+        String apiKey = provider.getId() != null
+                ? aiSecretCrypto.resolvePlainSecret(provider.getApiKey()) : provider.getApiKey();
         try {
             String result = dispatchNonChatTest(type, model, baseUrl, apiKey);
             log.info("[AI供应商测试] 连接成功, providerId={}, adapterCode={}, modelType={}, model={}",
@@ -283,8 +289,7 @@ public class AiProviderService extends ServiceImpl<AiProviderMapper, AiProvider>
      */
     public List<ProviderModelFetcher.FetchedModel> fetchModels(Long providerId) {
         AiProvider provider = requireProvider(providerId);
-        String apiKey = aiSecretCrypto.isEncrypted(provider.getApiKey())
-                ? aiSecretCrypto.decrypt(provider.getApiKey()) : provider.getApiKey();
+        String apiKey = aiSecretCrypto.resolvePlainSecret(provider.getApiKey());
         return providerModelFetcher.fetch(provider.getBaseUrl(), apiKey);
     }
 

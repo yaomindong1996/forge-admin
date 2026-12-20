@@ -25,6 +25,7 @@
 
 import { bpmnTypeToNodeType, NODE_TYPE } from '../constants/node-types.js'
 import { markBranches } from './branch-parser.js'
+import { readEdgeLayout } from './edge-layout-xml.js'
 import { parseUserTaskConfig } from './user-task-parser.js'
 import {
   getAttr,
@@ -413,6 +414,7 @@ export function parseEdge(flowElement) {
     condition,
     isDefault: false, // Task 4 在 markBranches 中按网关 default 属性回填
     branchId: null, // Task 4 在 markBranches 中分配
+    ...readEdgeLayout(flowElement),
   }
 }
 

@@ -18,11 +18,16 @@ import com.mdframe.forge.plugin.generator.mapper.AiCrudExportTaskMapper;
 import com.mdframe.forge.plugin.generator.service.excel.DynamicCrudExcelColumn;
 import com.mdframe.forge.plugin.generator.service.excel.DynamicCrudExcelRow;
 import com.mdframe.forge.plugin.generator.service.excel.DynamicCrudExcelValueAdapter;
+import com.mdframe.forge.starter.core.context.LoginUserContextHolder;
+import com.mdframe.forge.starter.core.context.LoginUserSnapshot;
 import com.mdframe.forge.starter.core.domain.PageQuery;
 import com.mdframe.forge.starter.core.exception.BusinessException;
+import com.mdframe.forge.starter.core.session.LoginUser;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import com.mdframe.forge.starter.datascope.context.DataScopeContext;
+import com.mdframe.forge.starter.datascope.model.FieldAclDecision;
 import com.mdframe.forge.starter.datascope.service.IDataScopeService;
+import com.mdframe.forge.starter.datascope.service.IFieldPermissionService;
 import com.mdframe.forge.starter.excel.core.ExcelImportTemplateWriter;
 import com.mdframe.forge.starter.excel.model.ExcelColumnConfig;
 import com.mdframe.forge.starter.excel.spi.ExcelConfigProvider;
@@ -83,6 +88,7 @@ public class DynamicCrudExcelService {
     private final AiCrudExportTaskMapper exportTaskMapper;
     private final FileManager fileManager;
     private final IDataScopeService dataScopeService;
+    private final ObjectProvider<IFieldPermissionService> fieldPermissionService;
 
     public DynamicCrudExportResult exportExcel(String configKey, DynamicCrudQuery query, HttpServletResponse response) {
         AiCrudConfig config = dynamicCrudService.getRuntimeConfig(configKey);
@@ -92,15 +98,19 @@ public class DynamicCrudExcelService {
         }
 
         int threshold = readPositiveIntConfig(CONFIG_ASYNC_THRESHOLD, DEFAULT_ASYNC_THRESHOLD, 1, 1_000_000);
-        DataScopeContext dataScopeContext = captureDataScopeContext();
+        DataScopeContext dataScopeContext = captureDataScopeContext(config);
         long totalCount = dynamicCrudService.countExportRows(configKey, query, dataScopeContext);
         if (totalCount > threshold) {
+            LoginUser actor = SessionHelper.getLoginUser();
+            if (actor == null || actor.getUserId() == null || actor.getTenantId() == null) {
+                throw new BusinessException(401, "请重新登录后导出");
+            }
             int batchSize = readPositiveIntConfig(CONFIG_BATCH_SIZE, DEFAULT_EXPORT_BATCH_SIZE, 100, 5000);
             int keepHours = readPositiveIntConfig(CONFIG_FILE_KEEP_HOURS, DEFAULT_FILE_KEEP_HOURS, 1, 720);
             AiCrudExportTask task = createExportTask(config, query, totalCount, keepHours);
             ExportExecutionContext context = new ExportExecutionContext(
                     task.getId(), resolveTenantId(), SessionHelper.getUserId(), SessionHelper.getMainOrgId(),
-                    dataScopeContext, totalCount, batchSize, keepHours);
+                    dataScopeContext, LoginUserSnapshot.copy(actor), totalCount, batchSize, keepHours);
             asyncExportWorker.getObject().executeAsync(task.getId(), configKey, query, context);
             return DynamicCrudExportResult.async(task.getId(), totalCount, threshold);
         }
@@ -146,8 +156,10 @@ public class DynamicCrudExcelService {
                                 String configKey,
                                 DynamicCrudQuery query,
                                 ExportExecutionContext context) {
-        TenantContextHolder.executeWithTenant(context.tenantId(), () ->
-                doExecuteAsyncExportTask(taskId, configKey, query, context));
+        try (var scope = LoginUserContextHolder.open(context.actor())) {
+            TenantContextHolder.executeWithTenant(context.tenantId(), () ->
+                    doExecuteAsyncExportTask(taskId, configKey, query, context));
+        }
     }
 
     private void doExecuteAsyncExportTask(Long taskId,
@@ -319,6 +331,17 @@ public class DynamicCrudExcelService {
     }
 
     private List<DynamicCrudExcelColumn> resolveExportColumns(AiCrudConfig config) {
+        IFieldPermissionService service = fieldPermissionService.getIfAvailable();
+        FieldAclDecision decision = service != null && StringUtils.isNotBlank(config.getConfigKey())
+                ? service.resolve(config.getConfigKey()) : FieldAclDecision.empty();
+        return resolveExportColumns(config, decision);
+    }
+
+    public boolean hasExportableColumns(AiCrudConfig config, FieldAclDecision decision) {
+        return !resolveExportColumns(config, decision).isEmpty();
+    }
+
+    private List<DynamicCrudExcelColumn> resolveExportColumns(AiCrudConfig config, FieldAclDecision decision) {
         JsonNode schema = readArray(config.getColumnsSchema(), "columnsSchema");
         Map<String, TransMeta> transConfig = readTransConfig(config.getTransConfig());
         Map<String, String> modelDataTypes = readModelDataTypes(config.getModelSchema());
@@ -337,7 +360,25 @@ public class DynamicCrudExcelService {
             meta.setTargetField(resolveTargetField(field, node, transConfig));
             columns.add(meta);
         }
-        return applyExportColumnConfig(config, columns);
+        return applyFieldAclExportColumns(applyExportColumnConfig(config, columns), decision);
+    }
+
+    private List<DynamicCrudExcelColumn> applyFieldAclExportColumns(List<DynamicCrudExcelColumn> columns,
+                                                                    FieldAclDecision decision) {
+        List<DynamicCrudExcelColumn> filtered = new ArrayList<>();
+        for (DynamicCrudExcelColumn column : columns) {
+            if (column == null || StringUtils.isBlank(column.getField())) {
+                continue;
+            }
+            if (decision.isHidden(column.getField())) {
+                continue;
+            }
+            if (decision.isMasked(column.getField())) {
+                column.setTargetField(null);
+            }
+            filtered.add(column);
+        }
+        return filtered;
     }
 
     private List<DynamicCrudExcelColumn> resolveImportColumns(AiCrudConfig config) {
@@ -616,9 +657,11 @@ public class DynamicCrudExcelService {
         }
     }
 
-    private DataScopeContext captureDataScopeContext() {
+    private DataScopeContext captureDataScopeContext(AiCrudConfig config) {
         try {
-            return dataScopeService.getCurrentUserDataScope();
+            String module = DynamicDataScopeService.roleScopeModule(config);
+            return module == null ? dataScopeService.getCurrentUserDataScope()
+                    : dataScopeService.getCurrentUserDataScope(module);
         } catch (Exception e) {
             log.warn("[DynamicCrudExcelService] 捕获数据权限上下文失败，将由查询链路按当前上下文处理", e);
             return null;
@@ -798,6 +841,7 @@ public class DynamicCrudExcelService {
                                          Long userId,
                                          Long createDept,
                                          DataScopeContext dataScopeContext,
+                                         LoginUser actor,
                                          long totalCount,
                                          int batchSize,
                                          int keepHours) {

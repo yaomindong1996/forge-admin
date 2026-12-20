@@ -69,6 +69,19 @@
         <div class="loading" aria-hidden="true"></div>
       </div>
     </div>
+    <script>
+      (function () {
+        try {
+          if (!window.__FORGE_EARLY_CRYPTO_CONFIG__) {
+            window.__FORGE_EARLY_CRYPTO_CONFIG__ = fetch('/api/crypto/config', {
+              cache: 'no-store',
+              credentials: 'same-origin',
+              headers: { Accept: 'application/json' },
+            })
+          }
+        } catch (e) {}
+      })()
+    </script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

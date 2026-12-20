@@ -4,6 +4,11 @@ import { businessObjectDesigner, businessObjectRuntimeInfo } from '@/api/busines
 import { buildRuntimeCrudProps } from '@/components/lowcode-builder/shared/runtime-crud-props'
 import { normalizeObjectDesignerFieldCatalog } from '../in-app-builder/page-form-object-promotion'
 
+export function isUnavailableRuntimeDraft(error) {
+  const message = String(error?.message || error?.msg || '')
+  return ['尚未发布', '无业务对象设计', '不能预览设计草稿'].some(reason => message.includes(reason))
+}
+
 /**
  * 页面区块运行时 CRUD 配置的加载与缓存。
  *
@@ -46,9 +51,7 @@ export function useRuntimeCrudConfig({ application, workspaceEntries, pageId, ca
           return { config, designPreview: true }
         }
         catch (error) {
-          const message = String(error?.message || error?.msg || '')
-          // 草稿预览因未发布/无权限失败时，再打正式配置只会重复报「尚未发布」
-          if (message.includes('尚未发布') || message.includes('无业务对象设计') || message.includes('不能预览设计草稿'))
+          if (isUnavailableRuntimeDraft(error))
             throw error
           const config = (await crudConfigRender(configKey, false, options)).data
           return { config, designPreview: false }

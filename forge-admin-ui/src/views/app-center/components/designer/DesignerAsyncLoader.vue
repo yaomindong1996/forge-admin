@@ -1,11 +1,16 @@
 <template>
   <div class="designer-async-loader" :class="{ 'is-overlay': overlay }" role="status" aria-live="polite">
-    <div class="loader-copy">
-      <strong>{{ title }}</strong>
-      <span>{{ description }}</span>
-    </div>
-    <div class="loader-track">
-      <span class="loader-segment" />
+    <div class="loader-panel">
+      <div class="loader-glyph" aria-hidden="true">
+        <i class="i-lucide:workflow" />
+      </div>
+      <div class="loader-copy">
+        <strong>{{ title }}</strong>
+        <span>{{ description }}</span>
+      </div>
+      <div class="loader-track">
+        <span class="loader-segment" />
+      </div>
     </div>
   </div>
 </template>
@@ -29,19 +34,56 @@ defineProps({
 
 <style scoped>
 .designer-async-loader {
-  display: grid;
-  gap: 12px;
+  display: flex;
+  justify-content: center;
   width: min(360px, 100%);
   margin: 56px auto;
-  padding: 14px 16px;
-  border: 1px solid var(--border-light);
-  border-radius: 6px;
-  background: var(--bg-primary);
 }
 
 .designer-async-loader.is-overlay {
-  width: min(400px, calc(100% - 40px));
+  /* 占满父级（全屏设计器壳），避免被 flex stretch 成竖条手机框 */
+  flex: 1 1 auto;
+  align-self: stretch;
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+  align-items: center;
+  padding: 24px 16px;
+  background: var(--bg-secondary, #f6f8fb);
+}
+
+.loader-panel {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  background: var(--bg-primary, #fff);
+}
+
+.designer-async-loader.is-overlay .loader-panel {
+  width: min(300px, 100%);
+  padding: 28px 22px 22px;
+  border-radius: 8px;
+  text-align: center;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+
+.loader-glyph {
+  display: none;
+}
+
+.designer-async-loader.is-overlay .loader-glyph {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
   margin: 0 auto;
+  border-radius: 12px;
+  color: var(--primary-color, #2563eb);
+  background: color-mix(in srgb, var(--primary-color, #2563eb) 10%, #fff);
+  font-size: 22px;
 }
 
 .loader-copy {
@@ -50,11 +92,21 @@ defineProps({
   min-width: 0;
 }
 
+.designer-async-loader.is-overlay .loader-copy {
+  gap: 6px;
+  justify-items: center;
+}
+
 .loader-copy strong {
-  color: #18181b;
+  color: var(--text-primary, #18181b);
   font-size: 13px;
   font-weight: 600;
   line-height: 20px;
+}
+
+.designer-async-loader.is-overlay .loader-copy strong {
+  font-size: 15px;
+  line-height: 22px;
 }
 
 .loader-copy span {
@@ -63,12 +115,22 @@ defineProps({
   line-height: 18px;
 }
 
+.designer-async-loader.is-overlay .loader-copy span {
+  max-width: 24em;
+}
+
 .loader-track {
   position: relative;
   height: 3px;
   overflow: hidden;
   border-radius: 999px;
-  background: var(--bg-tertiary);
+  background: var(--bg-tertiary, #eef2f7);
+}
+
+.designer-async-loader.is-overlay .loader-track {
+  width: 72%;
+  margin: 4px auto 0;
+  height: 4px;
 }
 
 .loader-segment {
@@ -78,7 +140,7 @@ defineProps({
   height: 100%;
   width: 40%;
   border-radius: inherit;
-  background: #2563eb;
+  background: var(--primary-color, #2563eb);
   animation: loader-slide 1.4s ease-in-out infinite;
 }
 

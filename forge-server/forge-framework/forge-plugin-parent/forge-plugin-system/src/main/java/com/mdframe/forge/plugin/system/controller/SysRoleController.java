@@ -126,8 +126,8 @@ public class SysRoleController {
      * 保存角色默认及业务模块数据范围。
      */
     @PostMapping("/{roleId}/dataScopes")
-    public RespInfo<RoleDataScopeSettingsVO> saveRoleDataScopes(@PathVariable Long roleId,
-                                                                @RequestBody RoleDataScopeSettingsDTO settings) {
+    public RespInfo<RoleDataScopeSettingsVO> saveRoleDataScopes(
+            @PathVariable Long roleId, @jakarta.validation.Valid @RequestBody RoleDataScopeSettingsDTO settings) {
         boolean result = roleService.saveRoleDataScopeSettings(roleId, settings);
         return result ? RespInfo.success(roleService.getRoleDataScopeSettings(roleId)) : RespInfo.error("保存数据权限失败");
     }

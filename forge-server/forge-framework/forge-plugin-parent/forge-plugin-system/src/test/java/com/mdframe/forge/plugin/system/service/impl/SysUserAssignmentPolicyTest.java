@@ -12,10 +12,12 @@ import com.mdframe.forge.plugin.system.mapper.SysRoleOrgMapper;
 import com.mdframe.forge.plugin.system.mapper.SysUserMapper;
 import com.mdframe.forge.plugin.system.mapper.SysUserOrgMapper;
 import com.mdframe.forge.plugin.system.mapper.SysUserTenantMapper;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -26,6 +28,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class SysUserAssignmentPolicyTest {
+
+    @BeforeAll
+    static void initializeMybatisMetadata() {
+        ResourceFeatureTestSupport.initializeMetadata(SysRole.class, SysUserTenant.class);
+    }
 
     private final SysUserMapper userMapper = mock(SysUserMapper.class);
     private final SysUserTenantMapper userTenantMapper = mock(SysUserTenantMapper.class);
@@ -65,6 +72,33 @@ class SysUserAssignmentPolicyTest {
 
         assertTrue(error.getMessage().contains("采购主管"));
         assertTrue(error.getMessage().contains("租户管理员"));
+
+        role.setDataScope(6);
+        RuntimeException legacyError = assertThrows(RuntimeException.class,
+            () -> policy.validateRoleDataScopeForTarget(List.of(20L), 2L, 10L));
+        assertTrue(legacyError.getMessage().contains("本租户数据"));
+    }
+
+    @Test
+    void tenantAdministratorCanBindTenantWideRoleButCannotBindAllDataRole() {
+        SysUser user = new SysUser();
+        user.setUserType(SystemConstants.UserType.NORMAL_USER);
+        when(userMapper.selectById(2L)).thenReturn(user);
+        SysUserTenant member = new SysUserTenant();
+        member.setMemberType(SystemConstants.UserType.TENANT_ADMIN);
+        when(userTenantMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(member);
+        SysRole role = new SysRole();
+        role.setId(20L);
+        role.setRoleName("租户管理员");
+        role.setDataScope(SystemConstants.RoleDataScope.TENANT);
+        when(roleMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(role));
+
+        assertDoesNotThrow(() -> policy.validateRoleDataScopeForTarget(List.of(20L), 2L, 10L));
+
+        role.setDataScope(SystemConstants.RoleDataScope.ALL);
+        RuntimeException error = assertThrows(RuntimeException.class,
+            () -> policy.validateRoleDataScopeForTarget(List.of(20L), 2L, 10L));
+        assertTrue(error.getMessage().contains("仅系统管理员类型的用户可绑定"));
     }
 
     @Test

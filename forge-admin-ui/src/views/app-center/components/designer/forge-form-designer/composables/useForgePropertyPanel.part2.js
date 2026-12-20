@@ -3,7 +3,11 @@ import { NTag } from 'naive-ui'
 import { computed, h, ref, watch } from 'vue'
 import { businessObjectDesigner, businessObjectList, codeRuleList, previewCodeRule } from '@/api/business-app'
 import { serializeSelectionValues } from '@/components/ai-form/selection-multi-value'
-import { resolveStorageTypeFromOptionValueMeta } from '@/components/ai-form/option-source-runtime'
+import {
+  createDefaultTreeOptionSourcePatch,
+  DEFAULT_TREE_OPTION_PAGE_SIZE,
+  resolveStorageTypeFromOptionValueMeta,
+} from '@/components/ai-form/option-source-runtime'
 import IconRenderer from '@/components/IconRenderer.vue'
 import { getValidationPreset } from '@/utils/validation-presets'
 import { FIELD_COMPONENT_DEFAULTS as componentFieldDefaults } from '../../form-first/fieldComponentCatalog'

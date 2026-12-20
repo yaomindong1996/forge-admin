@@ -37,6 +37,10 @@ public interface ApplicationPermissionAdapter {
 
     record RoleGrant(RoleInfo role,
                      Set<Long> resourceIds,
-                     Map<String, Integer> moduleScopes) {
+                     Map<String, Integer> moduleScopes,
+                     boolean customOrgSelection) {
+        public RoleGrant(RoleInfo role, Set<Long> resourceIds, Map<String, Integer> moduleScopes) {
+            this(role, resourceIds, moduleScopes, false);
+        }
     }
 }

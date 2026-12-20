@@ -24,7 +24,7 @@ import {
   resolveSelectedFieldRefs,
 } from '../fieldDrawerConfig'
 import { cloneSchema, createDefaultField } from '@/components/lowcode-builder/model/model-schema'
-import { useListDesignerStore } from '@/store'
+import { useListDesignerStore } from '@/store/modules/designer/listDesigner'
 import {
   buildGridSyncModelSchema,
   createDefaultBlockStyle,
@@ -45,7 +45,15 @@ import {
 } from '../page-schema'
 
 import { PAGE_FORM_ASSET_OPTIONS_KEY, provideListPageDesignerApi } from '../listPageDesignerContext'
+import { normalizeBuiltinRowActions } from '../builtin-row-actions'
 import { resolveEffectiveFormOpenMode, resolveEffectiveModalType } from '../runtime-crud-block-props'
+import {
+  LIST_PAGE_NEST_MAX_DEPTH,
+  NESTED_CONTAINER_BLOCK_TYPES,
+  canNestContainerInto,
+  filterChildBlockTypes,
+  isTopLevelBlockId as isTopLevelBlockIdInTree,
+} from '../listPageNestingPolicy.js'
 import {
   alignSearchSchemaWithLeftTree,
   findTreePanelProps,
@@ -669,6 +677,13 @@ const customActionList = computed(() => normalizeCustomActionList(
 ))
 const toolbarCustomActions = computed(() => customActionList.value.filter(action => (action.position || 'toolbar') === 'toolbar'))
 const rowCustomActions = computed(() => customActionList.value.filter(action => (action.position || 'row') === 'row'))
+const builtinRowActionList = computed(() => normalizeBuiltinRowActions(
+  selectedBlock.value?.props?.builtinRowActions
+  || (externalCustomActionsEnabled.value ? props.builtinRowActions : null)
+  || [],
+  { treeRuntime: selectedBlock.value?.props?.enableTreeAddChild === true },
+))
+const rowOperationActions = computed(() => [...builtinRowActionList.value, ...rowCustomActions.value])
 const activeAction = computed(() => customActionList.value[activeActionIndex.value] || null)
 const apiConfigs = ref([])
 const apiConfigLoading = ref(false)
@@ -876,24 +891,25 @@ const rowFieldOptions = computed(() => props.fields
     value: field.field,
   })))
 const runtimeRuleFieldOptions = computed(() => rowFieldOptions.value)
-const NESTED_CONTAINER_BLOCK_TYPES = ['card', 'panel-box', 'tabs', 'grid-layout', 'box-layout']
 
-/** 容器嵌套保护：画布 > 容器 > 容器，最多两层（嵌套容器内不可再放入容器） */
+/** 容器嵌套保护：画布 > 容器…最多四层（maxDepth=4） */
 function isTopLevelBlockId(id = '') {
-  return (blocks.value || []).some(block => block?.id === id)
+  return isTopLevelBlockIdInTree(blocks.value, id)
 }
 
-const childBlockTypeOptions = computed(() => {
-  const allowContainer = isTopLevelBlockId(selectedBlock.value?.id)
-  return listPageBlockCatalog
-    .filter(item => !item.unique && !item.hidden)
-    .filter(item => allowContainer || !NESTED_CONTAINER_BLOCK_TYPES.includes(item.blockType))
-    .filter(item => !item.onlyFor || item.onlyFor.includes(props.layoutType))
-    .map(item => ({
-      label: `${item.title}（${item.blockType}）`,
-      value: item.blockType,
-    }))
-})
+function canNestContainerIntoSelection(containerId = '') {
+  return canNestContainerInto(blocks.value, containerId, LIST_PAGE_NEST_MAX_DEPTH)
+}
+
+const childBlockTypeOptions = computed(() => filterChildBlockTypes(listPageBlockCatalog, {
+  selectedBlockId: selectedBlock.value?.id || '',
+  blocks: blocks.value,
+  layoutType: props.layoutType,
+  maxDepth: LIST_PAGE_NEST_MAX_DEPTH,
+}).map(item => ({
+  label: `${item.title}（${item.blockType}）`,
+  value: item.blockType,
+})))
 const tabPaneOptions = computed(() => (selectedBlock.value?.props?.tabs || []).map(tab => ({
   label: tab.title || tab.key,
   value: tab.key,
@@ -1634,6 +1650,8 @@ __impl.hydrateInitialState = hydrateInitialState
     externalCustomActionsEnabled,
     customActionList,
     toolbarCustomActions,
+    builtinRowActionList,
+    rowOperationActions,
     rowCustomActions,
     activeAction,
     apiConfigs,
@@ -1666,6 +1684,7 @@ __impl.hydrateInitialState = hydrateInitialState
     runtimeRuleFieldOptions,
     NESTED_CONTAINER_BLOCK_TYPES,
     isTopLevelBlockId,
+    canNestContainerIntoSelection,
     childBlockTypeOptions,
     tabPaneOptions,
     activeTabChildren,

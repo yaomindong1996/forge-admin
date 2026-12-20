@@ -154,6 +154,17 @@
         LIMIT 1
     </select>
 
+    <select id="selectFieldAclTargets" resultMap="BaseResultMap">
+        SELECT config_key, menu_name, object_name, app_name, table_comment
+        FROM ai_crud_config
+        WHERE tenant_id = #{tenantId}
+          AND mode = 'CONFIG'
+          AND status = '0'
+          AND (build_mode IS NULL OR build_mode &lt;&gt; 'LOWCODE' OR publish_status = 'PUBLISHED')
+          AND del_flag = '0'
+        ORDER BY config_key
+    </select>
+
     <select id="selectPublishedByObjectCode" resultMap="BaseResultMap">
         SELECT
         <include refid="Base_Columns"/>

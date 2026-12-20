@@ -6,21 +6,21 @@
       :checked-keys="checkedKeys"
       :loading="loading"
       :global-batch-options="globalBatchOptions"
-      @update:selected-key="activeNavigationKey = $event"
+      @update:selected-key="selectNavigation"
       @update:checked-keys="emit('update:checkedKeys', $event)"
       @global-action="handleGlobalBatchSelect"
     />
 
     <main class="permission-main">
-      <div class="permission-main-toolbar">
+      <div class="permission-main-toolbar" :class="{ 'is-page-focused': !showFunctionActions }">
         <div class="toolbar-title">
           <strong>{{ activeNavigationNode?.label || '业务权限' }}</strong>
-          <span>{{ selectedActionCount }} / {{ totalActionCount }} 个功能点已授权</span>
+          <span v-if="showFunctionActions">{{ selectedActionCount }} / {{ totalActionCount }} 个功能点已授权</span>
         </div>
 
         <div class="toolbar-controls">
           <div
-            v-if="linkPageAndActions"
+            v-if="showFunctionActions && linkPageAndActions"
             class="cascade-switch"
             title="开启后，勾选菜单会自动全选下方操作，取消菜单会清空下方操作"
           >
@@ -28,14 +28,14 @@
             <span>{{ cascadeEnabled ? '父子联动开' : '父子联动关' }}</span>
           </div>
 
-          <div v-else class="cascade-switch is-independent" title="页面入口和功能权限分别授权">
+          <div v-else-if="showFunctionActions" class="cascade-switch is-independent" title="页面入口和功能权限分别授权">
             <i class="i-material-symbols:call-split" aria-hidden="true" />
             <span>入口与功能独立授权</span>
           </div>
 
-          <div class="toolbar-divider" />
+          <div v-if="showFunctionActions" class="toolbar-divider" />
 
-          <div class="collapse-pill-control" role="group" aria-label="展开折叠控制">
+          <div v-if="!focusedPage && activePages.length" class="collapse-pill-control" role="group" aria-label="展开折叠控制">
             <button type="button" :disabled="activeDetailPages.length === 0" @click="toggleCollapseAll(false)">
               <i class="i-material-symbols:unfold-more" aria-hidden="true" />
               展开
@@ -46,13 +46,13 @@
             </button>
           </div>
 
-          <div class="toolbar-divider" />
+          <div v-if="!focusedPage && activePages.length" class="toolbar-divider" />
 
-          <div class="batch-pill-control" role="group" aria-label="当前目录批量授权">
+          <div v-if="showFunctionActions" class="batch-pill-control" role="group" aria-label="当前目录批量授权">
             <button
               type="button"
               :disabled="moduleSelectAllDisabled"
-              title="勾选当前菜单目录的全部入口和功能权限；跨目录批量请用左侧「全局授权」"
+              title="勾选当前目录的全部入口和功能权限。跨目录操作请使用左侧的批量授权。"
               @click="selectAllInActiveModule()"
             >
               <i class="i-material-symbols:done-all" aria-hidden="true" />
@@ -69,46 +69,21 @@
             </button>
           </div>
 
-          <div class="toolbar-divider" />
+          <div v-if="showFunctionActions" class="toolbar-divider" />
 
-          <n-dropdown
-            v-if="defaultScopeEditable"
-            trigger="click"
-            placement="bottom-end"
-            :options="defaultScopeDropdownOptions"
-            :disabled="dataScopeLoading"
+          <RoleDefaultDataScope
+            :value="dataScopeSettings.defaultDataScope"
+            :options="dataScopeOptions"
+            :labels="scopeLabels"
+            :editable="defaultScopeEditable"
+            :loading="dataScopeLoading"
+            :organization-settings="dataScopeSettings"
             @select="updateDefaultScope"
-          >
-            <button
-              type="button"
-              class="default-scope-button"
-              :disabled="dataScopeLoading"
-              title="页面选择跟随角色默认时，会使用这里的角色默认数据范围"
-              aria-label="角色默认数据范围"
-            >
-              <span class="default-scope-copy">
-                <span class="default-scope-eyebrow">角色默认：</span>
-                <strong>
-                  <i :class="scopeIconClass(dataScopeSettings.defaultDataScope)" aria-hidden="true" />
-                  {{ currentDefaultScopeLabel }}
-                </strong>
-              </span>
-              <i class="i-material-symbols:keyboard-arrow-down default-scope-chevron" aria-hidden="true" />
-            </button>
-          </n-dropdown>
-
-          <div v-else class="default-scope-button is-readonly" title="应用工作台不修改角色的全局默认数据范围">
-            <span class="default-scope-copy">
-              <span class="default-scope-eyebrow">角色默认：</span>
-              <strong>
-                <i :class="scopeIconClass(dataScopeSettings.defaultDataScope)" aria-hidden="true" />
-                {{ currentDefaultScopeLabel }}
-              </strong>
-            </span>
-            <i class="i-material-symbols:lock-outline default-scope-lock" aria-hidden="true" />
-          </div>
+            @apply-organizations="updateCustomOrganizations"
+          />
 
           <n-dropdown
+            v-if="showFunctionActions"
             trigger="click"
             placement="bottom-end"
             :options="moduleBatchOptions"
@@ -119,7 +94,7 @@
                 <i class="i-material-symbols:rule-settings" />
               </template>
               <span>当前模块操作</span>
-              <i class="i-material-symbols:keyboard-arrow-down batch-menu-chevron" aria-hidden="true" />
+              <i class="batch-menu-chevron i-material-symbols:keyboard-arrow-down" aria-hidden="true" />
             </n-button>
           </n-dropdown>
         </div>
@@ -185,16 +160,20 @@
           </section>
         </div>
 
-        <div v-else class="page-card-list" role="region" aria-label="页面权限配置">
+        <div v-else class="page-card-list" :class="{ 'is-page-focused': focusedPage }" role="region" aria-label="页面权限配置">
+          <NAlert v-if="activePages.length && focusPending && !fieldsCatalogLoading" type="info" :show-icon="false" class="permission-focus-hint">
+            当前客户端未找到该业务页面。可切换客户端或在左侧选择页面。
+          </NAlert>
           <section
             v-for="page in activePages"
             :key="page.key"
             class="permission-page-card"
+            :class="{ 'is-page-focused': focusedPage }"
           >
             <header class="page-card-header" :class="{ 'is-compact': !page.hasDetails }">
               <div class="page-card-title">
                 <button
-                  v-if="page.hasDetails"
+                  v-if="page.hasDetails && !focusedPage"
                   type="button"
                   class="collapse-button"
                   :aria-expanded="!isCollapsed(page.key)"
@@ -209,13 +188,13 @@
                   :indeterminate="isPagePartiallyChecked(page)"
                   @update:checked="checked => togglePageAccess(page, checked)"
                 >
-                  <span class="page-name">{{ page.name }}</span>
+                  <span class="page-name">{{ focusedPage ? '访问页面' : page.name }}</span>
                 </n-checkbox>
 
                 <span v-else class="page-name">{{ page.name }}</span>
 
                 <span
-                  v-if="page.accessItem && !page.hideAccessTag"
+                  v-if="page.accessItem && !page.hideAccessTag && (!focusedPage || page.navigationHidden)"
                   class="page-entry-tag"
                   :class="{ 'is-hidden': page.navigationHidden }"
                   :title="page.navigationHidden ? '该菜单不会显示在用户导航中，但权限资源仍可单独授权' : '该资源会作为用户导航中的页面入口'"
@@ -235,7 +214,7 @@
                 </span>
               </div>
 
-              <div class="page-card-actions">
+              <div v-if="showFunctionActions" class="page-card-actions">
                 <span v-if="page.actionItems.length" class="page-action-count">
                   已选功能 <strong>{{ selectedActionCountInPage(page) }}</strong> / {{ configurableActions(page).length }}
                 </span>
@@ -287,54 +266,54 @@
               </div>
             </header>
 
+            <template v-if="focusedPage">
+              <NTabs
+                type="line"
+                size="small"
+                class="permission-detail-tabs"
+                :value="activePageTab"
+                @update:value="selectPageTab"
+              >
+                <NTab name="functions">
+                  功能权限
+                </NTab>
+                <NTab name="scope">
+                  数据范围
+                </NTab>
+                <NTab name="fields">
+                  字段权限
+                </NTab>
+              </NTabs>
+              <div v-if="activePageTab === 'fields'" class="permission-scope-summary">
+                <span>本页角色范围</span>
+                <strong>{{ activeScopeLabel }}</strong>
+                <span v-if="page.dataScopeModule" class="permission-scope-source">
+                  {{ page.dataScopeModule.dataScope == null ? '继承角色默认' : '页面覆盖' }}
+                </span>
+                <n-button text size="small" @click="selectPageTab('scope')">
+                  查看数据范围
+                </n-button>
+              </div>
+            </template>
+
             <div
-              v-if="page.hasDetails"
-              v-show="!isCollapsed(page.key)"
+              v-if="page.hasDetails && (!focusedPage || activePageTab !== 'fields')"
+              v-show="focusedPage || !isCollapsed(page.key)"
               class="page-card-body"
-              :class="{ 'is-single': !page.showDataScopePanel || !page.showFunctionPanel }"
+              :class="{ 'is-single': focusedPage || !page.showDataScopePanel || !page.showFunctionPanel }"
             >
-              <section v-if="page.showDataScopePanel" class="data-scope-panel" aria-label="数据权限范围">
-                <div class="section-heading">
-                  <i class="i-material-symbols:database" aria-hidden="true" />
-                  <span>数据权限范围</span>
-                  <small>该页面能看哪些数据</small>
-                </div>
+              <RolePageDataScope
+                v-if="page.showDataScopePanel && (!focusedPage || activePageTab === 'scope')"
+                :page="page"
+                :options="dataScopeOptions"
+                :labels="scopeLabels"
+                :default-scope="dataScopeSettings.defaultDataScope"
+                :custom-organizations-configured="hasCustomOrganizations"
+                @select="value => updateModuleScope(page.dataScopeModule.moduleCode, value)"
+                @configure="emit('auxAction', page.auxActionPayload)"
+              />
 
-                <div v-if="page.dataScopeModule" class="scope-option-grid">
-                  <button
-                    v-for="option in pageScopeOptions"
-                    :key="String(option.value)"
-                    type="button"
-                    class="scope-option"
-                    :class="{ 'is-selected': isScopeSelected(page.dataScopeModule, option.value) }"
-                    @click="updateModuleScope(page.dataScopeModule.moduleCode, option.value)"
-                  >
-                    <span class="scope-radio">
-                      <span />
-                    </span>
-                    <i :class="scopeIconClass(option.value)" aria-hidden="true" />
-                    <span>{{ option.label }}</span>
-                  </button>
-                </div>
-                <p v-if="showsFlowRelatedHint(page.dataScopeModule)" class="flow-related-hint">
-                  此对象已开启流程经手可见：除上面范围外，还能看到自己发起、审批、被抄送的单据（只读）。待办仍在流程工作台处理。
-                </p>
-
-                <div v-else class="scope-unavailable is-warning">
-                  <span>{{ page.dataScopeUnavailableText || '当前页面未接入数据权限配置' }}</span>
-                  <n-button
-                    v-if="page.auxActionLabel"
-                    text
-                    type="primary"
-                    size="small"
-                    @click="emit('auxAction', page.auxActionPayload)"
-                  >
-                    {{ page.auxActionLabel }}
-                  </n-button>
-                </div>
-              </section>
-
-              <section v-if="page.showFunctionPanel" class="function-panel" aria-label="业务功能权限">
+              <section v-if="page.showFunctionPanel && (!focusedPage || activePageTab === 'functions')" class="function-panel" aria-label="业务功能权限">
                 <div class="section-heading">
                   <i class="i-material-symbols:tune" aria-hidden="true" />
                   <span>业务功能权限</span>
@@ -391,12 +370,33 @@
                 />
               </section>
             </div>
+            <div v-if="focusedPage && fieldsVisited" v-show="activePageTab === 'fields'" class="permission-field-workspace">
+              <FieldPermissionPanel
+                v-if="activeFieldTarget && !fieldsUnavailable"
+                :ref="setFieldEditor"
+                :role="role"
+                :target="activeFieldTarget"
+              />
+              <n-skeleton v-else-if="fieldsCatalogLoading" text :repeat="4" />
+              <RoleAuthorizationEmpty
+                v-else
+                scene="fields"
+                :title="fieldsUnavailable || fieldsCatalogError || '当前页面待接入字段权限'"
+                :description="fieldsUnavailable || fieldsCatalogError ? '' : '接入后可按角色设置字段查看、编辑和脱敏权限。'"
+              >
+                <template v-if="fieldsCatalogError" #extra>
+                  <n-button size="small" @click="loadFieldTargets">
+                    重试
+                  </n-button>
+                </template>
+              </RoleAuthorizationEmpty>
+            </div>
           </section>
 
-          <n-empty
+          <RoleAuthorizationEmpty
             v-if="!loading && activePages.length === 0"
-            description="当前模块暂无可配置页面或功能"
-            size="small"
+            scene="navigation"
+            :title="activeNavigationNode ? '当前目录暂无可配置页面' : '当前客户端暂无可配置页面'"
             class="workspace-empty"
           />
         </div>
@@ -406,7 +406,11 @@
 </template>
 
 <script setup>
-import { computed, h, ref, watch } from 'vue'
+import { NAlert, NTab, NTabs } from 'naive-ui'
+import { computed, h, ref, toRef, watch } from 'vue'
+import { ROLE_DATA_SCOPE, roleDataScopeLabel } from '../role-data-scope'
+import FieldPermissionPanel from './FieldPermissionPanel.vue'
+import { resolveRoleFieldTarget } from './role-permission-field-target'
 import {
   buildPermissionNavigationTree,
   buildWorkspaceModules,
@@ -416,11 +420,17 @@ import {
   permissionSections,
   uniqueIds,
 } from './role-permission-model'
+import RoleAuthorizationEmpty from './RoleAuthorizationEmpty.vue'
+import RoleDefaultDataScope from './RoleDefaultDataScope.vue'
+import RolePageDataScope from './RolePageDataScope.vue'
 import RolePermissionNavigation from './RolePermissionNavigation.vue'
+import { useRolePermissionFields } from './useRolePermissionFields'
 
 defineOptions({ name: 'RolePermissionSettings' })
 
 const props = defineProps({
+  role: { type: Object, default: null },
+  initialFocus: { type: Object, default: null },
   resourceTree: {
     type: Array,
     default: () => [],
@@ -439,9 +449,13 @@ const props = defineProps({
   },
   dataScopeSettings: {
     type: Object,
-    default: () => ({ defaultDataScope: 5, modules: [] }),
+    default: () => ({ defaultDataScope: null, modules: [] }),
   },
   dataScopeOptions: {
+    type: Array,
+    default: () => [],
+  },
+  dataScopeLabels: {
     type: Array,
     default: () => [],
   },
@@ -462,8 +476,10 @@ const props = defineProps({
 
 const emit = defineEmits(['update:checkedKeys', 'update:dataScopeSettings', 'auxAction'])
 
-const INHERIT_SCOPE = '__inherit__'
 const activeNavigationKey = ref('')
+const activePageTab = ref('functions')
+const fieldsVisited = ref(false)
+const focusPending = ref(Boolean(props.initialFocus))
 const cascadeEnabled = ref(true)
 const collapsedPageKeys = ref(new Set())
 
@@ -491,25 +507,36 @@ const activePages = computed(() => {
   return collectPermissionNavigationPages(activeNavigationNode.value, modulesByKey.value)
 })
 const activeDetailPages = computed(() => activePages.value.filter(page => page.hasDetails))
-const pageScopeOptions = computed(() => [
-  {
-    label: `跟随角色默认（当前${dataScopeOptionText(props.dataScopeSettings.defaultDataScope)}）`,
-    value: INHERIT_SCOPE,
-  },
-  ...props.dataScopeOptions.map(option => ({
-    ...option,
-    label: `固定为${option.label}`,
-  })),
-])
-const currentDefaultScopeLabel = computed(() => dataScopeOptionText(props.dataScopeSettings.defaultDataScope))
-const defaultScopeDropdownOptions = computed(() => props.dataScopeOptions.map(option => ({
-  label: option.label,
-  key: Number(option.value),
-  icon: renderDropdownIcon(scopeIconClass(option.value)),
-})))
+const focusedPage = computed(() => props.role?.id && activeNavigationNode.value?.nodeType === 'page' ? activePages.value[0] : null)
+const showFunctionActions = computed(() => activePages.value.length > 0 && (!focusedPage.value || activePageTab.value === 'functions'))
+const {
+  editor: fieldEditor,
+  targets: fieldTargets,
+  loading: fieldsCatalogLoading,
+  error: fieldsCatalogError,
+  unavailable: fieldsUnavailable,
+  changeCount: fieldChangeCount,
+  loadTargets: loadFieldTargets,
+  leave: leaveFields,
+} = useRolePermissionFields(toRef(props, 'role'))
+const activeFieldTarget = computed(() => resolveRoleFieldTarget(focusedPage.value, fieldTargets.value))
+const scopeLabels = computed(() => props.dataScopeLabels.length ? props.dataScopeLabels : props.dataScopeOptions)
+const hasCustomOrganizations = computed(() => Boolean(props.dataScopeSettings.customOrgIds?.length
+  || props.dataScopeSettings.customOrgSelection))
+const activeScopeLabel = computed(() => {
+  const scope = focusedPage.value?.dataScopeModule
+  return scope ? roleDataScopeLabel(scope.dataScope ?? props.dataScopeSettings.defaultDataScope, scopeLabels.value) : '待接入数据范围'
+})
+const requestedPage = computed(() => {
+  const target = props.initialFocus
+  if (!target)
+    return undefined
+  return workspaceModules.value.flatMap(module => module.pages).find(page => target.tab === 'fields'
+    ? resolveRoleFieldTarget(page, fieldTargets.value)?.objectCode === target.key
+    : page.moduleCode === target.key)
+})
 const globalBatchOptions = computed(() => batchOptions('global', props.loading || workspaceModules.value.length === 0))
 const moduleBatchOptions = computed(() => batchOptions('module', props.loading || activePages.value.length === 0))
-// 工具栏全选/清空作用于当前菜单目录；跨目录批量保留在侧栏「全局授权」下拉
 const activeModuleResourceIds = computed(() => {
   return uniqueIds(activePages.value.flatMap(page => page.resourceIds))
 })
@@ -519,11 +546,44 @@ const moduleSelectAllDisabled = computed(() => props.loading
 const moduleClearDisabled = computed(() => props.loading
   || !activeModuleResourceIds.value.some(id => checkedKeySet.value.has(String(id))))
 
-watch(permissionNavigationTree, (tree) => {
-  const firstNode = tree[0]
-  if (!findPermissionNavigationNode(tree, activeNavigationKey.value))
-    activeNavigationKey.value = firstNode?.key || ''
+watch([permissionNavigationTree, requestedPage], ([tree, page]) => {
+  if (focusPending.value && page) {
+    focusPending.value = false
+    activeNavigationKey.value = `page-navigation:${page.key}`
+    selectPageTab(props.initialFocus.tab)
+  }
+  else if (!findPermissionNavigationNode(tree, activeNavigationKey.value)) {
+    activeNavigationKey.value = tree[0]?.key || ''
+  }
 }, { immediate: true })
+
+function selectNavigation(key) {
+  if (key === activeNavigationKey.value)
+    return
+  leaveFields(() => {
+    focusPending.value = false
+    activeNavigationKey.value = key
+    fieldsVisited.value = false
+    selectPageTab('functions')
+  })
+}
+
+function selectPageTab(tab) {
+  activePageTab.value = tab
+  if (tab === 'fields')
+    fieldsVisited.value = true
+}
+
+function setFieldEditor(instance) {
+  fieldEditor.value = instance
+}
+
+defineExpose({
+  focusedPage,
+  fieldChangeCount,
+  saveFields: () => fieldEditor.value?.save(),
+  leaveFields,
+})
 
 watch(workspaceModules, (modules) => {
   const availablePageKeys = new Set(modules.flatMap(module => module.pages.map(page => page.key)))
@@ -781,44 +841,13 @@ function toggleCollapseAll(collapse) {
   collapsedPageKeys.value = next
 }
 
-function isScopeSelected(module, value) {
-  if (value === INHERIT_SCOPE)
-    return module.dataScope == null
-  return module.dataScope != null && Number(module.dataScope) === Number(value)
-}
-
-function showsFlowRelatedHint(module) {
-  if (!module?.flowRelatedVisible)
-    return false
-  const scope = module.dataScope ?? props.dataScopeSettings.defaultDataScope
-  return ![1, 2].includes(Number(scope))
-}
-
-function dataScopeOptionText(value) {
-  return props.dataScopeOptions.find(option => Number(option.value) === Number(value))?.label || '未设置'
-}
-
-function scopeIconClass(value) {
-  if (value === INHERIT_SCOPE)
-    return 'i-material-symbols:account-tree'
-  const icons = {
-    1: 'i-material-symbols:public',
-    2: 'i-material-symbols:domain',
-    3: 'i-material-symbols:groups',
-    4: 'i-material-symbols:hub',
-    5: 'i-material-symbols:person',
-    7: 'i-material-symbols:map',
-  }
-  return icons[Number(value)] || 'i-material-symbols:database'
-}
-
-function updateDefaultScope(value) {
+function updateDefaultScope(value, settings = props.dataScopeSettings) {
   if (!props.defaultScopeEditable)
     return
   emit('update:dataScopeSettings', {
-    ...props.dataScopeSettings,
+    ...settings,
     defaultDataScope: value,
-    modules: (props.dataScopeSettings.modules || []).map(module => ({
+    modules: (settings.modules || []).map(module => ({
       ...module,
       effectiveDataScope: module.dataScope ?? value,
     })),
@@ -826,20 +855,36 @@ function updateDefaultScope(value) {
 }
 
 function updateModuleScope(moduleCode, value) {
-  const nextValue = value === INHERIT_SCOPE ? null : value
   emit('update:dataScopeSettings', {
     ...props.dataScopeSettings,
     modules: (props.dataScopeSettings.modules || []).map(module => module.moduleCode === moduleCode
-      ? { ...module, dataScope: nextValue, effectiveDataScope: nextValue ?? props.dataScopeSettings.defaultDataScope }
+      ? { ...module, dataScope: value, effectiveDataScope: value ?? props.dataScopeSettings.defaultDataScope }
       : module),
   })
+}
+
+function updateCustomOrganizations(ids, asDefault) {
+  const settings = props.dataScopeSettings
+  const sameSelection = ids.length === settings.customOrgIds?.length
+    && ids.every(id => settings.customOrgIds.includes(id))
+  if (sameSelection && !settings.legacyCustomOrgs && !asDefault)
+    return
+  const next = {
+    ...settings,
+    customOrgIds: ids,
+    customOrgSelectionEdited: true,
+  }
+  if (asDefault)
+    updateDefaultScope(ROLE_DATA_SCOPE.CUSTOM, next)
+  else
+    emit('update:dataScopeSettings', next)
 }
 </script>
 
 <style scoped>
 .role-permission-workbench {
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
+  grid-template-columns: 260px minmax(0, 1fr);
   flex: 1 1 auto;
   height: auto;
   min-height: 0;
@@ -990,91 +1035,6 @@ function updateModuleScope(moduleCode, value) {
   font-size: 14px;
 }
 
-.default-scope-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  min-width: 148px;
-  height: 28px;
-  gap: 8px;
-  padding: 0 8px 0 10px;
-  border: 1px solid var(--border-light);
-  border-radius: 999px;
-  background: linear-gradient(180deg, var(--bg-primary) 0%, var(--bg-secondary) 100%);
-  color: var(--text-primary);
-  cursor: pointer;
-  transition:
-    border-color 0.18s ease,
-    background-color 0.18s ease,
-    box-shadow 0.18s ease,
-    transform 0.18s ease;
-}
-
-.default-scope-button:hover:not(:disabled) {
-  border-color: #bfdbfe;
-  background: #f8fbff;
-  box-shadow: 0 4px 12px rgba(30, 64, 175, 0.08);
-}
-
-.default-scope-button:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.default-scope-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.65;
-}
-
-.default-scope-button.is-readonly {
-  cursor: default;
-}
-
-.default-scope-lock {
-  flex: 0 0 auto;
-  color: var(--text-tertiary);
-  font-size: 14px;
-}
-
-.default-scope-copy {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  gap: 0;
-  line-height: 1;
-}
-
-.default-scope-eyebrow {
-  flex: 0 0 auto;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.default-scope-copy strong {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  gap: 4px;
-  color: #1d4ed8;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.default-scope-copy strong i {
-  flex: 0 0 auto;
-  font-size: 14px;
-}
-
-.default-scope-chevron {
-  flex: 0 0 auto;
-  color: var(--text-secondary);
-  font-size: 16px;
-}
-
 .permission-spin,
 .permission-spin :deep(.n-spin-content) {
   flex: 1;
@@ -1086,6 +1046,13 @@ function updateModuleScope(moduleCode, value) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.permission-main-toolbar.is-page-focused {
+  flex-direction: row;
+  align-items: center;
+  min-height: 46px;
+  padding-block: 8px;
 }
 
 .permission-spin :deep(.n-spin-container) {
@@ -1104,8 +1071,67 @@ function updateModuleScope(moduleCode, value) {
   height: 100%;
   min-height: 0;
   overflow-y: auto;
-  padding: 18px 18px 96px;
+  padding: 18px;
   scrollbar-gutter: stable;
+}
+
+.page-card-list.is-page-focused,
+.permission-page-card.is-page-focused {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.permission-page-card.is-page-focused {
+  flex: 1 1 0;
+}
+
+.permission-page-card.is-page-focused .page-card-body {
+  min-height: 0;
+  overflow: auto;
+}
+
+.permission-detail-tabs,
+.permission-scope-summary {
+  flex: none;
+  padding-inline: 16px;
+}
+
+.permission-scope-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding-block: 9px;
+  border-bottom: 1px solid var(--border-light);
+  background: var(--bg-secondary);
+  font-size: 12px;
+}
+
+.permission-scope-source {
+  color: var(--text-tertiary);
+}
+
+.permission-scope-summary :deep(.n-button) {
+  margin-inline-start: auto;
+  color: var(--primary-color);
+}
+
+.permission-field-workspace {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  padding: 8px 12px;
+}
+
+.permission-field-workspace :deep(.n-empty) {
+  margin: auto;
+}
+
+.permission-focus-hint {
+  margin-bottom: 12px;
 }
 
 .permission-page-card {
@@ -1274,14 +1300,6 @@ function updateModuleScope(moduleCode, value) {
   background: rgba(250, 250, 250, 0.58);
 }
 
-.flow-related-hint {
-  margin: 10px 0 0;
-  color: var(--text-tertiary, #64748b);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.5;
-}
-
 .section-heading {
   display: flex;
   align-items: center;
@@ -1316,108 +1334,6 @@ function updateModuleScope(moduleCode, value) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-}
-
-.scope-option {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  min-height: 40px;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-light);
-  border-radius: 6px;
-  background: var(--bg-primary);
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-size: 13px;
-  line-height: 1.35;
-  text-align: left;
-  transition:
-    background-color 0.18s ease,
-    border-color 0.18s ease,
-    color 0.18s ease,
-    box-shadow 0.18s ease;
-}
-
-.scope-option:hover {
-  border-color: #93c5fd;
-  background: var(--bg-secondary);
-}
-
-.scope-option.is-selected {
-  border-color: #3b82f6;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.1);
-}
-
-.scope-radio {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
-  border: 1px solid var(--border-light);
-  border-radius: 999px;
-  background: var(--bg-primary);
-}
-
-.scope-option.is-selected .scope-radio {
-  border-color: #3b82f6;
-  background: #3b82f6;
-}
-
-.scope-radio span {
-  display: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--bg-primary);
-}
-
-.scope-option.is-selected .scope-radio span {
-  display: block;
-}
-
-.scope-option > i {
-  flex: 0 0 auto;
-  color: var(--text-tertiary);
-  font-size: 15px;
-}
-
-.scope-option.is-selected > i {
-  color: #2563eb;
-}
-
-.scope-option > span:last-child {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.scope-unavailable {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 92px;
-  border: 1px dashed var(--border-light);
-  border-radius: 7px;
-  background: var(--bg-secondary);
-  color: var(--text-tertiary);
-  font-size: 13px;
-}
-
-.scope-unavailable:has(.n-button) {
-  flex-direction: column;
-  gap: 6px;
-}
-
-.scope-unavailable.is-warning {
-  border-color: #fde68a;
-  background: #fffbeb;
-  color: #b45309;
 }
 
 .function-section-list {
@@ -1533,9 +1449,13 @@ function updateModuleScope(moduleCode, value) {
   gap: 14px 24px;
 }
 
-.function-empty,
-.workspace-empty {
+.function-empty {
   padding: 26px 0;
+}
+
+.workspace-empty {
+  min-height: 100%;
+  justify-content: center;
 }
 
 :global(.dark) .role-permission-workbench,
@@ -1544,16 +1464,13 @@ function updateModuleScope(moduleCode, value) {
   color: #e5e7eb;
 }
 
-:global(.dark) .permission-sidebar,
 :global(.dark) .permission-page-card,
 :global(.dark) .page-entry-tag,
-:global(.dark) .page-action-count,
-:global(.dark) .scope-option {
+:global(.dark) .page-action-count {
   background: #111827;
   border-color: var(--border-light);
 }
 
-:global(.dark) .permission-sidebar,
 :global(.dark) .permission-main-toolbar,
 :global(.dark) .page-card-header,
 :global(.dark) .data-scope-panel {
@@ -1575,35 +1492,13 @@ function updateModuleScope(moduleCode, value) {
 :global(.dark) .page-card-header,
 :global(.dark) .data-scope-panel,
 :global(.dark) .collapse-pill-control,
-:global(.dark) .batch-pill-control,
-:global(.dark) .sidebar-legend {
+:global(.dark) .batch-pill-control {
   background: #1e293b;
 }
 
 :global(.dark) .collapse-pill-control,
 :global(.dark) .batch-pill-control {
   border-color: var(--border-light);
-}
-
-:global(.dark) .default-scope-button {
-  border-color: var(--border-light);
-  background: linear-gradient(180deg, #1e293b 0%, #172033 100%);
-  color: #cbd5e1;
-}
-
-:global(.dark) .default-scope-button:hover:not(:disabled) {
-  border-color: var(--border-light);
-  background: #1e293b;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
-}
-
-:global(.dark) .default-scope-eyebrow,
-:global(.dark) .default-scope-chevron {
-  color: #cbd5e1;
-}
-
-:global(.dark) .default-scope-copy strong {
-  color: #93c5fd;
 }
 
 :global(.dark) .collapse-pill-control button,
@@ -1637,27 +1532,6 @@ function updateModuleScope(moduleCode, value) {
   color: #bfdbfe;
 }
 
-:global(.dark) .module-nav-item {
-  color: #cbd5e1;
-}
-
-:global(.dark) .module-nav-item:hover {
-  background: #1e293b;
-  color: #f8fafc;
-}
-
-:global(.dark) .module-skeleton-item {
-  background: #1e293b;
-}
-
-:global(.dark) .module-nav-item.is-active {
-  background: rgba(79, 70, 229, 0.18);
-}
-
-:global(.dark) .scope-option.is-selected {
-  background: rgba(79, 70, 229, 0.18);
-}
-
 :global(.permission-dropdown-danger) {
   color: #dc2626;
 }
@@ -1676,12 +1550,15 @@ function updateModuleScope(moduleCode, value) {
 @media (max-width: 900px) {
   .role-permission-workbench {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
-  .permission-sidebar {
-    max-height: 210px;
-    border-right: 0;
-    border-bottom: 1px solid var(--border-light);
+  .permission-page-card.is-page-focused {
+    flex: 1 0 auto;
+  }
+
+  .permission-field-workspace {
+    min-height: clamp(260px, 45vh, 360px);
   }
 
   .page-card-body {
@@ -1711,7 +1588,6 @@ function updateModuleScope(moduleCode, value) {
     justify-content: flex-start;
   }
 
-  .default-scope-button,
   .toolbar-controls :deep(.n-button),
   .collapse-pill-control,
   .batch-pill-control {
@@ -1733,10 +1609,8 @@ function updateModuleScope(moduleCode, value) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .module-nav-item,
   .permission-page-card,
-  .collapse-button,
-  .scope-option {
+  .collapse-button {
     transition: none;
   }
 }

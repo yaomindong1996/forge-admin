@@ -42,7 +42,7 @@ public class SqlServerDialect implements DbDialect {
         sql.append("  ON ep.major_id = OBJECT_ID(QUOTENAME(t.TABLE_SCHEMA) + '.' + QUOTENAME(t.TABLE_NAME)) ");
         sql.append(" AND ep.minor_id = 0 AND ep.class = 1 AND ep.name = 'MS_Description' ");
         sql.append("WHERE t.TABLE_CATALOG = ? AND t.TABLE_SCHEMA = SCHEMA_NAME() ");
-        if (hasKeyword(keyword)) {
+        if (TableMetadataSearch.hasKeyword(keyword)) {
             sql.append("AND (t.TABLE_NAME LIKE ? ESCAPE '\\' OR ISNULL(CAST(ep.value AS nvarchar(500)), '') LIKE ? ESCAPE '\\') ");
         }
         sql.append("ORDER BY t.TABLE_NAME");
@@ -84,8 +84,8 @@ public class SqlServerDialect implements DbDialect {
     @Override
     public void bindTableQuery(PreparedStatement statement, String schemaName, String keyword) throws SQLException {
         statement.setString(1, resolveCatalog(schemaName));
-        if (hasKeyword(keyword)) {
-            String pattern = toContainsPattern(keyword);
+        if (TableMetadataSearch.hasKeyword(keyword)) {
+            String pattern = TableMetadataSearch.toContainsPattern(keyword);
             statement.setString(2, pattern);
             statement.setString(3, pattern);
         }
@@ -104,17 +104,7 @@ public class SqlServerDialect implements DbDialect {
         return schemaName.trim();
     }
 
-    private static boolean hasKeyword(String keyword) {
-        return keyword != null && !keyword.isEmpty();
-    }
-
     private static boolean hasOrderBy(String sql) {
         return sql != null && sql.toLowerCase().matches("(?s).*\\border\\s+by\\b.*");
-    }
-
-    /** LIKE 通配符按字面量处理，避免关键字里的 % / _ 扩大匹配。 */
-    static String toContainsPattern(String keyword) {
-        String escaped = keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-        return "%" + escaped + "%";
     }
 }

@@ -84,7 +84,8 @@ import { computed, h, ref } from 'vue'
 import { AiCrudPage } from '@/components/ai-form'
 import DictTag from '@/components/DictTag.vue'
 import { useDict } from '@/composables/useDict'
-import { createAutoCodeSync, request } from '@/utils'
+import { request } from '@/utils'
+import { createAutoCodeSync } from '@/utils/code-from-label'
 
 defineOptions({ name: 'AiPromptTemplate' })
 

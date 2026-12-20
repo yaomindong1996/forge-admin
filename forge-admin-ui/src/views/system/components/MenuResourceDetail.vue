@@ -39,11 +39,6 @@
       </template>
       <template #footer>
         <div v-if="resource" class="detail-actions">
-          <NDropdown :options="moreOptions" trigger="click" @select="key => emit(key, resource)">
-            <NButton size="small">
-              更多操作 <i class="i-lucide:chevron-down" />
-            </NButton>
-          </NDropdown>
           <NButton type="primary" size="small" @click="emit('edit', resource)">
             编辑资源
           </NButton>
@@ -54,7 +49,7 @@
 </template>
 
 <script setup>
-import { NButton, NDescriptions, NDescriptionsItem, NDrawer, NDrawerContent, NDropdown } from 'naive-ui'
+import { NButton, NDescriptions, NDescriptionsItem, NDrawer, NDrawerContent } from 'naive-ui'
 import DictTag from '@/components/DictTag.vue'
 import IconRenderer from '@/components/IconRenderer.vue'
 import { useMenuWorkspaceStore } from '@/stores/system/menuWorkspaceStore'
@@ -67,9 +62,8 @@ defineProps({
   visibleOptions: { type: Array, default: () => [] },
   childSummary: { type: Object, default: () => ({ menu: 0, button: 0, api: 0 }) },
 })
-const emit = defineEmits(['edit', 'add', 'delete', 'enter'])
+const emit = defineEmits(['edit', 'enter'])
 const workspace = useMenuWorkspaceStore()
-const moreOptions = [{ key: 'add', label: '新增子项' }, { key: 'delete', label: '删除资源' }]
 </script>
 
 <style scoped>

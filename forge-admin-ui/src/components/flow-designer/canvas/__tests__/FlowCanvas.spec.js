@@ -1,5 +1,5 @@
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
 import FlowCanvas from '../FlowCanvas.vue'
 
 describe('flowCanvas - 基础渲染', () => {
@@ -86,6 +86,49 @@ describe('flowCanvas - 基础渲染', () => {
     expect(w.vm.viewport.translateY.value).toBe(0)
     expect(w.vm.viewport.scale.value).toBe(1)
     w.unmount()
+  })
+
+  it('浏览器允许全屏时请求整个流程编辑区并能退出', async () => {
+    const editor = document.createElement('section')
+    editor.className = 'model-design-page'
+    document.body.appendChild(editor)
+    let fullscreenElement = null
+    const requests = ['fullscreenElement', 'fullScreen', 'exitFullscreen']
+      .map(name => [name, Object.getOwnPropertyDescriptor(document, name)])
+    const changeFullscreen = (element) => {
+      fullscreenElement = element
+      document.dispatchEvent(new Event('fullscreenchange'))
+    }
+    const enter = vi.fn(async () => changeFullscreen(editor))
+    const exit = vi.fn(async () => changeFullscreen(null))
+    editor.requestFullscreen = enter
+    Object.defineProperties(document, {
+      fullscreenElement: { configurable: true, get: () => fullscreenElement },
+      fullScreen: { configurable: true, get: () => Boolean(fullscreenElement) },
+      exitFullscreen: { configurable: true, value: exit },
+    })
+    const wrapper = mount(FlowCanvas, { attachTo: editor })
+    try {
+      await flushPromises()
+      await wrapper.get('[aria-label="全屏画布"]').trigger('click')
+      await flushPromises()
+      expect(enter).toHaveBeenCalledOnce()
+      expect(document.fullscreenElement).toBe(editor)
+      await wrapper.get('[aria-label="退出全屏"]').trigger('click')
+      await flushPromises()
+      expect(exit).toHaveBeenCalledOnce()
+      expect(document.fullscreenElement).toBeNull()
+    }
+    finally {
+      wrapper.unmount()
+      editor.remove()
+      for (const [name, descriptor] of requests) {
+        if (descriptor)
+          Object.defineProperty(document, name, descriptor)
+        else
+          Reflect.deleteProperty(document, name)
+      }
+    }
   })
 
   it('表单输入空格不会启动画布平移，窗口失焦清理拖动状态', async () => {

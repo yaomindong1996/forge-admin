@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildMegaSections, buildWorkbenchMenus, countMenuLeaves, filterMegaSections, findWorkbenchTrail, resolveMegaActiveSection } from '../menu-model'
+import { buildMegaSections, buildWorkbenchMenus, countMenuLeaves, filterMegaSections, findWorkbenchTrail, resolveMegaActiveSection, shouldFallbackMegaSection, shouldNavigateMegaSection } from '../menu-model'
 
 const menu = (id, label, path, children = [], extra = {}) => ({ id, label, path, children, type: children.length ? 'module' : 'menu', ...extra })
 
@@ -158,5 +158,16 @@ describe('业务工作台接口菜单', () => {
     expect(resolveMegaActiveSection(sections, { previewKey: '900', routeSectionKey: '80', activeKey: '80' })?.title).toBe('请假管理')
     // 无预览、无路由命中时不默认高亮第一项
     expect(resolveMegaActiveSection(sections, {})).toBeUndefined()
+  })
+
+  it('无悬停时点击带下级的分组会进入，桌面仍只展开右侧列表', () => {
+    const group = { key: 'config', hasChildren: true }
+    const leaf = { key: 'dict', hasChildren: false }
+    expect(shouldNavigateMegaSection(group, { hoverCapable: true })).toBe(false)
+    expect(shouldNavigateMegaSection(group, { hoverCapable: false })).toBe(true)
+    expect(shouldNavigateMegaSection(leaf, { hoverCapable: true })).toBe(true)
+    expect(shouldFallbackMegaSection({ hoverCapable: false })).toBe(true)
+    expect(shouldFallbackMegaSection({ hoverCapable: true, panelKind: 'panel' })).toBe(true)
+    expect(shouldFallbackMegaSection({ hoverCapable: true })).toBe(false)
   })
 })

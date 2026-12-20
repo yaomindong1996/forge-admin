@@ -7,6 +7,7 @@
 const props = defineProps({
   position: { type: Object, required: true },
   readonly: { type: Boolean, default: false },
+  label: { type: String, default: '添加条件分支' },
 })
 
 const emit = defineEmits(['click'])
@@ -33,8 +34,8 @@ function handleClick() {
       :class="{ 'opacity-40 cursor-not-allowed': readonly }"
       :disabled="readonly"
       data-test="canvas-add-branch"
-      aria-label="添加条件分支"
-      title="添加条件分支"
+      :aria-label="label"
+      :title="label"
       @click.stop="handleClick"
     >
       <i class="i-lucide:plus text-sm" />

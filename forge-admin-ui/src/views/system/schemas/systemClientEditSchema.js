@@ -2,7 +2,7 @@
  * 客户端新增/编辑表单 schema 单源：改此处即同步正式新增页与快捷新增。
  */
 import { useDictStore } from '@/stores/system/dictStore'
-import { createAutoCodeSync } from '@/utils'
+import { createAutoCodeSync } from '@/utils/code-from-label'
 import { toBooleanDictOptions, toNumberDictOptions } from '@/utils/dict-options'
 import { buildSystemEditCards } from './systemEditLayout'
 

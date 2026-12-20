@@ -37,7 +37,11 @@
           </component>
 
           <!-- 抽屉统一挂根级；触发按钮放各布局顶栏 HeaderTools，不再侧边悬浮 -->
-          <LayoutSetting v-if="showLayoutSetting" :show-trigger="false" />
+          <LayoutSetting
+            v-if="showLayoutSetting"
+            :show-trigger="activeShellLayout === 'empty'"
+            :class="{ 'empty-layout-restore': activeShellLayout === 'empty' }"
+          />
         </router-view>
 
         <!-- 全局水印 -->
@@ -54,6 +58,7 @@
         </div>
         <!-- 无侧栏停靠点时左下角兜底：始终图标态，避免白底长按钮挡内容 -->
         <RecentDownloads v-if="showRecentDownloads && !downloadsDockAvailable" compact />
+        <AiAssistantDock v-if="showAiAssistant" />
         <NoticeDetailModal />
         <SystemAboutModal v-if="versionStore.visible" />
       </n-message-provider>
@@ -67,10 +72,7 @@ import { darkTheme, dateZhCN, zhCN } from 'naive-ui'
 import { computed, defineAsyncComponent, markRaw, onMounted, watch, watchEffect } from 'vue'
 // 初始化响应式字体功能
 import { useRoute } from 'vue-router'
-import { LayoutSetting } from '@/components'
 import GlobalLoadingOverlay from '@/components/common/GlobalLoadingOverlay.vue'
-import SystemPageLayout from '@/components/common/SystemPageLayout.vue'
-import NoticeDetailModal from '@/components/notice/NoticeDetailModal.vue'
 import { useWatermark } from '@/composables/useWatermark'
 import { useSidebarVisibility } from '@/layouts/composables/useSidebarVisibility'
 import {
@@ -85,16 +87,21 @@ import { useAppStore, useAuthStore, usePermissionStore, useTabStore, useUserStor
 import { useRecentDownloadsStore } from '@/stores/system/recentDownloadsStore'
 import { hasDownloadDock } from '@/stores/system/recentDownloadsUtils'
 import { useSystemVersionStore } from '@/stores/system/versionStore'
+import { isFlowTaskListPath } from '@/utils/flow-task-layout'
 import { initResponsiveFont } from '@/utils/responsive-font'
 import ApplicationPortalSkeleton from '@/views/app-center/components/portal/ApplicationPortalSkeleton.vue'
 import ApplicationRuntimeSkeleton from '@/views/app-center/components/portal/ApplicationRuntimeSkeleton.vue'
 import AppPortalLayout from './layouts/app-portal/index.vue'
-import RecentDownloads from './layouts/components/RecentDownloads.vue'
 import EmptyLayout from './layouts/empty/index.vue'
 import { canConfigureLayout } from './layouts/layout-settings-visibility'
 import { defaultLayout, layoutSettingVisible, normalizeLayout } from './settings'
 
 const SystemAboutModal = defineAsyncComponent(() => import('@/components/common/SystemAboutModal.vue'))
+const LayoutSetting = defineAsyncComponent(() => import('@/components/common/LayoutSetting.vue'))
+const SystemPageLayout = defineAsyncComponent(() => import('@/components/common/SystemPageLayout.vue'))
+const NoticeDetailModal = defineAsyncComponent(() => import('@/components/notice/NoticeDetailModal.vue'))
+const RecentDownloads = defineAsyncComponent(() => import('./layouts/components/RecentDownloads.vue'))
+const AiAssistantDock = defineAsyncComponent(() => import('@/components/ai-workspace/AiAssistantDock.vue'))
 const versionStore = useSystemVersionStore()
 const versionAuth = useAuthStore()
 watch(() => versionAuth.accessToken, () => versionStore.close())
@@ -107,7 +114,9 @@ const layoutModules = import.meta.glob([
 ])
 
 function resolveRouteViewKey(curRoute) {
-  return curRoute.meta?.preserveOnQuery ? curRoute.path : curRoute.fullPath
+  if (curRoute.meta?.preserveOnQuery || isFlowTaskListPath(curRoute.path))
+    return curRoute.path
+  return curRoute.fullPath
 }
 
 function isApplicationRuntimeRoute(curRoute) {
@@ -156,24 +165,23 @@ const permissionStore = usePermissionStore()
 const userStore = useUserStore()
 const downloadsStore = useRecentDownloadsStore()
 const downloadsNarrow = useMediaQuery('(max-width: 768px)')
-const { showSidebar: downloadsSidebarVisible } = useSidebarVisibility()
 
 // 用 pending + URL 推断，避免进入设计态时仍渲染系统侧栏一帧
-const activeShellLayout = computed(() => normalizeLayoutName(resolveShellLayoutName({
+const routeShellLayout = computed(() => resolveShellLayoutName({
   routeMetaLayout: route.meta?.layout,
   routePath: route.path,
   locationPath: readBrowserPathname(),
   pending: pendingShellLayout.value,
-  appLayout: appStore.layout,
-})))
+}))
+const activeShellLayout = computed(() => normalizeLayoutName(routeShellLayout.value || appStore.layout))
 const LayoutComponent = computed(() => getLayout(activeShellLayout.value))
-const downloadsLayout = computed(() => activeShellLayout.value)
-const downloadsDockAvailable = computed(() => hasDownloadDock(downloadsLayout.value, {
+const { showSidebar: downloadsSidebarVisible } = useSidebarVisibility(activeShellLayout)
+const downloadsDockAvailable = computed(() => hasDownloadDock(activeShellLayout.value, {
   narrow: downloadsNarrow.value,
   collapsed: appStore.collapsed,
   showSidebar: downloadsSidebarVisible.value,
 }))
-watch([() => route.fullPath, downloadsLayout, () => appStore.collapsed, downloadsNarrow], () => {
+watch([() => route.fullPath, activeShellLayout, () => appStore.collapsed, downloadsNarrow], () => {
   downloadsStore.open = false
 })
 const isSystemRoute = computed(() => route.path.startsWith('/system/'))
@@ -183,11 +191,21 @@ const showRecentDownloads = computed(() => {
     && activeShellLayout.value !== 'app-portal'
     && route.path !== '/login'
 })
+const showAiAssistant = computed(() => {
+  if (!showRecentDownloads.value)
+    return false
+  if (userStore.userInfo?.admin || userStore.userInfo?.isAdmin)
+    return true
+  const perms = userStore.permissions || []
+  return perms.includes('*:*:*')
+    || perms.includes('ai:hub:use')
+    || perms.includes('ai:engine:stream')
+    || perms.includes('ai:agent:list')
+})
 const showLayoutSetting = computed(() => {
-  const shell = activeShellLayout.value
   return layoutSettingVisible && canConfigureLayout({
-    // 设计态/门户空壳禁止打开布局设置；系统壳才允许
-    routeLayout: (shell === 'empty' || shell === 'app-portal') ? shell : undefined,
+    // 个人空布局仍需保留恢复按钮，只有路由强制的空壳和门户隐藏入口。
+    routeLayout: routeShellLayout.value,
     authenticated: userStore.userInfo || userStore.staffInfo,
   })
 })
@@ -267,6 +285,13 @@ watchEffect(() => {
 </script>
 
 <style scoped>
+.empty-layout-restore {
+  position: fixed;
+  z-index: var(--z-fixed);
+  inset-block-start: 50%;
+  inset-inline-end: 12px;
+}
+
 .loading-wrapper {
   position: fixed;
   top: 0;

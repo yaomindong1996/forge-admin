@@ -1,16 +1,9 @@
 /** BusinessListDesigner.vue setup part 1. */
 import {
   AddOutline,
-  ArrowRedoOutline,
-  ArrowUndoOutline,
-  ChevronDownOutline,
-  CloseCircleOutline,
   CopyOutline,
-  DocumentTextOutline,
-  EllipsisHorizontalOutline,
   FunnelOutline,
   GridOutline,
-  LayersOutline,
   ListOutline,
   PrintOutline,
   RefreshOutline,
@@ -18,35 +11,33 @@ import {
   TrashOutline,
 } from '@vicons/ionicons5'
 import { NIcon as NaiveIcon, useMessage } from 'naive-ui'
-import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, h, ref, watch } from 'vue'
 import { saveBusinessObjectActions, saveBusinessObjectDesigner, saveBusinessObjectListLayout } from '@/api/business-app'
 import { cloneSchema, isSameSchema } from '@/components/lowcode-builder/model/model-schema'
+import { findFirstCrudBlock, isCrudLayoutBlock } from '@/components/lowcode-builder/page/blockTree'
 import {
   applyCrudHookRules,
   CRUD_HOOK_RULE_TARGETS,
   normalizeCrudHookRules,
 } from '@/components/lowcode-builder/page/crud-hook-rules'
-import ListPageGridDesigner from '@/components/lowcode-builder/page/ListPageGridDesigner.vue'
 import { resolveVerticalPushY } from '@/components/lowcode-builder/page/listPageFramePush'
 import {
   applyGridLayoutToZones,
   bootstrapGridLayoutFromZones,
-  buildPageDesignModelSchema,
   createDefaultListGridLayout,
   createDefaultPageSchema,
-  createPageModelRef,
   isPageFieldVisible,
   LIST_PAGE_DESIGN_WIDTH,
   LIST_PAGE_GRID_BASE_COL_WIDTH,
   LIST_PAGE_GRID_GAP,
   resolveDefaultTreeConfig,
-  resolveListFieldTitle,
   syncGridLayoutWithModel,
-  syncPageSchemaWithModel,
 } from '@/components/lowcode-builder/page/page-schema'
 import {
   appendDesignPreviewToApiConfig,
   appendDesignPreviewToApiValue,
+  composeActionColumns,
+  mergeConfiguredRuntimeActions,
 } from '@/components/lowcode-builder/shared/runtime-crud-props'
 import { applyEmbeddedTreeTableRuntimeProps } from '@/components/lowcode-builder/shared/runtime-tree-table'
 import { createViewSchemaFromPageSchema } from '../form-first/viewSchema'
@@ -145,6 +136,8 @@ export function applyBusinessListDesignerPart1(props, emit) {
   const listPreviewVisible = ref(false)
   const listPreviewLayout = ref(null)
   const listPreviewLayoutKey = ref(0)
+  /** 预览专用 CRUD props：打开预览时从画布快照现场合成，不跟 localSchema 异步漂移 */
+  const listPreviewRuntimeCrudProps = ref(null)
   const templateSelectValue = ref(resolveTemplateSelectValue(localSchema.value?.layoutType))
   const listCustomActions = ref([])
 
@@ -295,6 +288,7 @@ export function applyBusinessListDesignerPart1(props, emit) {
   const listPreviewWatermarkContent = computed(() => listPreviewWatermark.value.text || '内部资料')
   const visibleListCustomActions = computed(() => props.defaultViewOnly ? [] : listCustomActions.value)
   const designerRuntimeCrudProps = computed(() => buildDesignerRuntimeCrudProps(localSchema.value, designFields.value, visibleListCustomActions.value))
+  const previewRuntimeCrudProps = computed(() => listPreviewRuntimeCrudProps.value || designerRuntimeCrudProps.value)
 
   function resolveTemplateSelectValue(layoutType = '') {
     return layoutType === 'tree-crud' ? 'tree-crud' : 'simple-crud'
@@ -773,16 +767,7 @@ export function applyBusinessListDesignerPart1(props, emit) {
           ...createDefaultListGridLayout(effectiveModelSchema.value, { layoutType: localSchema.value.layoutType }),
           items: [],
         }
-    const pages = updateDesignerPageGrid(localSchema.value.pages || [], page.pageKey, gridLayout)
-    const nextSchema = {
-      ...localSchema.value,
-      pages,
-    }
-    if (page.pageKey === 'list') {
-      nextSchema.listGridLayout = gridLayout
-      nextSchema.zones = applyGridLayoutToZones(localSchema.value.zones || [], gridLayout, effectiveModelSchema.value)
-    }
-    setLocalSchema(nextSchema)
+    setActivePageGrid(page.pageKey, gridLayout)
   }
 
   function clearActivePageLayout() {
@@ -798,12 +783,16 @@ export function applyBusinessListDesignerPart1(props, emit) {
       layoutType: localSchema.value.layoutType,
       items: [],
     }
-    const pages = updateDesignerPageGrid(localSchema.value.pages || [], page.pageKey, gridLayout)
+    setActivePageGrid(page.pageKey, gridLayout)
+  }
+
+  function setActivePageGrid(pageKey, gridLayout) {
+    const pages = updateDesignerPageGrid(localSchema.value.pages || [], pageKey, gridLayout)
     const nextSchema = {
       ...localSchema.value,
       pages,
     }
-    if (page.pageKey === 'list') {
+    if (pageKey === 'list') {
       nextSchema.listGridLayout = gridLayout
       nextSchema.zones = applyGridLayoutToZones(localSchema.value.zones || [], gridLayout, effectiveModelSchema.value)
     }
@@ -1122,10 +1111,11 @@ export function applyBusinessListDesignerPart1(props, emit) {
           enabled: true,
         }
       : null
-    const crudBlock = (schema.listGridLayout?.items || schema.pages?.find(page => page?.pageKey === 'list')?.gridLayout?.items || [])
-      .find(item => ['AiCrudPage', 'data-table', 'AiTable'].includes(item?.blockType))
-    const treePanelBlock = (schema.listGridLayout?.items || schema.pages?.find(page => page?.pageKey === 'list')?.gridLayout?.items || [])
-      .find(item => item?.blockType === 'tree-panel')
+    const listItems = schema.listGridLayout?.items
+      || schema.pages?.find(page => page?.pageKey === 'list')?.gridLayout?.items
+      || []
+    const crudBlock = findFirstCrudBlock(listItems)
+    const treePanelBlock = listItems.find(item => item?.blockType === 'tree-panel')
     const treePanelApi = treePanelBlock?.props?.treeApi
       || (treePanelBlock?.props?.sourceConfigKey
         ? `get@/ai/crud/${treePanelBlock.props.sourceConfigKey}/tree`
@@ -1134,32 +1124,45 @@ export function applyBusinessListDesignerPart1(props, emit) {
             : ''))
     // 左树右表：右表平铺默认不显示「添加下级」；本表嵌入式树已启用时跟随配置
     const embeddedTreeOnRight = modelTreeConfig.enabled === true || modelSchema.appType === 'TREE'
+    const blockAddChild = crudBlock?.props?.enableTreeAddChild
+    const tableAddChild = tableProps.enableTreeAddChild
+    const treeAddChild = [modelTreeConfig.enableTreeAddChild, blockAddChild, tableAddChild]
+      .find(value => typeof value === 'boolean') ?? true
     const enableTreeAddChild = schema.layoutType === 'tree-crud'
-      ? (embeddedTreeOnRight
-          ? (typeof modelTreeConfig.enableTreeAddChild === 'boolean'
-              ? modelTreeConfig.enableTreeAddChild
-              : typeof crudBlock?.props?.enableTreeAddChild === 'boolean'
-                ? crudBlock.props.enableTreeAddChild
-                : typeof tableProps.enableTreeAddChild === 'boolean'
-                  ? tableProps.enableTreeAddChild
-                  : true)
-          : false)
-      : treeEnabled
-        ? (typeof modelTreeConfig.enableTreeAddChild === 'boolean'
-            ? modelTreeConfig.enableTreeAddChild
-            : typeof crudBlock?.props?.enableTreeAddChild === 'boolean'
-              ? crudBlock.props.enableTreeAddChild
-              : typeof tableProps.enableTreeAddChild === 'boolean'
-                ? tableProps.enableTreeAddChild
-                : true)
-        : crudBlock?.props?.enableTreeAddChild === true || tableProps.enableTreeAddChild === true
+      ? embeddedTreeOnRight && treeAddChild
+      : treeEnabled ? treeAddChild : blockAddChild === true || tableAddChild === true
     const designerColumns = buildDesignerColumns(tableZone, fieldMap)
+    const builtinRowActions = Array.isArray(crudBlock?.props?.builtinRowActions)
+      ? crudBlock.props.builtinRowActions
+      : (Array.isArray(tableProps.builtinRowActions) ? tableProps.builtinRowActions : [])
+    // 自定义按钮：父级 listCustomActions 优先；区块上残留的 customActions 作兜底，避免 emit 未回写时预览丢「测试」
+    const blockCustomActions = Array.isArray(crudBlock?.props?.customActions)
+      ? crudBlock.props.customActions
+      : (Array.isArray(tableProps.customActions) ? tableProps.customActions : [])
+    const mergedCustomActions = normalizeListCustomActions(
+      (Array.isArray(customActions) && customActions.length) ? customActions : blockCustomActions,
+    )
+    const effectiveRuntimeActions = mergedCustomActions.length
+      ? mergedCustomActions
+      : runtimeActions
+    const rowRuntimeActions = mergeConfiguredRuntimeActions(
+      {},
+      effectiveRuntimeActions.filter(action => (action.position || 'row') === 'row'),
+    )
+    const columnsWithActions = composeActionColumns(
+      designerColumns,
+      builtinRowActions,
+      rowRuntimeActions,
+      { treeRuntime: enableTreeAddChild === true },
+    )
     const baseProps = {
       lazy: true,
       designPreview: true,
       loadDetailOnEdit: false,
-      // 列表列以 tableZone 为准；fieldCatalog 供缺列合成与流程状态列补齐
-      columns: designerColumns,
+      // 列表列以 tableZone 为准；fieldCatalog 供缺列合成与流程状态列补齐。
+      // 必须带上按 builtinRowActions 裁剪后的操作列，否则预览会回落到 AiCrudPage 默认编辑/删除。
+      columns: columnsWithActions,
+      builtinRowActions,
       fieldCatalog: Array.from(fieldMap.values()),
       searchSchema: buildDesignerSearchSchema(searchZone, fieldMap, schema),
       editSchema: editFields,
@@ -1226,8 +1229,8 @@ export function applyBusinessListDesignerPart1(props, emit) {
       publicQuery: tableProps.publicQuery || {},
       formDefaultValues: tableProps.formDefaultValues || {},
       submitDefaultParams: tableProps.submitDefaultParams || {},
-      toolbarActions: runtimeActions.filter(action => (action.position || 'toolbar') === 'toolbar'),
-      runtimeActions: runtimeActions.filter(action => (action.position || 'row') === 'row'),
+      toolbarActions: effectiveRuntimeActions.filter(action => (action.position || 'toolbar') === 'toolbar'),
+      runtimeActions: effectiveRuntimeActions.filter(action => (action.position || 'row') === 'row'),
       enableTreeAddChild,
       ...(treeConfig ? { treeConfig } : {}),
       ...hookHandlers,
@@ -1279,6 +1282,23 @@ export function applyBusinessListDesignerPart1(props, emit) {
     emit('dirtyChange', true)
   }
 
+  /** 属性面板直接改 builtinRowActions 时同步进 schema（不依赖 layout emit 时序） */
+  function handleBuiltinRowActionsUpdate(actions = []) {
+    if (props.defaultViewOnly)
+      return
+    const normalized = Array.isArray(actions) ? cloneSchema(actions) : []
+    setLocalSchema(syncSchemaBuiltinRowActions(localSchema.value, normalized))
+    emit('dirtyChange', true)
+  }
+
+  function syncSchemaBuiltinRowActions(schema = {}, actions = []) {
+    const normalized = Array.isArray(actions) ? cloneSchema(actions) : []
+    return syncSchemaActionProps(schema, isCrudLayoutBlock, props => ({
+      ...props,
+      builtinRowActions: cloneSchema(normalized),
+    }))
+  }
+
   function buildDesignerActionsForSave() {
     const managedActions = normalizeListCustomActions(listCustomActions.value)
       .map((action, index) => listActionToDesignerAction(action, index))
@@ -1306,53 +1326,40 @@ export function applyBusinessListDesignerPart1(props, emit) {
   }
 
   function syncSchemaCustomActions(schema = {}, actions = []) {
-    const normalizedActions = normalizeListCustomActions(actions)
+    const normalized = normalizeListCustomActions(actions)
+    const updateProps = (props = {}) => {
+      const nextProps = { ...props, customActions: cloneSchema(normalized) }
+      // 保留内置行操作改名和可见性。
+      if (Array.isArray(props.builtinRowActions))
+        nextProps.builtinRowActions = cloneSchema(props.builtinRowActions)
+      return nextProps
+    }
+    return syncSchemaActionProps(schema, item => isCrudLayoutBlock(item) || item?.blockType === 'toolbar', updateProps)
+  }
+
+  function syncSchemaActionProps(schema, acceptsBlock, updateProps) {
     const syncGrid = (grid = {}) => {
       if (!grid || !Array.isArray(grid.items))
         return grid
       let changed = false
       const items = grid.items.map((item) => {
-        if (!['AiCrudPage', 'data-table', 'AiTable', 'toolbar'].includes(item?.blockType))
+        if (!acceptsBlock(item))
           return item
         changed = true
-        return {
-          ...item,
-          props: {
-            ...(item.props || {}),
-            customActions: cloneSchema(normalizedActions),
-          },
-        }
+        return { ...item, props: updateProps(item.props || {}) }
       })
       return changed ? { ...grid, items } : grid
     }
-
     const listGridLayout = syncGrid(schema.listGridLayout)
     const pages = Array.isArray(schema.pages)
-      ? schema.pages.map(page => ({
-          ...page,
-          gridLayout: syncGrid(page?.gridLayout),
-        }))
+      ? schema.pages.map(page => ({ ...page, gridLayout: syncGrid(page?.gridLayout) }))
       : schema.pages
     const zones = Array.isArray(schema.zones)
-      ? schema.zones.map((zone) => {
-          if (zone?.zoneKey !== 'table')
-            return zone
-          return {
-            ...zone,
-            props: {
-              ...(zone.props || {}),
-              customActions: cloneSchema(normalizedActions),
-            },
-          }
-        })
+      ? schema.zones.map(zone => zone?.zoneKey === 'table'
+          ? { ...zone, props: updateProps(zone.props || {}) }
+          : zone)
       : schema.zones
-
-    return {
-      ...schema,
-      listGridLayout,
-      pages,
-      zones,
-    }
+    return { ...schema, listGridLayout, pages, zones }
   }
 
   __impl.filterDesignerGridBlocks = filterDesignerGridBlocks
@@ -1398,6 +1405,8 @@ export function applyBusinessListDesignerPart1(props, emit) {
   __impl.resolveDesignerModalType = resolveDesignerModalType
   __impl.buildDesignerCrudHookHandlers = buildDesignerCrudHookHandlers
   __impl.handleListCustomActionsUpdate = handleListCustomActionsUpdate
+  __impl.handleBuiltinRowActionsUpdate = handleBuiltinRowActionsUpdate
+  __impl.syncSchemaBuiltinRowActions = syncSchemaBuiltinRowActions
   __impl.buildDesignerActionsForSave = buildDesignerActionsForSave
   __impl.normalizeDesignerActionsForList = normalizeDesignerActionsForList
   __impl.mergeUnmanagedChildRowActions = mergeUnmanagedChildRowActions
@@ -1409,7 +1418,7 @@ export function applyBusinessListDesignerPart1(props, emit) {
     buildDesignerActionsForSave, buildDesignerColumns, buildDesignerCrudHookHandlers, buildDesignerEditSchema, buildDesignerFieldMap, buildDesignerRuntimeCrudProps, buildDesignerRuntimeField, buildDesignerSearchSchema,
     buildDesignerSelfTreeOptionSource, clearActivePageLayout, clearEmbeddedTreeForLeftTreeLayout, clearTreeAddChildOnListBlocks, collectSchemaCustomActions, createCleanTemplateGridLayout, createUniquePageKey, deduplicateListActions,
     designerActionToListAction, designerActionTypeToListType, duplicateActivePage, ensureDesignerPages, ensureGridListSchema, filterDesignerGridBlocks, handleGridLayoutUpdate, handleGridModelSchemaUpdate,
-    handleListCustomActionsUpdate, handleListDesignerShortcut, handleListMoreSelect, handlePageActionSelect, hydrateDesignerFormLayout, hydrateDesignerFormLayoutNode, inferLayoutType, isChildRowDesignerAction,
+    handleListCustomActionsUpdate, handleBuiltinRowActionsUpdate, syncSchemaBuiltinRowActions, handleListDesignerShortcut, handleListMoreSelect, handlePageActionSelect, hydrateDesignerFormLayout, hydrateDesignerFormLayoutNode, inferLayoutType, isChildRowDesignerAction,
     isInvalidDesignerApiAction, isProtectedPage, isRelationLayout, isStandaloneDesignerLayoutNode, isStandardListGridLayout, isTreeLayout, listActionToDesignerAction, listActionTypeToDesignerType,
     mergePrimaryModelRef, mergeUnmanagedChildRowActions, normalizeActionApiMethod, normalizeActionCode, normalizeActionParams, normalizeDesignerActionPosition, normalizeDesignerActionType, normalizeDesignerActionsForList,
     normalizeDesignerPage, normalizeDesignerPageType, normalizeDesignerRuntimeFieldType, normalizeListActionConfig, normalizeListActionPosition, normalizeListActionType, normalizeListCustomAction, normalizeListCustomActions,
@@ -1420,7 +1429,7 @@ export function applyBusinessListDesignerPart1(props, emit) {
     setLocalSchema, switchActivePage, syncDesignerDraft, syncSchemaCustomActions, toDesignerActionParams, toPageField, undoSchema, updateActivePageKey,
     updateActivePageParam, updateDesignerPageGrid, updateListTemplate, updateTreeLayoutEnabled, updateTreeZone, message, saving, undoStack,
     redoStack, listGridDesignerRef, activePageKey, pageSettingsExpanded, HISTORY_LIMIT, VALID_PAGE_TYPES, baseModelSchema, localSchema,
-    pendingModelSchema, workingModelSchema, effectiveModelSchema, designFields, layoutModeLabel, canUndo, canRedo, listPreviewVisible, listPreviewLayout, listPreviewLayoutKey,
+    pendingModelSchema, workingModelSchema, effectiveModelSchema, designFields, layoutModeLabel, canUndo, canRedo, listPreviewVisible, listPreviewLayout, listPreviewLayoutKey, listPreviewRuntimeCrudProps, previewRuntimeCrudProps,
     templateSelectValue, listCustomActions, pageTypeOptions, listTemplateOptions, activeTemplateLabel, listMoreOptions, pageActionOptions, designerPages,
     actionPageOptions,
     activeDesignerPage, currentPageGridLayout, previewGridLayout, designerGridLayout, designerPreviewGridLayout,

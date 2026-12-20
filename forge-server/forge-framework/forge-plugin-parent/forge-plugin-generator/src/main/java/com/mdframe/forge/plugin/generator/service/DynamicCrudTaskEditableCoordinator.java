@@ -218,10 +218,17 @@ final class DynamicCrudTaskEditableCoordinator {
             throw new BusinessException("当前节点不允许删除子表行");
         }
         if (!deleted && rowId == null && !permission.allowCreate()) {
+            // 前端常整包回传只读快照行；无可写字段时忽略新增意图，避免整行拒绝导致暂存失败
+            if (permission.writableFields().isEmpty()) {
+                return;
+            }
             throw new BusinessException("当前节点不允许新增子表行");
         }
         if (!deleted && rowId != null && !permission.allowUpdate()) {
-            throw new BusinessException("当前节点不允许修改子表行");
+            // 行级不可改时：无可写字段则忽略快照回传；有字段白名单时仍走过滤落库，不整行拒绝
+            if (permission.writableFields().isEmpty()) {
+                return;
+            }
         }
         // 行内只读快照字段不在此拦截；落库前由 filterTaskChildWriteData 按 writableFields 过滤
     }
@@ -268,6 +275,9 @@ final class DynamicCrudTaskEditableCoordinator {
             for (Map<String, Object> row : normalizeChildRows(childrenPayload.get(relation.modelCode()))) {
                 Object rowId = masterDetailEngine.resolveChildRowId(row);
                 if (masterDetailEngine.isDeletedChildRow(row)) {
+                    if (!permission.allowDelete()) {
+                        continue;
+                    }
                     if (rowId == null) {
                         throw new BusinessException("删除子表行缺少id");
                     }
@@ -281,15 +291,22 @@ final class DynamicCrudTaskEditableCoordinator {
                     continue;
                 }
                 Map<String, Object> childData = filterTaskChildWriteData(row, relation, permission.writableFields());
+                if (childData.isEmpty()) {
+                    // 只读快照回传：无可写键时跳过，不整行拒绝
+                    continue;
+                }
+                if (rowId == null && !permission.allowCreate()) {
+                    continue;
+                }
+                if (rowId != null && !permission.allowUpdate() && permission.writableFields().isEmpty()) {
+                    continue;
+                }
                 masterDetailEngine.validateChildRow(relation, row, rowId == null);
                 if (rowId == null) {
                     childData.put(relation.childFkColumn(), relationValue);
                     repository.insert(relation.tableName(), childData);
                 } else {
                     masterDetailEngine.assertChildRowBelongsToMain(relation, rowId, relationValue);
-                    if (childData.isEmpty()) {
-                        continue;
-                    }
                     int affected = repository.updateById(relation.tableName(), "id", rowId, childData, null);
                     if (affected <= 0) {
                         throw new BusinessException("子表行更新失败或数据不存在");

@@ -33,7 +33,10 @@
       </span>
     </div>
     <main class="master-detail-workspace__main">
-      <slot />
+      <!-- 兼容 #main 与默认插槽；二者择一即可 -->
+      <slot name="main">
+        <slot />
+      </slot>
     </main>
   </section>
 </template>
@@ -152,6 +155,8 @@ function readPersistedWidth() {
     return null
   try {
     const raw = localStorage.getItem(storageKey(props.persistKey))
+    if (!raw?.trim())
+      return null
     const value = Number(raw)
     return Number.isFinite(value) ? value : null
   }
@@ -422,14 +427,21 @@ function nudgeAside(delta) {
 }
 
 :global(.dark) .master-detail-workspace__divider.is-interactive:hover .master-detail-workspace__grip,
-:global(.dark) .master-detail-workspace.is-resizing .master-detail-workspace__divider.is-interactive .master-detail-workspace__grip,
+:global(.dark)
+  .master-detail-workspace.is-resizing
+  .master-detail-workspace__divider.is-interactive
+  .master-detail-workspace__grip,
 :global(.dark) .master-detail-workspace__divider.is-interactive:focus-visible .master-detail-workspace__grip {
   border-color: color-mix(in srgb, var(--primary-color, #60a5fa) 50%, #475569);
   background: color-mix(in srgb, var(--primary-color, #60a5fa) 14%, #0f172a);
 }
 
 :global(.dark) .master-detail-workspace__divider.is-interactive:hover .master-detail-workspace__grip i,
-:global(.dark) .master-detail-workspace.is-resizing .master-detail-workspace__divider.is-interactive .master-detail-workspace__grip i,
+:global(.dark)
+  .master-detail-workspace.is-resizing
+  .master-detail-workspace__divider.is-interactive
+  .master-detail-workspace__grip
+  i,
 :global(.dark) .master-detail-workspace__divider.is-interactive:focus-visible .master-detail-workspace__grip i {
   background: #93c5fd;
 }

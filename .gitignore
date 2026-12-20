@@ -41,6 +41,7 @@ nbdist/
 **/.flattened-pom.xml
 *.xml.versionsBackup
 *.swp
+*.timestamp-*
 
 # Git worktrees
 .worktrees/
@@ -50,6 +51,7 @@ nbdist/
 !*/build/*.xml
 deploy/
 .DS_Store
+**/.DS_Store
 node_modules/
 .pnpm-store/
 npm-debug.log*
@@ -133,3 +135,4 @@ forge/db/community-export/
 # forge-template-only:end
 __pycache__/
 .jscpd-out/
+.local-forge-secrets/

@@ -30,9 +30,9 @@ class JobMapperXmlContractTest {
         assertTrue(xml.contains("<update id=\"applyExecutionOutcome\""));
         assertTrue(xml.contains("last_completion_time"));
         assertTrue(xml.contains("execution.end_time &gt; job.last_completion_time"));
-        String mysqlOutcome = updateBlock(xml, "applyExecutionOutcome\"");
-        String postgresOutcome = updateBlock(xml, "applyExecutionOutcome\" databaseId=\"postgresql\"");
-        String sqlServerOutcome = updateBlock(xml, "applyExecutionOutcome\" databaseId=\"sqlserver\"");
+        String mysqlOutcome = updateBlock(xml, "applyExecutionOutcome");
+        String postgresOutcome = updateBlock(xml, "applyExecutionOutcome", "postgresql");
+        String sqlServerOutcome = updateBlock(xml, "applyExecutionOutcome", "sqlserver");
         assertTrue(mysqlOutcome.contains("INNER JOIN sys_job_log execution"),
                 "MySQL outcome update keeps UPDATE JOIN");
         assertTrue(postgresOutcome.contains("FROM sys_job_log AS execution"),
@@ -146,9 +146,7 @@ class JobMapperXmlContractTest {
     }
 
     private String updateBlock(String xml, String id) {
-        int start = xml.indexOf("<update id=\"" + id + "\"");
-        int end = xml.indexOf("</update>", start);
-        return xml.substring(start, end);
+        return updateBlock(xml, id, null);
     }
 
     private String selectBlock(String xml, String id) {
@@ -157,8 +155,12 @@ class JobMapperXmlContractTest {
         return xml.substring(start, end);
     }
 
-    private String updateBlock(String xml, String idAttribute) {
-        int start = xml.indexOf("<update id=\"" + idAttribute);
+    private String updateBlock(String xml, String id, String databaseId) {
+        String openingTag = "<update id=\"" + id + "\"";
+        if (databaseId != null) {
+            openingTag += " databaseId=\"" + databaseId + "\"";
+        }
+        int start = xml.indexOf(openingTag);
         int end = xml.indexOf("</update>", start);
         return xml.substring(start, end);
     }

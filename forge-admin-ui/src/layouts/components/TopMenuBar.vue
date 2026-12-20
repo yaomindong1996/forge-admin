@@ -3,6 +3,7 @@
     ref="wrapRef"
     class="forge-top-menu"
     :class="{ 'can-scroll-left': canScrollLeft, 'can-scroll-right': canScrollRight }"
+    @keydown.esc="closeAndFocus"
   >
     <button
       v-show="canScrollLeft"
@@ -14,7 +15,7 @@
       <i class="i-material-symbols:chevron-left-rounded" />
     </button>
 
-    <div ref="scrollRef" class="forge-top-menu-track" @scroll="updateScrollState">
+    <div ref="scrollRef" class="forge-top-menu-track" @scroll="onScroll">
       <div class="forge-top-menu-list">
         <div
           v-for="item in items"
@@ -33,9 +34,12 @@
           <button
             class="forge-top-menu-item"
             type="button"
-            :aria-current="isItemActive(item) ? 'page' : undefined"
+            :data-menu-key="item.key"
+            :aria-current="isItemActive(item) ? (hasChildren(item) ? 'true' : 'page') : undefined"
             :aria-haspopup="dropdown && hasChildren(item) ? 'menu' : undefined"
-            @click="handleItemClick(item)"
+            :aria-expanded="dropdown && hasChildren(item) ? isDropdownOpen(item) : undefined"
+            @click="handleRootClick(item, $event)"
+            @keydown.down="openAndFocus(item, $event)"
           >
             <span v-if="item.icon" class="forge-top-menu-icon">
               <IconRenderer v-if="typeof item.icon === 'string'" :icon="item.icon" :size="16" />
@@ -73,6 +77,7 @@
       @mouseenter="cancelCloseDropdown"
       @focusin="cancelCloseDropdown"
       @mouseleave="scheduleCloseDropdown"
+      @focusout="scheduleCloseDropdown"
     >
       <TopMenuDropdown
         :items="activeDropdownChildren"
@@ -86,6 +91,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import IconRenderer from '@/components/IconRenderer.vue'
+import { findMenuTrail, menuKeyText } from '../navigation-menu'
 import TopMenuDropdown from './TopMenuDropdown.vue'
 
 const props = defineProps({
@@ -114,32 +120,23 @@ const dropdownStyle = ref({})
 let resizeObserver = null
 let closeDropdownTimer = null
 
-function normalizeKey(key) {
-  return key === undefined || key === null ? '' : String(key)
-}
-
 function hasChildren(item) {
   return Array.isArray(item?.children) && item.children.length > 0
 }
 
 function isItemActive(item) {
-  const activeKey = normalizeKey(props.activeKey)
-  if (!activeKey)
-    return false
-  if (normalizeKey(item.key) === activeKey)
-    return true
-  return hasChildren(item) && item.children.some(child => isItemActive(child))
+  return findMenuTrail([item], props.activeKey).length > 0
 }
 
 const activeDropdownChildren = computed(() => {
   if (!activeDropdownKey.value)
     return []
-  const activeItem = props.items.find(item => normalizeKey(item.key) === activeDropdownKey.value)
+  const activeItem = props.items.find(item => menuKeyText(item.key) === activeDropdownKey.value)
   return activeItem?.children || []
 })
 
 function isDropdownOpen(item) {
-  return activeDropdownKey.value === normalizeKey(item.key)
+  return activeDropdownKey.value === menuKeyText(item.key)
 }
 
 function updateDropdownPosition(targetEl) {
@@ -166,7 +163,7 @@ function openDropdown(item, targetEl) {
     return
   }
 
-  activeDropdownKey.value = normalizeKey(item.key)
+  activeDropdownKey.value = menuKeyText(item.key)
   updateDropdownPosition(targetEl)
 }
 
@@ -190,15 +187,46 @@ function handleItemClick(item) {
   emit('select', item)
 }
 
+function handleRootClick(item, event) {
+  if (props.dropdown && hasChildren(item))
+    openDropdown(item, event.currentTarget.parentElement)
+  else
+    handleItemClick(item)
+}
+
+async function openAndFocus(item, event) {
+  if (!props.dropdown || !hasChildren(item))
+    return
+  event.preventDefault()
+  openDropdown(item, event.currentTarget.parentElement)
+  await nextTick()
+  wrapRef.value?.querySelector('.forge-top-menu-dropdown button')?.focus()
+}
+
+function closeAndFocus(event) {
+  if (!activeDropdownKey.value)
+    return
+  event.stopPropagation()
+  const trigger = [...(scrollRef.value?.querySelectorAll('.forge-top-menu-item') || [])]
+    .find(button => button.dataset.menuKey === activeDropdownKey.value)
+  trigger?.focus({ preventScroll: true })
+  cancelCloseDropdown()
+  activeDropdownKey.value = ''
+}
+
 function updateScrollState() {
   const el = scrollRef.value
   if (!el)
     return
 
-  activeDropdownKey.value = ''
   const maxScrollLeft = Math.max(0, el.scrollWidth - el.clientWidth)
   canScrollLeft.value = el.scrollLeft > 1
   canScrollRight.value = el.scrollLeft < maxScrollLeft - 1
+}
+
+function onScroll() {
+  activeDropdownKey.value = ''
+  updateScrollState()
 }
 
 function scrollMenu(direction) {
@@ -298,7 +326,7 @@ watch(() => props.activeKey, () => {
 }
 
 .forge-top-menu-item:hover {
-  color: var(--top-menu-text-color-hover);
+  color: var(--layout-header-link-hover-color, var(--top-menu-text-color-hover));
   background: transparent;
 }
 
@@ -307,7 +335,7 @@ watch(() => props.activeKey, () => {
 }
 
 .forge-top-menu-node.is-active > .forge-top-menu-item {
-  color: var(--top-menu-text-color-active);
+  color: var(--layout-header-link-active-color, var(--top-menu-text-color-active));
   background: transparent;
   font-weight: 600;
 }
@@ -388,7 +416,7 @@ watch(() => props.activeKey, () => {
   padding: 6px;
   border: 1px solid var(--border-light);
   border-radius: 8px;
-  background: var(--bg-primary);
+  background: var(--side-menu-bg-color);
   box-shadow: var(--shadow-lg);
   animation: forge-top-menu-dropdown-in var(--transition-fast) ease-out;
 }
@@ -397,36 +425,39 @@ watch(() => props.activeKey, () => {
   position: absolute;
   top: 50%;
   z-index: 35;
-  width: 28px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 0;
-  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--top-menu-text-color, #fff) 58%, transparent);
+  border-radius: 4px;
   color: var(--top-menu-text-color, #fff);
-  background: transparent;
-  opacity: 0.62;
+  background: color-mix(in srgb, var(--top-menu-text-color, #fff) 24%, var(--layout-header-bg-color, #185abd));
+  box-shadow: 0 1px 2px color-mix(in srgb, #000 20%, transparent);
+  opacity: 1;
   cursor: pointer;
   transform: translateY(-50%);
   transition:
     color var(--transition-fast),
     background-color var(--transition-fast),
-    opacity var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
     transform var(--transition-fast);
 }
 
 .forge-top-menu-scroll i {
-  width: 20px;
-  height: 20px;
-  font-size: 20px;
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  color: inherit;
 }
 
 .forge-top-menu-scroll:hover {
   color: var(--top-menu-text-color-hover, var(--top-menu-text-color, #fff));
-  background: color-mix(in srgb, var(--top-menu-text-color, #fff) 14%, transparent);
-  opacity: 1;
+  border-color: color-mix(in srgb, var(--top-menu-text-color, #fff) 72%, transparent);
+  background: color-mix(in srgb, var(--top-menu-text-color, #fff) 32%, var(--layout-header-bg-color, #185abd));
 }
 
 .forge-top-menu-scroll:active {
@@ -434,17 +465,16 @@ watch(() => props.activeKey, () => {
 }
 
 .forge-top-menu-scroll:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--top-menu-text-color, #fff) 78%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--top-menu-text-color, #fff) 70%, transparent);
   outline-offset: 1px;
-  opacity: 1;
 }
 
 .forge-top-menu-scroll.is-left {
-  left: 0;
+  left: 2px;
 }
 
 .forge-top-menu-scroll.is-right {
-  right: 0;
+  right: 2px;
 }
 
 .forge-top-menu.can-scroll-left::before,
@@ -454,18 +484,18 @@ watch(() => props.activeKey, () => {
   top: 0;
   bottom: 0;
   z-index: 30;
-  width: 32px;
+  width: 40px;
   pointer-events: none;
 }
 
 .forge-top-menu.can-scroll-left::before {
   left: 0;
-  background: linear-gradient(90deg, var(--layout-header-bg-color) 0%, transparent 100%);
+  background: linear-gradient(90deg, var(--layout-header-bg-color) 18%, transparent 100%);
 }
 
 .forge-top-menu.can-scroll-right::after {
   right: 0;
-  background: linear-gradient(270deg, var(--layout-header-bg-color) 0%, transparent 100%);
+  background: linear-gradient(270deg, var(--layout-header-bg-color) 18%, transparent 100%);
 }
 
 @keyframes forge-top-menu-dropdown-in {

@@ -128,6 +128,11 @@ export function applyRuntimeControl(target = {}, context = {}) {
 }
 
 export function matchRuntimeRule(rule = {}, context = {}) {
+  const matched = matchRuntimeRuleCore(rule, context)
+  return rule?.negate === true ? !matched : matched
+}
+
+function matchRuntimeRuleCore(rule = {}, context = {}) {
   const groups = Array.isArray(rule.groups) ? rule.groups : []
   if (groups.length) {
     const mode = rule.mode === 'any' ? 'any' : 'all'

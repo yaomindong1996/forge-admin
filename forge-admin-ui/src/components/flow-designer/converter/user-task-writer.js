@@ -48,12 +48,6 @@ const OVERDUE_REMINDER_DEFAULTS = {
 }
 
 const DOLLAR = '$'
-const STATIC_ASSIGNEES = new Set([
-  `${DOLLAR}{initiator}`,
-  `${DOLLAR}{initiatorLeader}`,
-  `${DOLLAR}{deptManager}`,
-  `${DOLLAR}{hr}`,
-])
 
 /**
  * 把 UserTask config 写为属性串 + 子元素串。
@@ -66,73 +60,7 @@ export function writeUserTaskConfig(config) {
   const attrs = []
   const children = []
 
-  // assignee 三种模式
-  if (cfg.taskType === 'assignee') {
-    let val = cfg.assignee
-    let typeMark = null
-    if (cfg.assignee === 'initiatorSelect') {
-      // 发起时由申请人选择本节点审批人，实际任务通过 PROCESS_START_USER 多实例集合创建。
-      val = ''
-    }
-    else if (cfg.assignee === 'spel') {
-      val = cfg.assigneeExpr || ''
-      typeMark = 'spel'
-    }
-    else if (cfg.assignee === 'custom') {
-      val = normalizeFixedAssigneeUserId(cfg.assigneeUserId)
-        || extractLegacyFixedAssigneeUserId(cfg.assigneeExpr)
-      typeMark = 'custom'
-    }
-    else if (STATIC_ASSIGNEES.has(cfg.assignee)) {
-      val = cfg.assignee
-    }
-    // 其他情况：assignee 字段直接是字符串值（兼容历史）
-    if (val) {
-      attrs.push(`flowable:assignee="${escapeXmlAttr(val)}"`)
-      if (cfg.assigneeUserName)
-        attrs.push(`flowable:assigneeName="${escapeXmlAttr(cfg.assigneeUserName)}"`)
-      if (typeMark)
-        attrs.push(`flowable:assigneeType="${typeMark}"`)
-      if (typeMark === 'spel' && cfg.spelTemplate)
-        attrs.push(`flowable:spelTemplate="${escapeXmlAttr(cfg.spelTemplate)}"`)
-    }
-    else if (cfg.assignee === 'spel') {
-      attrs.push('flowable:assigneeType="spel"')
-    }
-    if (cfg.assignee === 'initiatorSelect') {
-      const nodeKey = normalizeOptionalText(cfg.initiatorSelectNodeKey || cfg.bpmnElementId || cfg.nodeId)
-      const useCountersign = cfg.multiInstanceType && cfg.multiInstanceType !== 'none'
-      attrs.push(`flowable:assigneeType="initiatorSelect"`)
-      attrs.push(`flowable:assignee="${useCountersign
-        ? `${DOLLAR}{assignee}`
-        : `${DOLLAR}{INITIATOR_SELECT_${sanitizeVariableName(nodeKey)}}`}"`)
-    }
-  }
-  else if (cfg.taskType === 'candidateUsers' && cfg.candidateUsers?.length && isCandidateCountersign(cfg)) {
-    // 会签需要每位候选人各一条任务：多实例集合逐个展开为 assignee，不能再写 candidateUsers（否则人人都能办每一条）
-    attrs.push(`flowable:assigneeType="${CANDIDATE_COUNTERSIGN}"`)
-    attrs.push(`flowable:assignee="${DOLLAR}{assignee}"`)
-    attrs.push(`flowable:countersignUsers="${escapeXmlAttr(cfg.candidateUsers.join(','))}"`)
-    if (cfg.candidateUserNames?.length)
-      attrs.push(`flowable:candidateUserNames="${escapeXmlAttr(cfg.candidateUserNames.join(','))}"`)
-  }
-  else if (cfg.taskType === 'candidateUsers' && cfg.candidateUsers?.length) {
-    attrs.push(`flowable:candidateUsers="${escapeXmlAttr(cfg.candidateUsers.join(','))}"`)
-    if (cfg.candidateUserNames?.length)
-      attrs.push(`flowable:candidateUserNames="${escapeXmlAttr(cfg.candidateUserNames.join(','))}"`)
-  }
-  else if (cfg.taskType === 'candidateGroups' && cfg.candidateGroups?.length && isCandidateCountersign(cfg)) {
-    attrs.push(`flowable:assigneeType="${CANDIDATE_GROUP_COUNTERSIGN}"`)
-    attrs.push(`flowable:assignee="${DOLLAR}{assignee}"`)
-    attrs.push(`flowable:countersignGroups="${escapeXmlAttr(cfg.candidateGroups.join(','))}"`)
-    if (cfg.candidateGroupNames?.length)
-      attrs.push(`flowable:candidateGroupNames="${escapeXmlAttr(cfg.candidateGroupNames.join(','))}"`)
-  }
-  else if (cfg.taskType === 'candidateGroups' && cfg.candidateGroups?.length) {
-    attrs.push(`flowable:candidateGroups="${escapeXmlAttr(cfg.candidateGroups.join(','))}"`)
-    if (cfg.candidateGroupNames?.length)
-      attrs.push(`flowable:candidateGroupNames="${escapeXmlAttr(cfg.candidateGroupNames.join(','))}"`)
-  }
+  writeTaskAssignee(cfg, attrs)
 
   // form
   if (cfg.formMode)
@@ -265,6 +193,83 @@ export function writeUserTaskConfig(config) {
     attrs: attrs.join(' '),
     children: children.join(''),
   }
+}
+
+function writeTaskAssignee(cfg, attrs) {
+  if (cfg.taskType === 'assignee') {
+    writeDirectAssignee(cfg, attrs)
+  }
+  else if (cfg.taskType === 'candidateUsers') {
+    writeCandidateAssignee(attrs, cfg.candidateUsers, cfg.candidateUserNames, isCandidateCountersign(cfg), {
+      candidates: 'candidateUsers',
+      names: 'candidateUserNames',
+      countersign: 'countersignUsers',
+      assigneeType: CANDIDATE_COUNTERSIGN,
+    })
+  }
+  else if (cfg.taskType === 'candidateGroups') {
+    writeCandidateAssignee(attrs, cfg.candidateGroups, cfg.candidateGroupNames, isCandidateCountersign(cfg), {
+      candidates: 'candidateGroups',
+      names: 'candidateGroupNames',
+      countersign: 'countersignGroups',
+      assigneeType: CANDIDATE_GROUP_COUNTERSIGN,
+    })
+  }
+}
+
+function writeDirectAssignee(cfg, attrs) {
+  if (cfg.assignee === 'initiatorSelect') {
+    const nodeKey = normalizeOptionalText(cfg.initiatorSelectNodeKey || cfg.bpmnElementId || cfg.nodeId)
+    const assignee = isCandidateCountersign(cfg)
+      ? `${DOLLAR}{assignee}`
+      : `${DOLLAR}{INITIATOR_SELECT_${sanitizeVariableName(nodeKey)}}`
+    attrs.push('flowable:assigneeType="initiatorSelect"', `flowable:assignee="${assignee}"`)
+    return
+  }
+
+  const type = ['spel', 'custom'].includes(cfg.assignee) ? cfg.assignee : null
+  const value = resolveDirectAssigneeValue(cfg, type)
+  if (!value) {
+    if (type === 'spel')
+      attrs.push('flowable:assigneeType="spel"')
+    return
+  }
+
+  attrs.push(`flowable:assignee="${escapeXmlAttr(value)}"`)
+  if (cfg.assigneeUserName)
+    attrs.push(`flowable:assigneeName="${escapeXmlAttr(cfg.assigneeUserName)}"`)
+  if (type)
+    attrs.push(`flowable:assigneeType="${type}"`)
+  if (type === 'spel' && cfg.spelTemplate)
+    attrs.push(`flowable:spelTemplate="${escapeXmlAttr(cfg.spelTemplate)}"`)
+}
+
+function resolveDirectAssigneeValue(cfg, type) {
+  if (type === 'spel')
+    return cfg.assigneeExpr
+  if (type === 'custom')
+    return normalizeFixedAssigneeUserId(cfg.assigneeUserId) || extractLegacyFixedAssigneeUserId(cfg.assigneeExpr)
+  return cfg.assignee
+}
+
+function writeCandidateAssignee(attrs, candidates, names, countersign, keys) {
+  if (!candidates?.length)
+    return
+
+  // 会签将候选集合逐项展开为 assignee。普通候选任务只写候选列表。
+  const candidateList = escapeXmlAttr(candidates.join(','))
+  if (countersign) {
+    attrs.push(
+      `flowable:assigneeType="${keys.assigneeType}"`,
+      `flowable:assignee="${DOLLAR}{assignee}"`,
+      `flowable:${keys.countersign}="${candidateList}"`,
+    )
+  }
+  else {
+    attrs.push(`flowable:${keys.candidates}="${candidateList}"`)
+  }
+  if (names?.length)
+    attrs.push(`flowable:${keys.names}="${escapeXmlAttr(names.join(','))}"`)
 }
 
 function isCandidateCountersign(cfg) {

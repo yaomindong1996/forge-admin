@@ -1,7 +1,7 @@
 <template>
   <view class="runtime-footer-actions" :class="{ 'has-flow-actions': flowButtons.length }">
     <AiButton variant="secondary" @click="$emit('cancel')">{{ mode === 'detail' ? '返回列表' : '取消' }}</AiButton>
-    <AiButton v-if="mode !== 'detail'" :variant="flowButtons.length ? 'secondary' : 'primary'" :loading="saving" @click="$emit('save')">保存</AiButton>
+    <AiButton v-if="mode !== 'detail' && canSave" :variant="flowButtons.length ? 'secondary' : 'primary'" :loading="saving" @click="$emit('save')">保存</AiButton>
     <AiButton v-else-if="canEdit" :variant="flowButtons.length ? 'secondary' : 'primary'" @click="$emit('edit')">编辑</AiButton>
     <!-- 单据审批按钮由后端运行态决定，见 documentFlow store -->
     <AiButton
@@ -26,6 +26,7 @@ const props = defineProps({
   mode: { type: String, default: 'detail' },
   saving: { type: Boolean, default: false },
   canEdit: { type: Boolean, default: false },
+  canSave: { type: Boolean, default: true },
 })
 defineEmits(['cancel', 'save', 'edit', 'flow-action'])
 const documentFlowStore = useDocumentFlowStore()

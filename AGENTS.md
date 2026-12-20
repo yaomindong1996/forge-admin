@@ -22,7 +22,27 @@ cd forge-admin-ui && pnpm install && pnpm dev              # 前端 :3000
 6. 冒烟：后端 `cd forge-server && mvn -pl forge-admin-server -am compile -DskipTests`；前端按需 `cd forge-admin-ui && pnpm lint:fix`
 7. 必读 `code-copilot/memory/preferences.md`；按任务打开相关 `code-copilot/memory/pitfalls/<主题>.md`
 8. 命中项目 Skill 时先读 `.agents/skills/*/SKILL.md`；UI 变更先读 `forge-admin-ui/DESIGN.md`
-9. 环境坏了先修环境，再开新需求
+9. **生成业务模块 / 审批 / 低代码应用 / 表单·流程·消息·岗位·租户数据权限·打印·协作通知联调**：先读 `.agents/skills/forge-business-module-playbook/SKILL.md`，再按路径加载子 Skill；禁止以全库盲搜代替 Skill
+10. 环境坏了先修环境，再开新需求
+
+### Skill 路由（摘要）
+
+| 场景 | 先读 |
+|------|------|
+| 端到端业务模块（含选 code-first / lowcode） | `forge-business-module-playbook` |
+| 代码 CRUD | `forge-codegen-crud` |
+| 低代码套件/对象/应用创建·设计·发布 | `forge-lowcode-app-create` |
+| AiCrudPage/AiForm/任务表单 Provider | `forge-form-contract` |
+| Flowable 审批 | `forge-business-flow-development` |
+| 站内信/消息模板 | `forge-message-integration` |
+| 企微/钉钉/飞书协作推送 | `forge-collaboration-notify`（先 message） |
+| 菜单、按钮、API 方法和路径、角色资源授权 | `forge-resource-permissions` |
+| 租户上下文 / DataScope 列表隔离 | `forge-tenant-datascope` |
+| Flyway 版本、三库迁移、种子和校验和排查 | `forge-flyway-migration` |
+| 套打 / 单据打印 / Provider SPI | `forge-print-integration` |
+| 岗位与按岗选人 | `forge-post-org-binding` |
+
+完整说明以本仓 `.agents/skills/*/SKILL.md` 为准；文档站镜像见 website 仓 `forge-docs/development/agent-skills.md`。
 
 ## Test
 ```bash
@@ -32,13 +52,13 @@ pnpm quality:check                             # 结构质量门禁
 pnpm quality:test                              # 门禁自检
 python3 scripts/docs-check.py                  # 文档链接/拓扑
 ```
-自动化测试标准：`code-copilot/rules/automated-testing-standard.md`。SDD：`/propose` → `/apply` → `/test` → `/archive`（产物在 `code-copilot/changes/`）。
+自动化测试标准：`code-copilot/rules/automated-testing-standard.md`。SDD：`/propose` → `/apply` → `/test` → `/review` → `/archive`（产物在 `code-copilot/changes/`）。
 
 ## Architecture
 见 [ARCHITECTURE.md](./ARCHITECTURE.md)。业务工作流见 [docs/DOMAIN.md](docs/DOMAIN.md)。
 - 后端：`forge-server` 微内核（`forge-plugin-*` + `forge-starter-*`），入口 `forge-admin-server`
 - 前端：`forge-admin-ui`（Vue3 + Naive UI）；另有 H5 / 报表 UI
-- 库表变更只走 `forge-server/db/{mysql,postgresql}/migration` Flyway
+- 库表变更只走 `forge-server/db/{mysql,postgresql,sqlserver}/migration` Flyway
 - 模块树与分层速查：[docs/architecture/backend-frontend-map.md](docs/architecture/backend-frontend-map.md)
 
 ## Key Conventions
@@ -50,6 +70,7 @@ python3 scripts/docs-check.py                  # 文档链接/拓扑
 - Never Service 互相注入；跨服务协调上提到 Controller/Facade
 - Always 逻辑删除优先；Never 在模板仓提交企业版（`pnpm check:edition`）
 - Always 提交说明用中文；Always 触及巨型类/SFC 时先拆再堆
+- Always 操作类下拉（`NDropdown` / 三点「更多」/ 上下文菜单）每项带左侧语义图标；见 `forge-admin-ui/DESIGN.md` §6
 - Never 编辑、扩展或批准 `.quality-baseline.json`；`pnpm quality:check` 报 stale 时只允许 `pnpm quality:prune` 后提交
 - `code-copilot/changes/*/tasks.md` 等变更账本：只更新任务状态与执行证据，Never 改写无关描述凑进度
 

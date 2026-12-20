@@ -26,7 +26,6 @@
         FROM ai_report_data_dataset_row_scope
         WHERE tenant_id = #{tenantId}
           AND dataset_id = #{datasetId}
-        LIMIT 1
     </select>
 
     <delete id="deleteByDatasetId">
@@ -36,21 +35,34 @@
     </delete>
 
     <select id="selectMinDataScope" resultType="int">
-        SELECT MIN(data_scope)
-        FROM sys_role
-        WHERE tenant_id = #{tenantId}
-          AND role_status = 1
-          AND id IN
+        SELECT CASE
+                   WHEN MIN(CASE WHEN r.data_scope = 8 THEN 5 ELSE r.data_scope END) = 5
+                    AND MAX(CASE WHEN r.data_scope = 8 AND COALESCE(selection.confirmed, 1) = 1 THEN 1 ELSE 0 END) = 1
+                   THEN 8
+                   ELSE MIN(CASE WHEN r.data_scope = 8 THEN 5 ELSE r.data_scope END)
+               END
+        FROM sys_role r
+        LEFT JOIN (
+            SELECT role_id, MAX(explicit_selection) AS confirmed
+            FROM sys_role_data_scope
+            WHERE tenant_id = #{tenantId}
+            GROUP BY role_id
+        ) selection ON selection.role_id = r.id
+        WHERE r.tenant_id = #{tenantId}
+          AND r.role_status = 1 AND r.del_flag = 0
+          AND r.id IN
           <foreach collection="roleIds" item="roleId" open="(" separator="," close=")">
               #{roleId}
           </foreach>
     </select>
 
     <select id="selectCustomOrgIds" resultType="long">
-        SELECT DISTINCT org_id
-        FROM sys_role_data_scope
-        WHERE tenant_id = #{tenantId}
-          AND role_id IN
+        SELECT DISTINCT s.org_id
+        FROM sys_role_data_scope s
+        INNER JOIN sys_role r ON r.tenant_id = s.tenant_id AND r.id = s.role_id
+        WHERE s.tenant_id = #{tenantId} AND s.explicit_selection = 1
+          AND r.data_scope = 8 AND r.role_status = 1 AND r.del_flag = 0
+          AND s.role_id IN
           <foreach collection="roleIds" item="roleId" open="(" separator="," close=")">
               #{roleId}
           </foreach>

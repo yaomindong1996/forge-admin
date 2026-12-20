@@ -11,6 +11,7 @@ Same commands locally and in CI (`package.json` scripts):
 | `pnpm quality:report` / `python3 scripts/quality-gate.py report` | Show all findings: new, worsened, stale, and baselined. Add `--changed-only` to scope to files changed since the merge-base |
 | `pnpm quality:check` / `python3 scripts/quality-gate.py check` | Exit 1 on new or worsened findings, stale baseline entries, or an unreviewed baseline. Run before marking work done |
 | `pnpm quality:prune` / `python3 scripts/quality-gate.py baseline --prune` | Remove baseline entries for debt that has been fixed and tighten improved metrics. Safe for anyone to run; commit the result |
+| `pnpm quality:test` | Test regression detection, stale-entry reporting and strict checks using a temporary baseline copy |
 
 ## Checks
 
@@ -21,6 +22,8 @@ Same commands locally and in CI (`package.json` scripts):
 | `dead-code` | — | **暂未启用** | knip 在 Vue 动态导出上误报偏高；Java 侧待接入 PMD |
 
 Configuration lives in `.quality-gate.json`.
+
+The duplication adapter filters matches when both spans contain only Java imports with their package or controller declarations, or direct MyBatis column-to-property mappings that follow the usual naming convention. Java method bodies, SQL, aliases and mappings with custom handlers remain subject to duplicate detection. The full scanner report is available in `.jscpd-out/jscpd-report.json`.
 
 ## When the gate fails
 
@@ -33,6 +36,8 @@ Do **not** add findings to the baseline to get past the gate. The baseline recor
 ## Stale entries
 
 If `check` reports stale entries, someone fixed debt and the baseline has not caught up. Run `pnpm quality:prune` and commit `.quality-baseline.json`. The baseline only ever shrinks this way.
+
+When the baseline is frozen, use `pnpm quality:check --allow-stale` to run all configured checks against it. This mode still reports stale entries and fails on new or worsened findings.
 
 ## Extending the baseline (humans only)
 

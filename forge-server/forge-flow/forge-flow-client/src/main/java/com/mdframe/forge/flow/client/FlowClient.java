@@ -536,6 +536,14 @@ public class FlowClient {
     }
 
     /**
+     * 恢复软删同 key 或创建流程模型（市场包 flowModels 导入）。
+     */
+    public FlowResult<Map<String, Object>> restoreOrCreateModel(Map<String, Object> model) {
+        String url = flowServiceUrl + "/api/flow/model/restore-or-create";
+        return post(url, model, new TypeReference<FlowResult<Map<String, Object>>>() {});
+    }
+
+    /**
      * 更新流程模型。
      */
     public FlowResult<Map<String, Object>> updateModel(Map<String, Object> model) {

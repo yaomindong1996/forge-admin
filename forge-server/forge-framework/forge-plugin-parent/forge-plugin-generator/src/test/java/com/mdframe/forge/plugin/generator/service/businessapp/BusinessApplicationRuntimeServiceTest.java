@@ -395,6 +395,47 @@ class BusinessApplicationRuntimeServiceTest {
         assertEquals(2, versions.requireVersionCalls());
     }
 
+    @Test
+    @DisplayName("switching organizations reloads the same user's portal page grants")
+    void runtimeCacheFollowsTheActiveOrganizationAndGrants() throws Exception {
+        BusinessApplicationVO application = application(1);
+        Map<String, Object> builder = Map.of(
+                "homePageId", "sales",
+                "nodes", List.of(node("sales", null, null), node("finance", null, null)),
+                "pages", Map.of("sales", Map.of("title", "销售记录"), "finance", Map.of("title", "财务记录")));
+        AiBusinessApplicationVersion version = version(1, objectMapper.writeValueAsString(Map.of(
+                "application", Map.of("id", "10", "applicationCode", "crm_test", "options", Map.of("inAppBuilder", builder)))));
+        StubApplicationService apps = new StubApplicationService(application) {
+            @Override
+            public boolean currentUserIsApplicationAdministrator(String portalConfig) {
+                return false;
+            }
+        };
+        BusinessApplicationSnapshotService snapshots = new BusinessApplicationSnapshotService(
+                objectMapper, null, null, null, null, null, null, null, null, null);
+        BusinessApplicationRuntimeService service = new BusinessApplicationRuntimeService(
+                apps, new StubVersionService(version), snapshots, objectMapper);
+
+        String sales = runtimeInOrganization(service, 73L, "sales");
+        String finance = runtimeInOrganization(service, 74L, "finance");
+        assertTrue(sales.contains("销售记录"));
+        assertFalse(sales.contains("财务记录"));
+        assertTrue(finance.contains("财务记录"));
+        assertFalse(finance.contains("销售记录"));
+    }
+
+    private String runtimeInOrganization(BusinessApplicationRuntimeService service, long orgId, String pageId) {
+        LoginUser user = new LoginUser();
+        user.setUserId(77L);
+        user.setTenantId(1L);
+        user.setActiveOrgId(orgId);
+        user.setPermissions(Set.of("ai:business:application:crm_test:page:" + pageId));
+        try (ExecutionIdentityContextHolder.Scope ignored = ExecutionIdentityContextHolder.open(
+                new ExecutionIdentity(user, "USER", 77L, orgId, 1L, "pc", "org-switch", Set.of()))) {
+            return service.runtimeById(10L).getApplication().getOptions();
+        }
+    }
+
     private BusinessApplicationVO application(Integer lastPublishVersion) {
         BusinessApplicationVO application = new BusinessApplicationVO();
         application.setId(10L);

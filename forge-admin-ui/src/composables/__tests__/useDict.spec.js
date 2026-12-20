@@ -179,14 +179,15 @@ describe('useDict managed cache endpoint', () => {
   })
 
   it('显式 options 优先，支持异步选项、数字零和未知值原样回显', async () => {
+    requestMocks.get.mockResolvedValue(response())
     const tag = mountTag({ dictType: 'sys_user_status', options: [], value: 0 })
-    expect(requestMocks.get).not.toHaveBeenCalled()
+    await flushPromises()
+    expect(requestMocks.get).toHaveBeenCalledTimes(1)
     await tag.setProps({ options: [{ value: '0', label: '停用' }] })
     expect(tag.text()).toBe('停用')
     await tag.setProps({ value: 9 })
     expect(tag.text()).toBe('9')
 
-    requestMocks.get.mockResolvedValue(response())
     await tag.setProps({ options: null, value: 1 })
     await flushPromises()
     expect(tag.text()).toBe('启用')

@@ -21,6 +21,9 @@ import com.mdframe.forge.starter.datascope.mapper.SysRoleDataScopeMapper;
 import com.mdframe.forge.starter.datascope.mapper.SysRoleModuleDataScopeMapper;
 import com.mdframe.forge.starter.datascope.model.DataScopeOrgInfo;
 import com.mdframe.forge.starter.datascope.model.DataScopeRegionInfo;
+import com.mdframe.forge.starter.datascope.model.DataScopeResolution;
+import com.mdframe.forge.starter.datascope.model.DataScopeResolution.Kind;
+import com.mdframe.forge.starter.datascope.model.DataScopeResolution.Source;
 import com.mdframe.forge.starter.datascope.model.DataScopeRoleInfo;
 import com.mdframe.forge.starter.datascope.service.IDataScopeService;
 import com.mdframe.forge.starter.tenant.context.TenantContextHolder;
@@ -102,63 +105,80 @@ public class DataScopeServiceImpl implements IDataScopeService {
                 return null;
             }
         }
+        return loginUser == null ? null : resolveUserDataScope(loginUser, moduleCode);
+    }
+
+    @Override
+    public DataScopeContext resolveUserDataScope(LoginUser loginUser, String moduleCode) {
+        return resolveUserDataScope(loginUser, moduleCode, null);
+    }
+
+    @Override
+    public DataScopeResolution explainUserDataScope(LoginUser loginUser, String moduleCode) {
+        List<Source> sources = new ArrayList<>();
+        DataScopeContext context = resolveUserDataScope(loginUser, moduleCode, sources);
+        return new DataScopeResolution(context, sources);
+    }
+
+    private DataScopeContext resolveUserDataScope(LoginUser loginUser, String moduleCode, List<Source> sources) {
         if (loginUser == null) {
             return null;
-        }
-
-        if (loginUser.isAdmin()) {
-            DataScopeContext context = new DataScopeContext();
-            context.setUserId(loginUser.getUserId());
-            context.setTenantId(loginUser.getTenantId());
-            context.setMinDataScope(DataScopeType.ALL.getCode());
-            fillActiveOrgInfo(context, loginUser);
-            fillRegionInfo(context, loginUser);
-            return context;
-        }
-
-        if (loginUser.isTenantAdmin()) {
-            DataScopeContext context = new DataScopeContext();
-            context.setUserId(loginUser.getUserId());
-            context.setTenantId(loginUser.getTenantId());
-            context.setMinDataScope(DataScopeType.TENANT_ALL.getCode());
-            fillActiveOrgInfo(context, loginUser);
-            fillRegionInfo(context, loginUser);
-            return context;
-        }
-
-        List<Long> roleIds = loginUser.getRoleIds();
-        if (roleIds == null || roleIds.isEmpty()) {
-            DataScopeContext context = new DataScopeContext();
-            context.setUserId(loginUser.getUserId());
-            context.setTenantId(loginUser.getTenantId());
-            context.setMinDataScope(DataScopeType.SELF.getCode());
-            fillActiveOrgInfo(context, loginUser);
-            fillRegionInfo(context, loginUser);
-            return context;
-        }
-
-        ensureMetadataLoaded();
-        Integer minDataScope = roleIds.stream()
-                .map(roleId -> resolveEffectiveDataScope(roleId, moduleCode))
-                .filter(Objects::nonNull)
-                .min(Integer::compareTo)
-                .orElse(DataScopeType.SELF.getCode());
-
-        Set<Long> customOrgIds = null;
-        if (DataScopeType.CUSTOM.getCode().equals(minDataScope)) {
-            customOrgIds = collectCustomOrgIds(roleIds);
         }
 
         DataScopeContext context = new DataScopeContext();
         context.setUserId(loginUser.getUserId());
         context.setTenantId(loginUser.getTenantId());
-        context.setRoleIds(roleIds);
         fillActiveOrgInfo(context, loginUser);
-        context.setMinDataScope(minDataScope);
-        context.setCustomOrgIds(customOrgIds);
         fillRegionInfo(context, loginUser);
+        if (loginUser.isAdmin() || loginUser.isTenantAdmin()) {
+            context.setMinDataScope((loginUser.isAdmin() ? DataScopeType.ALL : DataScopeType.TENANT_ALL).getCode());
+            addSource(sources, Kind.USER_TYPE);
+            return context;
+        }
 
+        List<Long> roleIds = loginUser.getRoleIds();
+        if (roleIds == null || roleIds.isEmpty()) {
+            context.setMinDataScope(DataScopeType.SELF.getCode());
+            addSource(sources, Kind.PERSONAL_FALLBACK);
+            return context;
+        }
+
+        ensureMetadataLoaded();
+        MetadataSnapshot snapshot = metadataSnapshot;
+        context.setRoleIds(roleIds);
+        resolveRoleScopes(context, moduleCode, snapshot, sources);
         return context;
+    }
+
+    private void resolveRoleScopes(DataScopeContext context, String moduleCode, MetadataSnapshot snapshot,
+                                   List<Source> sources) {
+        boolean combine = properties.getRoleMergeMode() == DataScopeProperties.RoleMergeMode.BY_DIMENSION;
+        List<Long> contributingRoles = RoleDataScopeSelection.resolve(context,
+                roleId -> resolveEffectiveDataScope(roleId, moduleCode, snapshot),
+                roleId -> snapshot.customOrgIdsByRoleId().getOrDefault(roleId, Set.of()), combine);
+        if (sources == null) {
+            return;
+        }
+        if (contributingRoles.isEmpty()) {
+            addSource(sources, Kind.PERSONAL_FALLBACK);
+            return;
+        }
+        contributingRoles.stream().map(roleId -> explainRoleScope(roleId, moduleCode, snapshot))
+                .forEach(sources::add);
+    }
+
+    private void addSource(List<Source> sources, Kind kind) {
+        if (sources != null) {
+            sources.add(new Source(kind));
+        }
+    }
+
+    private Source explainRoleScope(Long roleId, String moduleCode, MetadataSnapshot snapshot) {
+        if (moduleScope(roleId, moduleCode, snapshot) == null) {
+            return new Source(Kind.ROLE_DEFAULT, roleId, null);
+        }
+        DataScopeType roleDefault = DataScopeType.getByRoleDataScope(snapshot.roleDataScopeByRoleId().get(roleId));
+        return new Source(Kind.PAGE_OVERRIDE, roleId, roleDefault);
     }
 
     private void fillActiveOrgInfo(DataScopeContext context, LoginUser loginUser) {
@@ -173,17 +193,24 @@ public class DataScopeServiceImpl implements IDataScopeService {
         context.setRegionAncestors(loginUser.getRegionAncestors());
     }
 
-    private Integer resolveEffectiveDataScope(Long roleId, String moduleCode) {
-        if (roleId == null) {
+    private Integer resolveEffectiveDataScope(Long roleId, String moduleCode, MetadataSnapshot snapshot) {
+        if (roleId == null || !snapshot.roleDataScopeByRoleId().containsKey(roleId)) {
             return null;
         }
-        if (StrUtil.isNotBlank(moduleCode)) {
-            Map<String, Integer> moduleScopes = metadataSnapshot.roleModuleDataScopesByRoleId().get(roleId);
-            if (moduleScopes != null && moduleScopes.containsKey(moduleCode)) {
-                return moduleScopes.get(moduleCode);
-            }
+        Integer override = moduleScope(roleId, moduleCode, snapshot);
+        if (override != null) {
+            return override;
         }
-        return metadataSnapshot.roleDataScopeByRoleId().get(roleId);
+        Integer defaultScope = snapshot.roleDataScopeByRoleId().get(roleId);
+        DataScopeType type = DataScopeType.getByRoleDataScope(defaultScope);
+        return type == DataScopeType.ALL || type == DataScopeType.TENANT_ALL ? null : defaultScope;
+    }
+
+    private Integer moduleScope(Long roleId, String moduleCode, MetadataSnapshot snapshot) {
+        if (StrUtil.isBlank(moduleCode)) {
+            return null;
+        }
+        return snapshot.roleModuleDataScopesByRoleId().getOrDefault(roleId, Map.of()).get(moduleCode);
     }
 
     @Override
@@ -330,7 +357,7 @@ public class DataScopeServiceImpl implements IDataScopeService {
             return Collections.emptyMap();
         }
         for (DataScopeRoleInfo role : roles) {
-            if (role == null || role.getRoleId() == null || role.getDataScope() == null) {
+            if (role == null || role.getRoleId() == null) {
                 continue;
             }
             result.put(role.getRoleId(), role.getDataScope());
@@ -384,31 +411,62 @@ public class DataScopeServiceImpl implements IDataScopeService {
     }
 
     private Map<String, Set<String>> buildRegionChildMap(List<DataScopeRegionInfo> regions) {
-        Map<String, Set<String>> mutable = new HashMap<>();
+        Map<String, List<String>> adjacency = new HashMap<>();
+        Set<String> allCodes = new LinkedHashSet<>();
         if (regions != null) {
             for (DataScopeRegionInfo region : regions) {
                 if (region == null || StrUtil.isBlank(region.getCode())) {
                     continue;
                 }
-                mutable.computeIfAbsent(region.getCode(), key -> new LinkedHashSet<>()).add(region.getCode());
+                String code = region.getCode();
+                allCodes.add(code);
                 if (StrUtil.isNotBlank(region.getParentCode())) {
-                    mutable.computeIfAbsent(region.getParentCode(), key -> new LinkedHashSet<>()).add(region.getCode());
+                    adjacency.computeIfAbsent(region.getParentCode(), key -> new ArrayList<>()).add(code);
                 }
             }
         }
-        mutable.forEach((code, children) -> children.add(code));
+
+        Map<String, Set<String>> mutable = new HashMap<>();
+        for (String code : allCodes) {
+            mutable.put(code, collectRegionDescendants(code, adjacency));
+        }
+        // 父编码可能尚未单独入库（脏数据/半截树），仍保证能查到已登记的直属及以下节点
+        for (String parentCode : adjacency.keySet()) {
+            if (StrUtil.isBlank(parentCode) || mutable.containsKey(parentCode)) {
+                continue;
+            }
+            mutable.put(parentCode, collectRegionDescendants(parentCode, adjacency));
+        }
         return unmodifiableNestedStringMap(mutable);
     }
 
-    private Set<Long> collectCustomOrgIds(List<Long> roleIds) {
-        Set<Long> result = new LinkedHashSet<>();
-        for (Long roleId : roleIds) {
-            Set<Long> orgIds = metadataSnapshot.customOrgIdsByRoleId().get(roleId);
-            if (orgIds != null) {
-                result.addAll(orgIds);
+    /**
+     * 收集区划自身及全部子孙编码（BFS），支持省→市→县→街→村多级展开。
+     */
+    private Set<String> collectRegionDescendants(String rootCode, Map<String, List<String>> adjacency) {
+        Set<String> result = new LinkedHashSet<>();
+        if (StrUtil.isBlank(rootCode)) {
+            return result;
+        }
+        ArrayList<String> queue = new ArrayList<>();
+        queue.add(rootCode);
+        int index = 0;
+        while (index < queue.size()) {
+            String current = queue.get(index++);
+            if (!result.add(current)) {
+                continue;
+            }
+            List<String> children = adjacency.get(current);
+            if (children == null || children.isEmpty()) {
+                continue;
+            }
+            for (String child : children) {
+                if (StrUtil.isNotBlank(child) && !result.contains(child)) {
+                    queue.add(child);
+                }
             }
         }
-        return result.isEmpty() ? Collections.emptySet() : Collections.unmodifiableSet(result);
+        return result;
     }
 
     private List<Long> parseAncestorIds(String ancestors) {

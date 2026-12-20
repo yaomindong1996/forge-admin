@@ -406,7 +406,11 @@ public class SysResourceServiceImpl extends ServiceImpl<SysResourceMapper, SysRe
         if (loginUser == null) {
             throw new RuntimeException("用户未登录");
         }
+        return selectUserMenuTree(loginUser);
+    }
 
+    @Override
+    public List<UserResourceTreeVO> selectUserMenuTree(LoginUser loginUser) {
         List<SysResource> userResources = getUserResources(loginUser);
         List<SysResource> menuResources = userResources.stream()
                 .filter(resource -> resource.getResourceType() != null
@@ -451,15 +455,19 @@ public class SysResourceServiceImpl extends ServiceImpl<SysResourceMapper, SysRe
             }
             keep.addAll(collectDescendantIds(id, childrenMap));
         }
+        includeMenuAncestors(keep, byId);
+        return menuResources.stream()
+                .filter(item -> item.getId() != null && keep.contains(item.getId()))
+                .collect(Collectors.toList());
+    }
+
+    private void includeMenuAncestors(Set<Long> keep, Map<Long, SysResource> byId) {
         for (Long id : new HashSet<>(keep)) {
             Long parentId = byId.containsKey(id) ? byId.get(id).getParentId() : null;
             while (parentId != null && parentId != 0L && byId.containsKey(parentId) && keep.add(parentId)) {
                 parentId = byId.get(parentId).getParentId();
             }
         }
-        return menuResources.stream()
-                .filter(item -> item.getId() != null && keep.contains(item.getId()))
-                .collect(Collectors.toList());
     }
 
     @Override
@@ -468,7 +476,11 @@ public class SysResourceServiceImpl extends ServiceImpl<SysResourceMapper, SysRe
         if (loginUser == null) {
             throw new RuntimeException("用户未登录");
         }
+        return selectUserPermissions(loginUser);
+    }
 
+    @Override
+    public List<String> selectUserPermissions(LoginUser loginUser) {
         if (loginUser.isAdmin()) {
             List<String> allPermissions = new ArrayList<>();
             allPermissions.add("*");

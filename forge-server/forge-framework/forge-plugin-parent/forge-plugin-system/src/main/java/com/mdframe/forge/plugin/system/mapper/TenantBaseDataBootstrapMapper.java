@@ -16,8 +16,6 @@ import java.util.List;
 @Mapper
 public interface TenantBaseDataBootstrapMapper {
 
-    long countActiveDictTypes(@Param("tenantId") Long tenantId);
-
     long countActiveConfigs(@Param("tenantId") Long tenantId);
 
     long countActiveOrgs(@Param("tenantId") Long tenantId);

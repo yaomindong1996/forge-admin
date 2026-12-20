@@ -411,18 +411,8 @@ final class FlowProcessDiagramService {
             diagramInfo.setStartTime(historicProcessInstance.getStartTime());
             diagramInfo.setEndTime(historicProcessInstance.getEndTime());
             
-            // 获取发起人姓名
-            String startUserId = historicProcessInstance.getStartUserId();
-            if (startUserId != null && flowOrgIntegrationService != null) {
-                try {
-                    Map<String, Object> userInfo = flowOrgIntegrationService.getUserInfo(startUserId);
-                    diagramInfo.setStartUserName((String)userInfo.get("realName"));
-                    log.info("发起人姓名: {}", (String)userInfo.get("realName"));
-                } catch (Exception e) {
-                    log.warn("获取发起人姓名失败: {}", e.getMessage());
-                }
-            }
-            
+            resolveStarterName(historicProcessInstance.getStartUserId(), diagramInfo);
+
             // 判断流程状态
             if (historicProcessInstance.getEndTime() == null) {
                 diagramInfo.setStatus(FlowDiagramStatus.RUNNING.getCode());
@@ -479,6 +469,18 @@ final class FlowProcessDiagramService {
         } catch (Exception e) {
             log.error("获取流程图详情失败：processInstanceId={}", processInstanceId, e);
             return null;
+        }
+    }
+
+    private void resolveStarterName(String startUserId, ProcessDiagramInfo diagramInfo) {
+        if (startUserId != null && flowOrgIntegrationService != null) {
+            try {
+                Map<String, Object> userInfo = flowOrgIntegrationService.getUserInfo(startUserId);
+                diagramInfo.setStartUserName((String)userInfo.get("realName"));
+                log.info("发起人姓名: {}", (String)userInfo.get("realName"));
+            } catch (Exception e) {
+                log.warn("获取发起人姓名失败: {}", e.getMessage());
+            }
         }
     }
 

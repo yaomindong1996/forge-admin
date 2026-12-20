@@ -132,6 +132,32 @@ class SysRoleAccessPolicy {
         }
     }
 
+    /**
+     * 内置保护位仅超管可写；其他人新增强制否，更新时忽略该字段。
+     */
+    void applyBuiltInProtectionOnInsert(SysRole role) {
+        LoginUser loginUser = requireLoginUser();
+        if (loginUser.isAdmin()) {
+            if (role.getIsSystem() == null) {
+                role.setIsSystem(0);
+            }
+            return;
+        }
+        role.setIsSystem(0);
+    }
+
+    void applyBuiltInProtectionOnUpdate(SysRole role, SysRole existing) {
+        LoginUser loginUser = requireLoginUser();
+        if (loginUser.isAdmin()) {
+            if (role.getIsSystem() == null) {
+                role.setIsSystem(existing.getIsSystem() == null ? 0 : existing.getIsSystem());
+            }
+            return;
+        }
+        // 非超管不改 is_system，避免表单默认值覆盖内置标记。
+        role.setIsSystem(null);
+    }
+
     void validateDataScopeAllowedForCurrentUser(Integer dataScope) {
         LoginUser loginUser = requireLoginUser();
         if (!isDataScopeAllowedForUserType(dataScope, normalizeUserType(loginUser.getUserType()))) {
@@ -143,15 +169,16 @@ class SysRoleAccessPolicy {
         if (dataScope == null) {
             return;
         }
+        Integer roleScope = normalizeTenantDataScope(dataScope);
         Long exceedCount = TenantContextHolder.executeIgnore(() ->
-                roleMapper.countRoleUsersExceedingDataScope(dataScope, role.getId(), role.getTenantId()));
+                roleMapper.countRoleUsersExceedingDataScope(roleScope, role.getId(), role.getTenantId()));
         if (exceedCount != null && exceedCount > 0) {
             throw new RuntimeException("角色数据范围超过目标用户类型上限");
         }
     }
 
     void validateSupportedDataScope(Integer dataScope) {
-        if (DataScopeType.getByRoleDataScope(dataScope, false) == null) {
+        if (DataScopeType.getByRoleDataScope(dataScope) == null) {
             throw new RuntimeException("不支持的数据权限范围");
         }
     }
@@ -213,15 +240,20 @@ class SysRoleAccessPolicy {
         return false;
     }
 
-    private boolean isDataScopeAllowedForUserType(Integer dataScope, int userType) {
+    static boolean isDataScopeAllowedForUserType(Integer dataScope, int userType) {
         if (dataScope == null || userType == SystemConstants.UserType.SYSTEM_ADMIN) {
             return true;
         }
+        DataScopeType scopeType = DataScopeType.getByRoleDataScope(dataScope);
         if (userType == SystemConstants.UserType.TENANT_ADMIN) {
-            return dataScope != SystemConstants.RoleDataScope.ALL;
+            return scopeType != DataScopeType.ALL;
         }
-        return dataScope != SystemConstants.RoleDataScope.ALL
-                && dataScope != SystemConstants.RoleDataScope.TENANT;
+        return scopeType != DataScopeType.ALL && scopeType != DataScopeType.TENANT_ALL;
+    }
+
+    private static Integer normalizeTenantDataScope(Integer dataScope) {
+        return DataScopeType.getByRoleDataScope(dataScope) == DataScopeType.TENANT_ALL
+                ? DataScopeType.TENANT_ALL.getCode() : dataScope;
     }
 
     private int normalizeUserType(Integer userType) {

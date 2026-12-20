@@ -43,9 +43,7 @@ public class BusinessPermissionService {
         // 1. 当前用户的数据权限范围
         DataScopeContext context = dataScopeService.getCurrentUserDataScope();
         if (context != null) {
-            DataScopeType scopeType = DataScopeType.getByRoleDataScope(
-                    context.getMinDataScope(),
-                    context.getCustomOrgIds() != null && !context.getCustomOrgIds().isEmpty());
+            DataScopeType scopeType = context.resolveScopeType();
             result.put("dataScopeType", scopeType != null ? scopeType.name() : "UNKNOWN");
             result.put("dataScopeLabel", scopeType != null ? scopeType.getDescription() : "未知");
         } else {

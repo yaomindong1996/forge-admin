@@ -5,6 +5,8 @@
 ## Architecture
 - [ARCHITECTURE.md](../ARCHITECTURE.md) — 问题域、codemap、不变量与边界
 - [backend-frontend-map.md](./architecture/backend-frontend-map.md) — 模块树与前后端术语速查
+- [productization-plan.md](./architecture/productization-plan.md) — 框架产品化与 AI 数据应用生成演进规划
+- [agent-ready-assessment.md](./architecture/agent-ready-assessment.md) — Agent-Ready 工程成熟度评估基线
 - [architecture.md](./architecture.md) — 历史长文架构说明（版本号以 POM/package 为准）
 
 ## Domain Knowledge
@@ -15,6 +17,7 @@
 - [Critical conventions](./guides/critical-conventions.md) — 关键约定权威正文
 - [Local dev & verify](./guides/local-dev-verify.md) — 本地搭建与改→验证闭环
 - [Quality gates](./guides/quality-gates.md) — 复杂度/重复度回归门禁
+- [Nginx config](./guides/nginx-config.md) — 生产环境 Nginx 反向代理与多端路由配置
 
 ## References
 - [Region query](./references/region-query.md) — `region_code` / `*ALL` 虚拟区划查询

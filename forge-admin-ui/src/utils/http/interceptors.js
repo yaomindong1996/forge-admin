@@ -1,6 +1,7 @@
 import { nextTick } from 'vue'
 import { attachRequestGlobalLoading, finishRequestGlobalLoading } from '@/composables/useGlobalLoading'
 import { useAuthStore, usePermissionStore, useTabStore, useTenantStore } from '@/store'
+import { isSameRoutePath, normalizeRoutePath } from '@/utils/menu-route-path'
 import { cryptoConfig, decryptResponse, encryptRequest, matchPath, shouldEncrypt } from '@/utils/crypto'
 import { loadRuntimeCryptoConfig } from '@/utils/crypto/crypto-config'
 import { getSessionKey, initKeyExchange, resetKeyExchange } from '@/utils/crypto/key-exchange'
@@ -110,36 +111,6 @@ function normalizePageTitle(title = '') {
   if (!text)
     return ''
   return text.split('|')[0]?.trim() || text
-}
-
-function normalizeRoutePath(path) {
-  const value = String(path || '').trim()
-  const [pathWithoutHash] = value.split('#')
-  const [pathname] = pathWithoutHash.split('?')
-  const normalized = String(pathname || '').replace(/\/+/g, '/')
-  if (!normalized || normalized === '/')
-    return normalized
-  return normalized.startsWith('/') ? normalized : `/${normalized}`
-}
-
-function escapeRegExp(value) {
-  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-function isSameRoutePath(menuPath, targetPath) {
-  const normalizedMenuPath = normalizeRoutePath(menuPath)
-  const normalizedTargetPath = normalizeRoutePath(targetPath)
-  if (!normalizedMenuPath || !normalizedTargetPath)
-    return false
-  if (normalizedMenuPath === normalizedTargetPath)
-    return true
-  if (!normalizedMenuPath.includes(':'))
-    return false
-  const pattern = normalizedMenuPath
-    .split('/')
-    .map(segment => segment.startsWith(':') ? '[^/]+' : escapeRegExp(segment))
-    .join('/')
-  return new RegExp(`^${pattern}$`).test(normalizedTargetPath)
 }
 
 function resolveCurrentPagePath() {
@@ -529,6 +500,29 @@ async function ensureEncryptionSession(config, axiosInstance, authStore) {
   }
 }
 
+function attachReplayHeaders(config) {
+  // 添加防重放参数
+  const enableReplay = cryptoConfig.enabled !== false && cryptoConfig?.enableReplay !== false
+  if (enableReplay && config.replay !== false) {
+    const url = config.url || ''
+    const path = url.split('?')[0]
+    const excludePaths = cryptoConfig?.replayExcludePaths || ['/auth/captcha', '/auth/captcha/**', '/auth/loginConfig', '/crypto/public-key']
+
+    let excluded = false
+    for (const pattern of excludePaths) {
+      if (matchPath(path, pattern)) {
+        excluded = true
+        break
+      }
+    }
+
+    if (!excluded) {
+      config.headers['X-Timestamp'] = Date.now().toString()
+      config.headers['X-Nonce'] = generateUUID()
+    }
+  }
+}
+
 /**
  * 请求拦截器
  */
@@ -553,33 +547,20 @@ async function reqResolve(config, axiosInstance) {
       config.headers.Authorization = `Bearer ${authStore.accessToken}`
     }
 
-    if (config.pageAudit !== false)
-      Object.assign(config.headers, resolvePageAuditHeaders())
+    // 只写入固定审计头，避免 Object.assign 把来源对象上的多余键并进 headers
+    if (config.pageAudit !== false) {
+      const auditHeaders = resolvePageAuditHeaders()
+      if (auditHeaders['X-Page-Path'])
+        config.headers['X-Page-Path'] = auditHeaders['X-Page-Path']
+      if (auditHeaders['X-Page-Title'])
+        config.headers['X-Page-Title'] = auditHeaders['X-Page-Title']
+    }
 
     // 后端重启或配置中心切换加密开关后，页面可能仍保留旧配置。
     // 显式加密的敏感请求在提交前重新同步，避免把加密信封绑定成空业务 DTO。
     await syncRuntimeCryptoConfigForExplicitRequest(config)
 
-    // 添加防重放参数
-    const enableReplay = cryptoConfig.enabled !== false && cryptoConfig?.enableReplay !== false
-    if (enableReplay && config.replay !== false) {
-      const url = config.url || ''
-      const path = url.split('?')[0]
-      const excludePaths = cryptoConfig?.replayExcludePaths || ['/auth/captcha', '/auth/captcha/**', '/auth/loginConfig', '/crypto/public-key']
-
-      let excluded = false
-      for (const pattern of excludePaths) {
-        if (matchPath(path, pattern)) {
-          excluded = true
-          break
-        }
-      }
-
-      if (!excluded) {
-        config.headers['X-Timestamp'] = Date.now().toString()
-        config.headers['X-Nonce'] = generateUUID()
-      }
-    }
+    attachReplayHeaders(config)
 
     // 显式加密接口必须先完成会话密钥协商，禁止在无密钥时降级成明文请求
     await ensureEncryptionSession(config, axiosInstance, authStore)

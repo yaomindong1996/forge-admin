@@ -1,57 +1,87 @@
 /** ai/agent setup part 2. */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import {
-  agentAdd,
-  agentDelete,
-  agentGetById,
-  agentPage,
-  agentToolAdd,
-  agentToolDelete,
-  agentToolPage,
   agentToolUpdate,
-  agentUpdate,
-  contextConfigAdd,
-  contextConfigDelete,
-  contextConfigList,
-  contextConfigUpdate,
+  agentSkillPackages,
   knowledgePage,
-  modelListByProvider,
-  providerPage,
-  routePolicyPage,
   skillAddAgentSkill,
   skillDeleteAgentSkill,
   skillGetAgentSkills,
   skillPage,
   streamAgentChat,
 } from '@/api/ai'
-import { useDict } from '@/composables/useDict'
+import { appendPreviewToolResult, completePreviewToolCall, createPreviewToolCall } from '@/composables/ai/agent-preview-tool-results'
 import { generateUUID } from '@/utils'
-import AgentConfigForm from '../components/AgentConfigForm.vue'
 export function applyAgentPagePart2(deps = {}) {
   const {
-    __impl, mut, addContextConfig, addTool, backToMarket, buildBaseAgentPayload, createDefaultExtraConfig, createEmptyAgent,
-    findAgentByCode, formatRelativeTime, formatTime, getAgentGradient, getAgentInitial, getAgentTools, getContextPreview, getMcpToolLabel,
-    getProviderDefaultModel, goToChat, handleAgentPageSizeChange, handleCreateAgent, handleDeleteAgent, handleEditAgent, handleOpenDesigner, handleOpenWorkbenchBaseSettings,
-    handlePendingPublishAction, handlePublishAgent, handlePublishMenuUpdate, handleSaveBaseInfo, handleSaveDraft, handleTogglePublish, hydrateAgentForm, loadAgentContexts,
-    loadAgentTools, loadAgents, loadModels, loadProviders, loadRoutePolicies, mergeBaseAgentPayload, openBaseModal, openWorkbench,
-    parseExtraConfig, parseKnowledgeIds, removeContextConfig, removeTool, resetAgentForm, resetBaseForm, resetModelParams, saveAgent,
-    serializeAgent, syncContextConfigs, toIdString, toNullableInteger, toNullableNumber, validateContextConfigs, router, viewMode,
-    agentLoading, saveLoading, publishLoading, modelLoading, toolModalVisible, contextModalVisible, agentTools, showAddTool,
-    newTool, toolLoading, allSkills, boundSkillIds, skillLoading, skillSaveLoading, knowledgeOptions, knowledgeLoading,
-    baseModalVisible, publishMenuVisible, baseSaveLoading, agentFormRef, baseFormRef, messageListRef, agentList, providerList,
-    modelList, routePolicyList, contextConfigs, deletedContextIds, expandedContextNames, chatMessages, chatInput, chatSending,
-    chatStatusText, sessionId, pagination, filter, baseMode, baseEditingAgent, defaultPrompt, agentForm,
-    modelParamEnabled, baseForm, statusFilterOptions, contextTypeOptions, reservedMcpToolOptions, baseRules, agentRules, providerOptions,
-    modelOptions, modelSelectionModeOptions, routePolicyOptions, selectedProviderName, selectedModelLabel, pageCount, baseModalTitle, enabledContextCount,
-    selectedMcpToolLabels, suggestedQuestionCount, publishTimeText, openingStatement, previewMessages, suggestedQuestionList, canSendChat,
+    __impl,
+    mut,
+    formatTime,
+    loadAgentTools,
+    loadAgents,
+    loadProviders,
+    loadRoutePolicies,
+    toIdString,
+    toNullableInteger,
+    toNullableNumber,
+    toolModalVisible,
+    allSkills,
+    boundSkillIds,
+    skillLoading,
+    skillSaveLoading,
+    knowledgeOptions,
+    knowledgeLoading,
+    messageListRef,
+    chatMessages,
+    chatInput,
+    chatSending,
+    chatStatusText,
+    sessionId,
+    agentForm,
+    modelParamEnabled,
+    canSendChat,
   } = deps
-  async function updateToolEnabled(tool, enabled) {
+  const boundSkillPackageLabels = ref([])
+  const boundKnowledgeLabels = computed(() => {
+    const ids = new Set((agentForm.knowledgeIds || []).map(String))
+    return knowledgeOptions.value
+      .filter(item => ids.has(String(item.id)))
+      .map(item => item.knowledgeName || item.name || item.title)
+      .filter(Boolean)
+  })
+
+  async function loadBoundSkillPackages() {
+    if (!agentForm.id) {
+      boundSkillPackageLabels.value = []
+      return
+    }
     try {
-      await agentToolUpdate({ ...tool, enabled: enabled ? '1' : '0' })
+      const res = await agentSkillPackages(agentForm.id)
+      const rows = res.code === 200 && Array.isArray(res.data) ? res.data : []
+      boundSkillPackageLabels.value = rows.map((row) => {
+        const name = row.packageName || row.name || row.packageCode || row.code
+        const ver = row.versionName || row.version
+        return ver ? `${name} v${ver}` : name
+      }).filter(Boolean)
+    }
+    catch {
+      boundSkillPackageLabels.value = []
+    }
+  }
+
+  async function updateToolEnabled(tool, enabled) {
+    const previous = tool.enabled
+    tool.enabled = !!enabled
+    try {
+      await agentToolUpdate({
+        ...tool,
+        enabled: enabled ? '1' : '0',
+        displayTitle: undefined,
+        sourceLabel: undefined,
+      })
     }
     catch (e) {
-      tool.enabled = !enabled
+      tool.enabled = previous
       window.$message.error(e.message || '更新失败')
     }
   }
@@ -109,12 +139,22 @@ export function applyAgentPagePart2(deps = {}) {
     finally { knowledgeLoading.value = false }
   }
 
-  // 打开工具与技能弹窗时加载数据
+  // 打开工具与技能弹窗时加载数据（不再加载旧版技能）
   watch(toolModalVisible, (visible) => {
     if (visible) {
       loadAgentTools()
-      loadSkills()
       loadKnowledgeList()
+      loadBoundSkillPackages()
+    }
+  })
+
+  watch(() => agentForm.id, (id) => {
+    if (id) {
+      void loadKnowledgeList()
+      void loadBoundSkillPackages()
+    }
+    else {
+      boundSkillPackageLabels.value = []
     }
   })
 
@@ -149,6 +189,11 @@ export function applyAgentPagePart2(deps = {}) {
       reasoningTime: null,
       time: now,
       streaming: true,
+      toolCalls: [],
+      resources: {
+        skills: [...boundSkillPackageLabels.value],
+        knowledge: [...boundKnowledgeLabels.value],
+      },
     })
     const streamId = assistantMessage.id
     const streamState = {
@@ -253,6 +298,11 @@ export function applyAgentPagePart2(deps = {}) {
     const event = payload?.event || 'message'
     const data = payload?.data || {}
 
+    if (typeof event === 'string' && event.startsWith('TOOL_')) {
+      applyPreviewToolEvent(event, data, assistantMessage)
+      return
+    }
+
     switch (event) {
       case 'THINKING_BLOCK_DELTA': {
         if (!streamState.isReasoning) {
@@ -272,9 +322,6 @@ export function applyAgentPagePart2(deps = {}) {
         assistantMessage.content += data.text || ''
         chatStatusText.value = '生成中'
         break
-      case 'TOOL_CALL_START':
-        chatStatusText.value = data.tool ? `调用工具 ${data.tool}` : '调用工具'
-        break
       case 'HINT_BLOCK':
         if (data.hint)
           window.$message.info(data.hint)
@@ -289,6 +336,26 @@ export function applyAgentPagePart2(deps = {}) {
         break
       default:
         // PERSIST_META / AGENT_START / MODEL_CALL_START / MODEL_CALL_END 等：预览无需处理
+        break
+    }
+  }
+
+  function applyPreviewToolEvent(event, data, message) {
+    switch (event) {
+      case 'TOOL_CALL_START':
+        if (!Array.isArray(message.toolCalls))
+          message.toolCalls = []
+        message.toolCalls.push(createPreviewToolCall(data))
+        chatStatusText.value = data.label || data.tool ? `调用工具 ${data.label || data.tool}` : '调用工具'
+        break
+      case 'TOOL_RESULT_END':
+        completePreviewToolCall(message.toolCalls || [], data)
+        break
+      case 'TOOL_RESULT_TEXT_DELTA':
+      case 'TOOL_RESULT_DATA_DELTA':
+        appendPreviewToolResult(message.toolCalls || [], data.content)
+        break
+      default:
         break
     }
   }

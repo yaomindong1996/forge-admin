@@ -12,6 +12,7 @@
   <div
     ref="crudRootRef"
     class="ai-crud-page"
+    data-assistant-guide="page"
     :class="{
       'is-form-only': formOnly,
       'is-inline-form-active': showInlineFormWorkspacePane && !isTabWorkspaceMode,
@@ -69,24 +70,8 @@
           v-if="showDefaultDetailContent"
           ref="formRef"
           v-model:value="formData"
-          :class="resolvedEditFormClass"
-          :style="editFormStyle"
-          :schema="modalFormSchema"
+          v-bind="recordFormProps"
           :grid-cols="tiledEditGridCols"
-          :label-width="editLabelWidth"
-          :label-placement="editLabelPlacement"
-          :label-align="editLabelAlign"
-          :size="editSize"
-          :x-gap="editXGap"
-          :y-gap="editYGap"
-          :show-feedback="editShowFeedback"
-          :enable-collapse="editEnableCollapse"
-          :max-visible-fields="editMaxVisibleFields"
-          :hide-section-nav="hideFormSectionNav"
-          :show-actions="false"
-          :readonly="isDetailMode"
-          :context="formContext"
-          :form-assets="formAssets"
           @update:value="handleFormValueUpdate"
         >
           <template v-for="slotName in formSlots" #[slotName]="slotProps">
@@ -111,14 +96,14 @@
         <n-button secondary @click="resetFormOnly">
           重置
         </n-button>
-        <n-button type="primary" :loading="confirmLoading" @click="handleModalConfirm">
+        <n-button v-if="canSubmitRuntimeForm" type="primary" :loading="confirmLoading" data-assistant-guide="save" @click="handleModalConfirm">
           {{ formOnlySubmitText }}
         </n-button>
       </footer>
     </div>
 
     <!-- 搜索表单区域 -->
-    <div v-if="!formOnly && showInlineListPane && hasSearchSchema && searchPanelVisible" class="ai-crud-search">
+    <div v-if="!formOnly && showInlineListPane && hasSearchSchema && searchPanelVisible" class="ai-crud-search" data-assistant-guide="search">
       <AiSearch
         ref="searchRef"
         v-model="searchParams"
@@ -196,7 +181,7 @@
       </div>
 
       <!-- 数据表格区域 -->
-      <div v-show="showInlineListPane" class="ai-crud-table">
+      <div v-show="showInlineListPane" class="ai-crud-table" data-assistant-guide="list">
         <AiTable
           ref="tableRef"
           v-model:checked-row-keys="selectedKeys"
@@ -236,9 +221,10 @@
                   <slot name="toolbar-start" />
                   <!-- 新增按钮 -->
                   <n-button
-                    v-if="!hideAdd"
+                    v-if="!hideAdd && canCreateRuntimeRecord"
                     type="primary"
                     size="small"
+                    data-assistant-guide="add"
                     @click="handleAdd()"
                   >
                     <template #icon>
@@ -397,24 +383,9 @@
                     v-if="showDefaultDetailContent"
                     ref="formRef"
                     v-model:value="formData"
-                    :class="resolvedEditFormClass"
-                    :style="editFormStyle"
-                    :schema="modalFormSchema"
+                    v-bind="recordFormProps"
                     :grid-cols="tiledEditGridCols"
-                    :label-width="editLabelWidth"
-                    :label-placement="editLabelPlacement"
-                    :label-align="editLabelAlign"
-                    :size="editSize"
-                    :x-gap="editXGap"
-                    :y-gap="editYGap"
-                    :show-feedback="editShowFeedback"
-                    :enable-collapse="editEnableCollapse"
-                    :max-visible-fields="editMaxVisibleFields"
-                    :hide-section-nav="hideFormSectionNav"
-                    :show-actions="false"
-                    :readonly="isDetailMode"
-                    :context="formContext"
-                    :form-assets="formAssets"
+                    :field-permissions="fieldPermissions"
                     @update:value="handleFormValueUpdate"
                   >
                     <template v-for="slotName in formSlots" #[slotName]="slotProps">
@@ -464,24 +435,9 @@
                 <AiForm
                   ref="formRef"
                   v-model:value="formData"
-                  :class="resolvedEditFormClass"
-                  :style="editFormStyle"
-                  :schema="modalFormSchema"
+                  v-bind="recordFormProps"
                   :grid-cols="tiledEditGridCols"
-                  :label-width="editLabelWidth"
-                  :label-placement="editLabelPlacement"
-                  :label-align="editLabelAlign"
-                  :size="editSize"
-                  :x-gap="editXGap"
-                  :y-gap="editYGap"
-                  :show-feedback="editShowFeedback"
-                  :enable-collapse="editEnableCollapse"
-                  :max-visible-fields="editMaxVisibleFields"
-                  :hide-section-nav="hideFormSectionNav"
-                  :show-actions="false"
-                  :readonly="isDetailMode"
-                  :context="formContext"
-                  :form-assets="formAssets"
+                  :field-permissions="fieldPermissions"
                   @update:value="handleFormValueUpdate"
                 >
                   <template v-for="slotName in formSlots" #[slotName]="slotProps">
@@ -521,6 +477,7 @@
               type="primary"
               :loading="confirmLoading"
               :disabled="confirmLoading"
+              data-assistant-guide="save"
               @click="handleModalConfirm"
             >
               确定
@@ -590,24 +547,8 @@
               v-if="showDefaultDetailContent"
               ref="formRef"
               v-model:value="formData"
-              :class="resolvedEditFormClass"
-              :style="editFormStyle"
-              :schema="modalFormSchema"
+              v-bind="recordFormProps"
               :grid-cols="editGridCols"
-              :label-width="editLabelWidth"
-              :label-placement="editLabelPlacement"
-              :label-align="editLabelAlign"
-              :size="editSize"
-              :x-gap="editXGap"
-              :y-gap="editYGap"
-              :show-feedback="editShowFeedback"
-              :enable-collapse="editEnableCollapse"
-              :max-visible-fields="editMaxVisibleFields"
-              :hide-section-nav="hideFormSectionNav"
-              :show-actions="false"
-              :readonly="isDetailMode"
-              :context="formContext"
-              :form-assets="formAssets"
               @update:value="handleFormValueUpdate"
             >
               <template v-for="slotName in formSlots" #[slotName]="slotProps">
@@ -657,24 +598,9 @@
           <AiForm
             ref="formRef"
             v-model:value="formData"
-            :class="resolvedEditFormClass"
-            :style="editFormStyle"
-            :schema="modalFormSchema"
+            v-bind="recordFormProps"
             :grid-cols="editGridCols"
-            :label-width="editLabelWidth"
-            :label-placement="editLabelPlacement"
-            :label-align="editLabelAlign"
-            :size="editSize"
-            :x-gap="editXGap"
-            :y-gap="editYGap"
-            :show-feedback="editShowFeedback"
-            :enable-collapse="editEnableCollapse"
-            :max-visible-fields="editMaxVisibleFields"
-            :hide-section-nav="hideFormSectionNav"
-            :show-actions="false"
-            :readonly="isDetailMode"
-            :context="formContext"
-            :form-assets="formAssets"
+            :field-permissions="fieldPermissions"
             @update:value="handleFormValueUpdate"
           >
             <!-- 透传表单插槽 -->
@@ -716,6 +642,7 @@
             type="primary"
             :loading="confirmLoading"
             :disabled="confirmLoading"
+            data-assistant-guide="save"
             @click="handleModalConfirm"
           >
             确定
@@ -772,24 +699,9 @@
           <AiForm
             ref="formRef"
             v-model:value="formData"
-            :class="resolvedEditFormClass"
-            :style="editFormStyle"
-            :schema="modalFormSchema"
+            v-bind="recordFormProps"
             :grid-cols="editGridCols"
-            :label-width="editLabelWidth"
-            :label-placement="editLabelPlacement"
-            :label-align="editLabelAlign"
-            :size="editSize"
-            :x-gap="editXGap"
-            :y-gap="editYGap"
-            :show-feedback="editShowFeedback"
-            :enable-collapse="editEnableCollapse"
-            :max-visible-fields="editMaxVisibleFields"
-            :hide-section-nav="hideFormSectionNav"
-            :show-actions="false"
-            :readonly="isDetailMode"
-            :context="formContext"
-            :form-assets="formAssets"
+            :field-permissions="fieldPermissions"
             @update:value="handleFormValueUpdate"
           >
             <!-- 透传表单插槽 -->
@@ -822,6 +734,7 @@
               type="primary"
               :loading="confirmLoading"
               :disabled="confirmLoading"
+              data-assistant-guide="save"
               @click="handleModalConfirm"
             >
               确定
@@ -1005,9 +918,11 @@
 </template>
 
 <script>
+import { computed } from 'vue'
 import { aiCrudPageLocalComponents } from './aiCrudPageLocalComponents'
 import { aiCrudPageProps } from './AiCrudPageProps'
 import { useAiCrudPage } from './crud/composables/useAiCrudPage'
+import { canCreateRuntimeRecord, canEditRuntimeRecord } from './crud/runtime-operation-access'
 
 export default {
   name: 'AiCrudPage',
@@ -1032,7 +947,30 @@ export default {
     const api = useAiCrudPage(props, emit)
     if (api.aiCrudPageExposeApi)
       expose(api.aiCrudPageExposeApi)
-    return api
+    return {
+      ...api,
+      recordFormProps: computed(() => ({
+        class: api.resolvedEditFormClass.value,
+        style: props.editFormStyle,
+        schema: api.modalFormSchema.value,
+        labelWidth: props.editLabelWidth,
+        labelPlacement: props.editLabelPlacement,
+        labelAlign: props.editLabelAlign,
+        size: props.editSize,
+        xGap: props.editXGap,
+        yGap: props.editYGap,
+        showFeedback: props.editShowFeedback,
+        enableCollapse: props.editEnableCollapse,
+        maxVisibleFields: props.editMaxVisibleFields,
+        hideSectionNav: props.hideFormSectionNav,
+        showActions: false,
+        readonly: api.isDetailMode.value,
+        context: api.formContext.value,
+        formAssets: props.formAssets,
+      })),
+      canCreateRuntimeRecord: computed(() => canCreateRuntimeRecord(props)),
+      canSubmitRuntimeForm: computed(() => api.modalStatus.value === 'edit' ? canEditRuntimeRecord(props) : canCreateRuntimeRecord(props)),
+    }
   },
 }
 </script>

@@ -46,6 +46,7 @@ export function useListPageGridDesignerPart3(props, emit, deps = {}) {
     resolveDetachedBlockFrame,
     NESTED_CONTAINER_BLOCK_TYPES,
     isTopLevelBlockId,
+    canNestContainerIntoSelection,
     treeSourceFields,
     treeSourceFieldsLoading,
     selectedTreeSourceValue,
@@ -443,8 +444,8 @@ function appendContainerChild(containerId, blockType, cellKey = '', tabKey = '')
   const container = findBlockInTree(blocks.value, containerId)
   if (!container || !blockType)
     return
-  // 嵌套深度保护：容器内不可再放入容器（画布 > 容器 > 容器 封顶）
-  if (NESTED_CONTAINER_BLOCK_TYPES.includes(blockType) && !isTopLevelBlockId(containerId))
+  // 嵌套深度保护：maxDepth=4（画布 > 容器…最多四层）
+  if (NESTED_CONTAINER_BLOCK_TYPES.includes(blockType) && !canNestContainerIntoSelection(containerId))
     return
   if (container.blockType === 'tabs') {
     appendTabChild(blockType, containerId, tabKey)
@@ -574,8 +575,8 @@ function appendGridCellChild(containerId, cellKey, blockType) {
   const container = findBlockInTree(blocks.value, containerId)
   if (!container || container.blockType !== 'grid-layout' || !blockType)
     return null
-  // 嵌套深度保护：容器内不可再放入容器（画布 > 容器 > 容器 封顶）
-  if (NESTED_CONTAINER_BLOCK_TYPES.includes(blockType) && !isTopLevelBlockId(containerId))
+  // 嵌套深度保护：maxDepth=4（画布 > 容器…最多四层）
+  if (NESTED_CONTAINER_BLOCK_TYPES.includes(blockType) && !canNestContainerIntoSelection(containerId))
     return null
   const child = createContainerChildBlock(blockType)
   if (!child)
@@ -1220,6 +1221,7 @@ function handleContainerClear(payload = {}) {
     resolveDetachedBlockFrame,
     NESTED_CONTAINER_BLOCK_TYPES,
     isTopLevelBlockId,
+    canNestContainerIntoSelection,
     treeSourceFields,
     treeSourceFieldsLoading,
     selectedTreeSourceValue,

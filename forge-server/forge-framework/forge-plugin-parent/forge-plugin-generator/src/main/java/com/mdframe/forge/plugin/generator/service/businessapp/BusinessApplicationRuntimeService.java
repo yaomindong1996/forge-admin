@@ -8,6 +8,7 @@ import com.mdframe.forge.plugin.generator.vo.businessapp.BusinessApplicationObje
 import com.mdframe.forge.plugin.generator.vo.businessapp.BusinessApplicationRuntimeVO;
 import com.mdframe.forge.plugin.generator.vo.businessapp.BusinessApplicationVO;
 import com.mdframe.forge.starter.core.exception.BusinessException;
+import com.mdframe.forge.starter.core.session.LoginUser;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
@@ -21,8 +22,11 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import com.mdframe.forge.starter.core.enums.EnableStatus;
 
@@ -40,9 +44,9 @@ public class BusinessApplicationRuntimeService {
     private final BusinessApplicationVersionService versionService;
     private final BusinessApplicationSnapshotService snapshotService;
     private final ObjectMapper objectMapper;
-    private final ConcurrentHashMap<String, CachedRuntime> runtimeCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<RuntimeKey, CachedRuntime> runtimeCache = new ConcurrentHashMap<>();
     /** applicationId → 发布版本缓存，避免同请求 overlay/print 各打一次 detail。 */
-    private final ConcurrentHashMap<String, CachedRuntime> runtimeByAppIdCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<WorkspaceKey, CachedRuntime> runtimeByAppIdCache = new ConcurrentHashMap<>();
 
     public BusinessApplicationRuntimeVO runtimeByCode(String applicationCode) {
         BusinessApplicationVO current = applicationService.detailByCode(applicationCode);
@@ -51,6 +55,26 @@ public class BusinessApplicationRuntimeService {
 
     public BusinessApplicationRuntimeVO runtimeByCodeOrSlug(String identifier) {
         return runtimeCached(applicationService.detailByPublishedCodeOrSlug(identifier));
+    }
+
+    /** 按所选成员投影发布快照，不复用或写入当前登录用户的运行缓存。 */
+    public BusinessApplicationRuntimeVO runtimeForPermissionPreview(String identifier, LoginUser subject) {
+        return runtimeForPermissionPreview(() -> applicationService.detailByPublishedCodeOrSlug(identifier), subject);
+    }
+
+    public BusinessApplicationRuntimeVO runtimeForPermissionPreview(Long applicationId, LoginUser subject) {
+        return runtimeForPermissionPreview(() -> applicationService.detail(applicationId), subject);
+    }
+
+    private BusinessApplicationRuntimeVO runtimeForPermissionPreview(Supplier<BusinessApplicationVO> application,
+                                                                      LoginUser subject) {
+        if (subject == null || subject.getTenantId() == null
+                || !Objects.equals(SessionHelper.getTenantId(), subject.getTenantId())) {
+            throw new BusinessException("所选成员不在当前租户");
+        }
+        return runtime(application.get(), permissionCodes(subject),
+                config -> applicationService.canUserAccessPortal(config, subject),
+                config -> applicationService.isApplicationAdministrator(config, subject));
     }
 
     /**
@@ -83,7 +107,7 @@ public class BusinessApplicationRuntimeService {
             return runtime(null);
         }
         long now = System.currentTimeMillis();
-        String appKey = resolveTenantId() + ":id:" + applicationId + ":" + resolveCacheUserKey();
+        WorkspaceKey appKey = workspaceKey(applicationId);
         CachedRuntime softHit = runtimeByAppIdCache.get(appKey);
         if (softHit != null && softHit.expiresAtMs > now) {
             return softHit.value;
@@ -97,10 +121,8 @@ public class BusinessApplicationRuntimeService {
             return;
         }
         Long tenantId = resolveTenantId();
-        String prefix = tenantId + ":" + applicationId + ":";
-        runtimeCache.keySet().removeIf(key -> key.startsWith(prefix));
-        String appPrefix = tenantId + ":id:" + applicationId + ":";
-        runtimeByAppIdCache.keySet().removeIf(key -> key.startsWith(appPrefix));
+        runtimeCache.keySet().removeIf(key -> key.workspace().matches(tenantId, applicationId));
+        runtimeByAppIdCache.keySet().removeIf(key -> key.matches(tenantId, applicationId));
     }
 
     private BusinessApplicationRuntimeVO runtimeCached(BusinessApplicationVO current) {
@@ -111,24 +133,25 @@ public class BusinessApplicationRuntimeService {
         if (versionNo == null) {
             return runtime(current);
         }
-        // 运行结果已按当前用户权限过滤页面树，缓存键必须带 userId，否则会串权或「改完授权仍看不见菜单」
-        String userKey = resolveCacheUserKey();
-        String cacheKey = resolveTenantId() + ":" + current.getId() + ":" + versionNo + ":" + userKey;
+        // 切换组织或重新授权后，同一账号的发布态页面树也可能变化。
+        WorkspaceKey workspace = workspaceKey(current.getId());
+        RuntimeKey cacheKey = new RuntimeKey(workspace, versionNo);
         long now = System.currentTimeMillis();
         CachedRuntime hit = runtimeCache.get(cacheKey);
         if (hit != null && hit.expiresAtMs > now) {
-            runtimeByAppIdCache.put(resolveTenantId() + ":id:" + current.getId() + ":" + userKey, hit);
+            runtimeByAppIdCache.put(workspace, hit);
             return hit.value;
         }
         BusinessApplicationRuntimeVO value = runtime(current);
         CachedRuntime cached = new CachedRuntime(value, now + RUNTIME_CACHE_TTL_MS);
         runtimeCache.put(cacheKey, cached);
-        runtimeByAppIdCache.put(resolveTenantId() + ":id:" + current.getId() + ":" + userKey, cached);
+        runtimeByAppIdCache.put(workspace, cached);
         trimRuntimeCache(now);
         return value;
     }
 
     private void trimRuntimeCache(long now) {
+        runtimeByAppIdCache.entrySet().removeIf(entry -> entry.getValue().expiresAtMs <= now);
         if (runtimeCache.size() <= RUNTIME_CACHE_MAX) {
             runtimeCache.entrySet().removeIf(entry -> entry.getValue().expiresAtMs <= now);
             return;
@@ -152,19 +175,48 @@ public class BusinessApplicationRuntimeService {
         }
     }
 
-    private String resolveCacheUserKey() {
+    private WorkspaceKey workspaceKey(Long applicationId) {
+        LoginUser user = currentViewer();
+        PortalViewer viewer = user == null ? null : new PortalViewer(user.getUserId(), user.getActiveOrgId(),
+                user.isAdmin(), keys(user.getRoleIds()), keys(user.getOrgIds()), permissionCodes(user));
+        return new WorkspaceKey(resolveTenantId(), applicationId, viewer);
+    }
+
+    private LoginUser currentViewer() {
         try {
-            Long userId = SessionHelper.getUserId();
-            return userId == null ? "anon" : String.valueOf(userId);
+            return SessionHelper.getLoginUser();
         } catch (Exception ignored) {
-            return "anon";
+            return null;
         }
+    }
+
+    private Set<Long> keys(List<Long> values) {
+        return values == null ? Set.of() : Set.copyOf(values);
+    }
+
+    private record PortalViewer(Long id, Long activeOrgId, boolean admin, Set<Long> roles, Set<Long> organizations,
+                                Set<String> permissions) {
+    }
+
+    private record WorkspaceKey(Long tenantId, Long applicationId, PortalViewer viewer) {
+        boolean matches(Long tenant, Long application) {
+            return tenantId.equals(tenant) && applicationId.equals(application);
+        }
+    }
+
+    private record RuntimeKey(WorkspaceKey workspace, Integer version) {
     }
 
     private record CachedRuntime(BusinessApplicationRuntimeVO value, long expiresAtMs) {
     }
 
     private BusinessApplicationRuntimeVO runtime(BusinessApplicationVO current) {
+        return runtime(current, resolvePermissionCodes(), applicationService::canCurrentUserAccessPortal,
+                applicationService::currentUserIsApplicationAdministrator);
+    }
+
+    private BusinessApplicationRuntimeVO runtime(BusinessApplicationVO current, Set<String> permissions,
+                                                Predicate<String> access, Predicate<String> administrator) {
         if (!EnableStatus.ENABLED.matches(current.getStatus())) {
             throw new BusinessException("应用已停用，暂时无法访问");
         }
@@ -175,8 +227,8 @@ public class BusinessApplicationRuntimeService {
                 current.getId(), current.getLastPublishVersion());
         Map<String, Object> snapshot = snapshotService.parse(version.getSnapshotJson());
         Map<String, Object> applicationSnapshot = map(snapshot.get("application"));
-        if (!applicationService.canCurrentUserAccessPortal(JSON.toJSONString(
-                applicationSnapshot.get("portalConfig")))) {
+        String portalConfig = JSON.toJSONString(applicationSnapshot.get("portalConfig"));
+        if (!access.test(portalConfig)) {
             throw new BusinessException("暂无访问该应用门户的权限");
         }
         Map<String, Object> options = map(applicationSnapshot.get("options"));
@@ -185,8 +237,7 @@ public class BusinessApplicationRuntimeService {
                 map(options.get("inAppBuilder")), options, applicationSnapshot, objectSnapshots);
         options.put("inAppBuilder", filterBuilder(
                 restoredBuilder, current.getApplicationCode(),
-                resolvePermissionCodes(), applicationService.currentUserIsApplicationAdministrator(
-                        JSON.toJSONString(applicationSnapshot.get("portalConfig")))));
+                permissions, administrator.test(portalConfig)));
         applicationSnapshot.put("options", options);
 
         BusinessApplicationRuntimeVO runtime = new BusinessApplicationRuntimeVO();
@@ -483,12 +534,14 @@ public class BusinessApplicationRuntimeService {
 
     private Set<String> resolvePermissionCodes() {
         try {
-            var loginUser = SessionHelper.getLoginUser();
-            return loginUser == null || loginUser.getPermissions() == null
-                    ? Set.of() : Set.copyOf(loginUser.getPermissions());
+            return permissionCodes(SessionHelper.getLoginUser());
         } catch (Exception ignored) {
             return Set.of();
         }
+    }
+
+    private Set<String> permissionCodes(LoginUser user) {
+        return user == null || user.getPermissions() == null ? Set.of() : Set.copyOf(user.getPermissions());
     }
 
     private String writeJson(Object value) {

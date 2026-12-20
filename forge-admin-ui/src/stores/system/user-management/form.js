@@ -1,11 +1,31 @@
 import { computed, h } from 'vue'
 import SystemTableCell from '@/components/common/SystemTableCell.vue'
+import { canBindRoleDataScope, roleAssignmentUserType, roleDataScopeBindingHint } from '@/views/system/role-data-scope'
 import { FORM_MAIN_ORG_ID_EXPR, FORM_TENANT_ID_EXPR, isSystemAdminUser, normalizeNumberList, normalizeSingleNumber, renderDictTag, resolveOptionLabel, resolveUserAccountLabel, resolveUserDisplayName, splitTableCellValues, USER_SEX_DICT, USER_STATUS_DICT, USER_TYPE_DICT } from './utils'
 
 // 共享状态由 Pinia 创建；跨领域调用通过同一工作台实例协调。
 export function createUserForm(state, runtime, workspace) {
   const { selectedOrgNode, editingUserTenantId, resetPwdModalVisible, resetPwdForm, searchRegionOptions, editRegionOptions } = state
   const { userStore, crudRef } = runtime
+
+  function userRoleOptions({ remoteOptions = [], formData }) {
+    const userType = roleAssignmentUserType(userStore, formData)
+    const selectedRoles = new Set(normalizeNumberList(formData?.roleIds))
+    return remoteOptions.map((option) => {
+      const dataScope = option.dataScope ?? option.data_scope
+      if (canBindRoleDataScope(dataScope, userType))
+        return option
+      // 保留已绑定角色的移除入口，避免切换用户类型时隐式清空授权。
+      const selected = selectedRoles.has(normalizeSingleNumber(option.value))
+      const hint = roleDataScopeBindingHint(dataScope)
+      return {
+        ...option,
+        disabled: option.disabled || !selected,
+        dataScopeHint: selected ? `请移除，${hint}` : hint,
+      }
+    })
+  }
+
   const searchSchema = computed(() => [
     {
       field: 'username',
@@ -312,11 +332,15 @@ export function createUserForm(state, runtime, workspace) {
           quickCreate: {
             preset: 'systemOrg',
           },
-          onChange: ({ value, context }) => {
+          onChange: ({ value, formData, context }) => {
             const orgIds = normalizeNumberList(value)
-            context?.patchFormData?.({
-              mainOrgId: orgIds[0] || null,
-            })
+            const previousMainOrgId = normalizeSingleNumber(formData?.mainOrgId)
+            const mainOrgId = orgIds.includes(previousMainOrgId) ? previousMainOrgId : (orgIds[0] || null)
+            // 主组织变更时，原组织的角色不能随表单复制到新组织。
+            const patch = formData?.id && mainOrgId !== previousMainOrgId
+              ? { mainOrgId, roleIds: null }
+              : { mainOrgId }
+            context?.patchFormData?.(patch)
           },
           optionSource: {
             type: 'tree',
@@ -351,7 +375,8 @@ export function createUserForm(state, runtime, workspace) {
           label: '角色',
           type: 'select',
           span: 8,
-          labelTip: '不选组织时展示全部角色，选组织后会按主组织刷新',
+          labelTip: '角色选项随主组织更新。编辑时在此维护主组织角色，其他组织可在关联管理中授权',
+          options: userRoleOptions,
           optionSource: {
             api: 'get@/system/role/page',
             params: {
@@ -366,12 +391,14 @@ export function createUserForm(state, runtime, workspace) {
           },
           quickCreate: {
             preset: 'systemRole',
+            forUserAssignment: true,
           },
           props: {
             placeholder: '请选择角色',
             multiple: true,
             clearable: true,
             filterable: true,
+            renderLabel: option => option.dataScopeHint ? `${option.label}（${option.dataScopeHint}）` : option.label,
           },
         },
         {

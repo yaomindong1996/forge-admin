@@ -26,6 +26,12 @@ export function useLowcodeRuntimeData({
         applicationId: runtimeStore.routeQuery.applicationId || undefined,
       })
       runtimeStore.applyConfig(response?.data || {})
+      if (runtimeStore.mode === 'create' && !runtimeStore.canSave)
+        throw new Error('当前账号无权新增该页面的记录')
+      if (runtimeStore.mode !== 'list' && runtimeStore.currentId && runtimeStore.config.operationAccess?.detail === false)
+        throw new Error('当前账号无权查看该记录')
+      if (runtimeStore.mode === 'edit' && !runtimeStore.canSave)
+        runtimeStore.mode = 'detail'
       await loadDictionaries()
       if (runtimeStore.mode === 'list') await loadList()
       else if (runtimeStore.currentId) await loadDetail(runtimeStore.currentId)

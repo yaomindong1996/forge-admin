@@ -42,6 +42,26 @@ class BusinessFlowTaskChildPolicyTest {
     }
 
     @Test
+    @DisplayName("unmatched child fields stay readonly and are not opened by allowUpdate")
+    void unmatchedFieldsStayReadonly() {
+        JSONObject nodeForm = nodeForm("""
+                {"fields":[
+                  {"field":"quantity","scope":"child","childKey":"order_item","childField":"quantity","readable":true,"writable":true}
+                ]}
+                """);
+        List<Map<String, Object>> fields = List.of(
+                Map.of("field", "quantity", "label", "数量"),
+                Map.of("field", "price", "label", "单价"));
+
+        List<Map<String, Object>> result = policy.applyFieldPermissions(fields, nodeForm, "order_item");
+
+        assertEquals(2, result.size());
+        assertEquals(true, result.get(0).get("writable"));
+        assertEquals(false, result.get(1).get("writable"));
+        assertEquals(true, result.get(1).get("readonly"));
+    }
+
+    @Test
     @DisplayName("explicit node permissions override published writable flags")
     void explicitPermissionsDriveSaveWhitelist() {
         JSONObject nodeForm = nodeForm("""

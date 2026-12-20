@@ -1,5 +1,6 @@
 package com.mdframe.forge.plugin.system.service;
 
+import com.mdframe.forge.plugin.system.constant.SystemConstants;
 import com.mdframe.forge.plugin.system.entity.SysConfig;
 import com.mdframe.forge.plugin.system.entity.SysDictData;
 import com.mdframe.forge.plugin.system.entity.SysDictType;
@@ -36,19 +37,12 @@ class TenantBaseDataBootstrapServiceTest {
 
         TenantBaseDataBootstrapMapper bootstrapMapper = proxy(TenantBaseDataBootstrapMapper.class, (method, args) -> {
             switch (method) {
-                case "countActiveDictTypes", "countActiveConfigs" -> {
-                    Long tenantId = (Long) args[0];
-                    return tenantId.equals(1L) ? 1L : 0L;
-                }
-                case "countActiveOrgs", "countRolesByKey" -> {
-                    return 0L;
-                }
                 case "selectActiveDictTypes" -> {
                     SysDictType type = new SysDictType();
                     type.setDictType("sys_user_sex");
                     type.setDictName("性别");
                     type.setDictStatus(1);
-                    return List.of(type);
+                    return templateRows(args[0], List.of(type));
                 }
                 case "selectActiveDictData" -> {
                     SysDictData parent = new SysDictData();
@@ -64,7 +58,7 @@ class TenantBaseDataBootstrapServiceTest {
                     child.setDictValue("C");
                     child.setParentDictCode(10L);
                     child.setDictStatus(1);
-                    return List.of(parent, child);
+                    return templateRows(args[0], List.of(parent, child));
                 }
                 case "selectActiveConfigs" -> {
                     SysConfig config = new SysConfig();
@@ -131,6 +125,7 @@ class TenantBaseDataBootstrapServiceTest {
                 SysRole role = (SysRole) args[0];
                 role.setId(88L);
                 assertThat(role.getRoleKey()).isEqualTo("tenant_admin");
+                assertThat(role.getDataScope()).isEqualTo(SystemConstants.RoleDataScope.TENANT);
                 roleInserts.incrementAndGet();
                 return 1;
             }
@@ -258,6 +253,10 @@ class TenantBaseDataBootstrapServiceTest {
         assertThat(service.ensureFromDefaultTenant(1L, null, "默认").appliedPackages()).isEmpty();
     }
 
+    private static <T> List<T> templateRows(Object tenantId, List<T> rows) {
+        return Long.valueOf(1L).equals(tenantId) ? rows : List.of();
+    }
+
     private interface Invoker {
         Object invoke(String method, Object[] args) throws Throwable;
     }
@@ -282,7 +281,7 @@ class TenantBaseDataBootstrapServiceTest {
 
     private static Object defaultValue(String method) {
         return switch (method) {
-            case "countActiveDictTypes", "countActiveConfigs", "countActiveOrgs", "countRolesByKey" -> 0L;
+            case "countActiveConfigs", "countActiveOrgs", "countRolesByKey" -> 0L;
             case "selectActiveDictTypes", "selectActiveDictData", "selectActiveConfigs",
                  "selectActiveResourceLinks" -> List.of();
             case "selectTemplateAdminRoleId" -> null;

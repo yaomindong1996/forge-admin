@@ -110,6 +110,15 @@ public class FlowModelController {
     }
 
     /**
+     * 恢复软删同 key 或创建；市场包导入遇 uk 冲突时使用。
+     */
+    @PostMapping("/restore-or-create")
+    public RespInfo<FlowModel> restoreOrCreate(@RequestBody FlowModel flowModel) {
+        FlowModel result = flowModelService.restoreOrCreateModel(flowModel);
+        return RespInfo.success("恢复或创建成功", result);
+    }
+
+    /**
      * 更新流程模型
      */
     @PutMapping

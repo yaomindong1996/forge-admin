@@ -1,7 +1,9 @@
 import { defineStore } from 'pinia'
 import {
   buildDefaultData,
+  canWriteRuntimeRecord,
   ensureChildRows,
+  filterRuntimeSaveActions,
   hasComposedRuntimePageSchema,
   mergeFlowActionsIntoBottomBar,
   normalizeChildrenConfig,
@@ -58,7 +60,10 @@ export const useLowcodeRuntimeStore = defineStore('lowcode-runtime', {
     hasPageSections() { return Array.isArray(this.formDesignerSchema?.pageSections) && this.formDesignerSchema.pageSections.length > 0 },
     pageSections() { return completePageSectionFields(this.formDesignerSchema?.pageSections || [], this.mainFields) },
     flowInteraction: state => normalizeRuntimeFlowInteraction(state.config?.options?.flowInteraction),
-    bottomBar() { return mergeFlowActionsIntoBottomBar(this.formDesignerSchema?.bottomBar || {}, this.flowInteraction) },
+    bottomBar() {
+      const bar = mergeFlowActionsIntoBottomBar(this.formDesignerSchema?.bottomBar || {}, this.flowInteraction)
+      return filterRuntimeSaveActions(bar, this.config, this.mode)
+    },
     fieldLinkages(state) { return resolveFieldLinkages(this.formDesignerSchema, state.config) },
     allChildren: state => normalizeChildrenConfig(state.config),
     visibleChildren() { return this.allChildren.filter(child => childVisibleInMode(child, this.mode)) },
@@ -71,7 +76,9 @@ export const useLowcodeRuntimeStore = defineStore('lowcode-runtime', {
       state.routeQuery.processInstanceId || state.mainData.processInstanceId || state.mainData.flowInstanceId || '',
     ),
     hasConfiguredBottomBar() { return Array.isArray(this.bottomBar?.actions) && this.bottomBar.actions.length > 0 },
-    canEdit: state => state.mode === 'detail' && String(state.mainData.status || '').toUpperCase() === 'DRAFT',
+    canSave: state => canWriteRuntimeRecord(state.config, state.mode),
+    canEdit: state => state.mode === 'detail' && canWriteRuntimeRecord(state.config, 'edit')
+      && state.mainData._dataScopeWritable !== false && String(state.mainData.status || '').toUpperCase() === 'DRAFT',
     pageChrome: state => resolveMobilePageChrome(state.config, state.routeQuery, { title: state.title, subtitle: state.subtitle }),
   },
   actions: {
@@ -166,7 +173,8 @@ export const useLowcodeRuntimeStore = defineStore('lowcode-runtime', {
       return completePageSectionFields(this.runtimeZoneFormSchema(zone).pageSections || [], this.runtimeZoneMainFields(zone))
     },
     runtimeZoneBottomBar(zone = {}) {
-      return mergeFlowActionsIntoBottomBar(this.runtimeZoneFormSchema(zone)?.bottomBar || this.bottomBar || {}, this.flowInteraction)
+      const bar = mergeFlowActionsIntoBottomBar(this.runtimeZoneFormSchema(zone)?.bottomBar || this.bottomBar || {}, this.flowInteraction)
+      return filterRuntimeSaveActions(bar, this.config, this.mode)
     },
     runtimeZoneFieldLinkages(zone = {}) { return resolveFieldLinkages(this.runtimeZoneFormSchema(zone), this.config) },
     runtimeZoneChildren(zone = {}) {

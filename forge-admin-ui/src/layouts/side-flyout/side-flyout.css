@@ -1,45 +1,27 @@
 .side-flyout {
   display: flex;
   width: 100%;
-  height: 100vh;
+  height: 100dvh;
   flex-direction: column;
   overflow: hidden;
   background: var(--bg-secondary);
 }
 
 .side-flyout-rail-wrap {
-  --side-flyout-rail-width: 84px;
   position: relative;
   z-index: 40;
   flex-shrink: 0;
-  width: var(--side-flyout-rail-width);
-  overflow: hidden;
-  transition: width 0.2s ease;
-}
-
-.side-flyout-rail-wrap.is-collapsed {
-  width: 0;
-  pointer-events: none;
-}
-
-/* 弹出层挂在轨右侧，展开时不能裁切；收起动画仍需要 hidden */
-.side-flyout-rail-wrap.is-flyout-open:not(.is-collapsed) {
-  overflow: visible;
+  width: var(--side-flyout-rail-width, 84px);
 }
 
 .side-flyout-rail {
   display: flex;
-  width: var(--side-flyout-rail-width);
+  width: 100%;
   height: 100%;
   flex-direction: column;
   border-right: 1px solid color-mix(in srgb, var(--side-menu-text-color) 8%, transparent);
   background: var(--side-menu-bg-color);
   color: var(--side-menu-text-color);
-  transition: transform 0.2s ease;
-}
-
-.side-flyout-rail-wrap.is-collapsed .side-flyout-rail {
-  transform: translateX(-100%);
 }
 
 .side-flyout-nav {
@@ -95,10 +77,20 @@
   background: var(--side-menu-bg-color-hover, var(--bg-secondary));
 }
 
-.side-flyout-item.is-active,
 .side-flyout-item.is-open {
+  background: var(--side-menu-bg-color-hover);
+}
+
+.side-flyout-item.is-active {
   color: var(--side-menu-text-color-active, var(--primary-color));
   background: var(--side-menu-bg-color-active, var(--primary-50));
+  font-weight: 600;
+}
+
+.side-flyout-item:focus-visible,
+.business-mega-panel.is-rail button:focus-visible {
+  outline: 2px solid var(--side-menu-focus-color, var(--primary-color));
+  outline-offset: -2px;
 }
 
 .side-flyout-empty {
@@ -215,12 +207,5 @@
 @media (max-width: 768px) {
   .side-flyout-header {
     padding: 0 10px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .side-flyout-rail-wrap,
-  .side-flyout-rail {
-    transition: none;
   }
 }

@@ -126,6 +126,16 @@ export const aiCrudPageProps = {
   },
 
   /**
+   * 设计器保存的内置行操作覆盖（改名/隐藏）。
+   * AiCrudPage 在渲染前会按此裁剪操作列，避免上游漏 compose 时回落默认编辑/删除。
+   * @type {Array<object>}
+   */
+  builtinRowActions: {
+    type: Array,
+    default: null,
+  },
+
+  /**
    * 行键字段名
    * @type {string | Function}
    */
@@ -294,6 +304,15 @@ export const aiCrudPageProps = {
    * @type {Array<object>}
    */
   editSchema: {
+    type: Array,
+    default: () => [],
+  },
+
+  /**
+   * 当前用户字段权限（角色级 HIDE/MASK），对接 AiForm.fieldPermissions。
+   * @type {Array<object>}
+   */
+  fieldPermissions: {
     type: Array,
     default: () => [],
   },
@@ -602,6 +621,30 @@ export const aiCrudPageProps = {
   showExport: {
     type: Boolean,
     default: false,
+  },
+
+  /**
+   * 是否显示列表打印（当前页筛选结果轻量打印）
+   * @type {boolean}
+   */
+  showListPrint: {
+    type: Boolean,
+    default: true,
+  },
+
+  /**
+   * 列表打印标题；空则用 exportFileName / 默认「列表打印」
+   * @type {string}
+   */
+  listPrintTitle: {
+    type: String,
+    default: '',
+  },
+
+  /** 发布运行配置附带的标准操作权限。 */
+  operationAccess: {
+    type: Object,
+    default: null,
   },
 
   /**
