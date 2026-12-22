@@ -154,12 +154,12 @@ import { resolveRuntimeControl } from '@/components/lowcode-builder/shared/runti
 import { scan as scanCollaborationCode } from '@/utils/collaboration-runtime'
 import { createArrayPermissionMap, createFieldPermissionMap } from '@/utils/field-permissions'
 import { normalizeRulePattern, normalizeValidationRules } from '@/utils/validation-presets'
+import { resolveRuntimeDefaultValue } from '@/views/app-center/components/designer/forge-form-designer/field-default-value'
 import AiFormLayoutNodes from './AiFormLayoutNodes.vue'
-import { keepChildInHorizontalView, scrollElementIntoScroller } from './form-section-scroll'
 import { appendSelectionLabelContextDefaults, buildContextDefaultsPatch } from './data-source-binding-runtime'
 import { createFieldEventRuntime } from './field-event-runtime'
 import { isInputLikeFieldType, isNumberFieldType } from './field-type-utils'
-import { resolveRuntimeDefaultValue } from '@/views/app-center/components/designer/forge-form-designer/field-default-value'
+import { keepChildInHorizontalView, scrollElementIntoScroller } from './form-section-scroll'
 
 const props = defineProps({
   // 表单配置 schema
@@ -345,8 +345,8 @@ watch(() => props.value, (newVal) => {
   formValue.value = { ...incoming }
 }, { immediate: true })
 
-function isFieldVisible(field) {
-  const control = resolveRuntimeControl(field || {}, {
+function buildFormRuleContext() {
+  return {
     ...props.context,
     record: formValue.value,
     row: props.context?.currentRow || props.context?.row || formValue.value,
@@ -359,7 +359,11 @@ function isFieldVisible(field) {
       fullPath: route.fullPath,
       name: route.name,
     },
-  })
+  }
+}
+
+function isFieldVisible(field) {
+  const control = resolveRuntimeControl(field || {}, buildFormRuleContext())
   if (control.visible === false)
     return false
   if (typeof field.vIf === 'function') {
@@ -406,14 +410,39 @@ let formMounted = false
 let initialFormLoadDispatched = false
 let fieldEventRuntime = null
 
-// 生成表单验证规则
+function resolveRuntimeRequired(field = {}) {
+  const control = resolveRuntimeControl(field || {}, buildFormRuleContext())
+  if (control.required !== undefined)
+    return control.required === true
+  return field.required === true
+}
+
+function stripRequiredRules(fieldRules) {
+  const rules = Array.isArray(fieldRules) ? fieldRules : [fieldRules]
+  const next = rules.filter(rule => !(rule?.required === true || rule?.__required === true))
+  if (!next.length)
+    return Array.isArray(fieldRules) ? [] : undefined
+  return Array.isArray(fieldRules) ? next : next[0]
+}
+
+// 生成表单验证规则。条件规则里的「必填」必须进入 Naive rules，
+// 否则界面会画出星号，提交却仍按 schema 静态 required 放行或拦截。
 const formRules = computed(() => {
   const rules = {}
   visibleFieldSchema.value.forEach((field) => {
-    const normalizedField = normalizeFieldValidationState(field)
+    const staticallyNormalized = normalizeFieldValidationState(field)
+    const normalizedField = {
+      ...staticallyNormalized,
+      required: resolveRuntimeRequired(staticallyNormalized),
+    }
     const fieldRules = collectRuntimeFieldRules(normalizedField)
     if (fieldRules.length) {
-      rules[normalizedField.field] = withRequiredRule(normalizedField, normalizeFieldRules(normalizedField, fieldRules))
+      const normalizedRules = normalizeFieldRules(normalizedField, fieldRules)
+      const nextRules = normalizedField.required
+        ? withRequiredRule(normalizedField, normalizedRules)
+        : stripRequiredRules(normalizedRules)
+      if (Array.isArray(nextRules) ? nextRules.length : nextRules)
+        rules[normalizedField.field] = nextRules
     }
     else if (normalizedField.required) {
       rules[normalizedField.field] = buildRequiredRule(normalizedField)
@@ -1615,5 +1644,4 @@ function isLegacyGroupTitleNode(node = {}) {
 :global(.dark) .ai-form-section-nav__item.is-active {
   color: var(--primary-color, #94bfff);
 }
-
 </style>
