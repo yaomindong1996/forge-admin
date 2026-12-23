@@ -70,10 +70,14 @@
       </div>
     </div>
     <script>
-      (function () {
+      ;(function () {
         try {
           if (!window.__FORGE_EARLY_CRYPTO_CONFIG__) {
-            window.__FORGE_EARLY_CRYPTO_CONFIG__ = fetch('/api/crypto/config', {
+            // 必须走请求前缀（开发 /dev-api，生产 /forge-api），不能写死 /api。
+            var prefix = '%VITE_REQUEST_PREFIX%'
+            if (!prefix || prefix.charAt(0) === '%') prefix = ''
+            prefix = String(prefix).replace(/\/$/, '')
+            window.__FORGE_EARLY_CRYPTO_CONFIG__ = fetch(prefix + '/crypto/config', {
               cache: 'no-store',
               credentials: 'same-origin',
               headers: { Accept: 'application/json' },

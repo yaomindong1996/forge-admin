@@ -125,17 +125,39 @@ export async function loadRuntimeCryptoConfig(fetchImpl = globalThis.fetch) {
   return runtimeConfigPromise
 }
 
-async function fetchRuntimeCryptoConfig(fetchImpl = globalThis.fetch) {
+function resolveCryptoConfigUrl() {
   const prefix = String(import.meta.env.VITE_REQUEST_PREFIX || '').replace(/\/$/, '')
+  return `${prefix}/crypto/config`
+}
+
+function cryptoConfigRequestInit() {
+  return {
+    cache: 'no-store',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+  }
+}
+
+async function readRuntimeCryptoConfigResponse(response) {
+  if (!response?.ok)
+    throw new Error(`HTTP ${response?.status || 'unknown'}`)
+  const payload = await response.json()
+  if (payload?.code !== 200 || !payload?.data)
+    throw new Error(payload?.message || payload?.msg || '运行配置响应无效')
+  return applyRuntimeCryptoConfig(payload.data)
+}
+
+async function fetchRuntimeCryptoConfig(fetchImpl = globalThis.fetch) {
+  const configUrl = resolveCryptoConfigUrl()
   // Prefer index.html early prefetch so /crypto/config starts before Vite /src module flood
-  let response = null
   const early = typeof window !== 'undefined' ? window.__FORGE_EARLY_CRYPTO_CONFIG__ : null
   if (early && typeof early.then === 'function') {
     try {
-      response = await early
+      const earlyResponse = await early
+      return await readRuntimeCryptoConfigResponse(earlyResponse)
     }
-    catch {
-      response = null
+    catch (error) {
+      console.warn('[Crypto] 页内预取加解密配置失败，改走带前缀的配置接口:', error)
     }
     finally {
       try {
@@ -144,19 +166,8 @@ async function fetchRuntimeCryptoConfig(fetchImpl = globalThis.fetch) {
       catch {}
     }
   }
-  if (!response) {
-    response = await fetchImpl(`${prefix}/crypto/config`, {
-      cache: 'no-store',
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json' },
-    })
-  }
-  if (!response?.ok)
-    throw new Error(`HTTP ${response?.status || 'unknown'}`)
-  const payload = await response.json()
-  if (payload?.code !== 200 || !payload?.data)
-    throw new Error(payload?.message || payload?.msg || '运行配置响应无效')
-  return applyRuntimeCryptoConfig(payload.data)
+  const response = await fetchImpl(configUrl, cryptoConfigRequestInit())
+  return readRuntimeCryptoConfigResponse(response)
 }
 
 /**
