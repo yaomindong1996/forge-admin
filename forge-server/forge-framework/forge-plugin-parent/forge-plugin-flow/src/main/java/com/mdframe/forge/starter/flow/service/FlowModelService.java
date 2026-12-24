@@ -95,6 +95,12 @@ public interface FlowModelService extends IService<FlowModel> {
      */
     FlowModel getModelByKey(String modelKey);
 
+    /**
+     * 按指定租户和 ModelKey 获取未删除模型。启动流程必须用调用方已经解析出的租户，
+     * 不能依赖 SessionHelper，避免 TenantContext 与会话租户不一致时读到错误模型。
+     */
+    FlowModel getModelByKeyAndTenant(String modelKey, Long tenantId);
+
     /** 获取发起人需要选择的审批节点。 */
     FlowStartConfig getStartConfig(String modelKey);
 

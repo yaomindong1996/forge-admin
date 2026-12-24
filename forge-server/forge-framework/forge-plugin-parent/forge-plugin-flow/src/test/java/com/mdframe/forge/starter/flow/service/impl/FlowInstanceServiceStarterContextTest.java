@@ -5,8 +5,11 @@ import com.mdframe.forge.plugin.system.service.ISysUserService;
 import com.mdframe.forge.starter.core.session.LoginUser;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import com.mdframe.forge.starter.flow.entity.FlowBusiness;
+import com.mdframe.forge.starter.flow.entity.FlowModel;
+import com.mdframe.forge.starter.flow.enums.FlowModelStatus;
 import com.mdframe.forge.starter.flow.mapper.FlowBusinessMapper;
 import com.mdframe.forge.starter.flow.service.FlowErrorLogService;
+import com.mdframe.forge.starter.flow.service.FlowModelService;
 import com.mdframe.forge.starter.flow.service.FlowOrgIntegrationService;
 import com.mdframe.forge.starter.tenant.context.TenantContextHolder;
 import org.flowable.bpmn.model.BpmnModel;
@@ -128,17 +131,26 @@ class FlowInstanceServiceStarterContextTest {
 
         when(processEngine.getRepositoryService()).thenReturn(repositoryService);
         when(repositoryService.createProcessDefinitionQuery()).thenReturn(definitionQuery);
-        when(definitionQuery.processDefinitionKey("approval")).thenReturn(definitionQuery);
-        when(definitionQuery.latestVersion()).thenReturn(definitionQuery);
+        when(definitionQuery.processDefinitionId("approval:1:definition")).thenReturn(definitionQuery);
         when(definitionQuery.singleResult()).thenReturn(definition);
         when(definition.getId()).thenReturn("approval:1:definition");
         when(definition.getKey()).thenReturn("approval");
+        when(definition.isSuspended()).thenReturn(false);
         when(repositoryService.getBpmnModel("approval:1:definition")).thenReturn(model);
         when(runtimeService.startProcessInstanceById(
                 eq("approval:1:definition"), any(), any(Map.class)))
                 .thenReturn(processInstance);
         when(processInstance.getId()).thenReturn("process-instance-1");
         when(orgService.getUserInfo("9")).thenReturn(Map.of("realName", "张三"));
+
+        FlowModel tenantModel = new FlowModel();
+        tenantModel.setId("model-approval");
+        tenantModel.setTenantId(7L);
+        tenantModel.setModelKey("approval");
+        tenantModel.setStatus(FlowModelStatus.PUBLISHED.getCode());
+        tenantModel.setProcessDefinitionId("approval:1:definition");
+        FlowModelService flowModelService = mock(FlowModelService.class);
+        when(flowModelService.getModelByKeyAndTenant("approval", 7L)).thenReturn(tenantModel);
 
         FlowInstanceServiceImpl service = new FlowInstanceServiceImpl();
         ReflectionTestUtils.setField(service, "processEngine", processEngine);
@@ -147,6 +159,7 @@ class FlowInstanceServiceStarterContextTest {
         ReflectionTestUtils.setField(service, "flowOrgIntegrationService", orgService);
         ReflectionTestUtils.setField(service, "sysUserService", userService);
         ReflectionTestUtils.setField(service, "flowErrorLogService", mock(FlowErrorLogService.class));
+        ReflectionTestUtils.setField(service, "flowModelService", flowModelService);
         return new Harness(service, runtimeService, businessMapper, orgService, userService);
     }
 

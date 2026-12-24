@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -89,7 +90,8 @@ class FlowModelServiceImplTest {
             session.when(SessionHelper::getTenantId).thenReturn(7L);
 
             assertEquals(model, service.getModelByKey(" leave_approval "));
-            verify(mapper).selectByModelKeyAndTenantId("leave_approval", 7L);
+            assertEquals(model, service.getModelByKeyAndTenant(" leave_approval ", 7L));
+            verify(mapper, times(2)).selectByModelKeyAndTenantId("leave_approval", 7L);
         }
     }
 

@@ -208,8 +208,9 @@
 - 177. 业务对象发布不能重置应用入口配置
 - 180. 运行字段基线会掩盖表单组件的结构变更
 
-### [流程 / Flowable / BPMN](pitfalls/flow.md)（71）
+### [流程 / Flowable / BPMN](pitfalls/flow.md)（72）
 
+- 流程启动不能按 modelKey 取 Flowable latestVersion
 - DingFlow「连线」工具点一下就取消
 - DingFlow 拖线段拐点爆炸成点云
 - DingFlow 连线消失：UnoCSS 把 SVG opacity="1" 当成 opacity-1
