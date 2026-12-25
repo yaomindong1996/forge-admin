@@ -1,6 +1,5 @@
 package com.mdframe.forge.starter.flow.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.mdframe.forge.plugin.system.entity.SysRole;
 import com.mdframe.forge.plugin.system.entity.SysUser;
 import com.mdframe.forge.plugin.system.service.ISysUserService;
@@ -13,6 +12,7 @@ import com.mdframe.forge.starter.flow.entity.FlowRecordParticipant;
 import com.mdframe.forge.starter.flow.entity.FlowModel;
 import com.mdframe.forge.starter.flow.entity.FlowTask;
 import com.mdframe.forge.starter.flow.enums.FlowBusinessStatus;
+import com.mdframe.forge.starter.flow.enums.FlowModelStatus;
 import com.mdframe.forge.starter.flow.enums.FlowTaskStatus;
 import com.mdframe.forge.starter.flow.mapper.FlowBusinessMapper;
 import com.mdframe.forge.starter.flow.mapper.FlowTaskMapper;
@@ -137,19 +137,13 @@ public class FlowInstanceServiceImpl implements FlowInstanceService {
                 throw new RuntimeException("业务流程已存在且不可重复发起：" + businessKey);
             }
 
-        // 1. 获取流程定义
-        ProcessDefinition processDefinition = processEngine.getRepositoryService()
-                .createProcessDefinitionQuery()
-                .processDefinitionKey(modelKey)
-                .latestVersion()
-                .singleResult();
+        // 1. 按当前租户模型绑定的流程定义启动。modelKey 只在租户内唯一，
+        // Flowable 部署未写 tenantId，按 key 取 latestVersion 会串到其他租户刚发布的 BPMN。
+        ProcessDefinition processDefinition = resolveTenantProcessDefinition(modelKey, tenantId);
 
         if (processDefinition == null) {
-            processDefinition = deployModelOnDemand(modelKey, tenantId);
-        }
-
-        if (processDefinition == null) {
-            log.error("[流程启动失败] 流程定义不存在: modelKey={}, 请检查流程是否已部署", modelKey);
+            log.error("[流程启动失败] 流程定义不存在: tenantId={}, modelKey={}, 请检查流程是否已部署",
+                    tenantId, modelKey);
             throw new RuntimeException("流程定义不存在：" + modelKey);
         }
 
@@ -364,27 +358,62 @@ public class FlowInstanceServiceImpl implements FlowInstanceService {
         return FlowBusinessStatus.isReusable(business.getStatus());
     }
 
+    private ProcessDefinition resolveTenantProcessDefinition(String modelKey, Long tenantId) {
+        FlowModel model = loadTenantFlowModel(modelKey, tenantId);
+        if (model != null && (FlowModelStatus.SUSPENDED.matches(model.getStatus())
+                || FlowModelStatus.DISABLED.matches(model.getStatus()))) {
+            throw new RuntimeException("流程模型已挂起或禁用：" + modelKey);
+        }
+        ProcessDefinition bound = model == null ? null : findProcessDefinitionById(model.getProcessDefinitionId());
+        if (bound != null) {
+            if (bound.isSuspended()) {
+                throw new RuntimeException("流程定义已挂起：" + modelKey);
+            }
+            return bound;
+        }
+        ProcessDefinition deployed = deployModelOnDemand(modelKey, tenantId);
+        if (deployed != null && deployed.isSuspended()) {
+            throw new RuntimeException("流程定义已挂起：" + modelKey);
+        }
+        return deployed;
+    }
+
+    private FlowModel loadTenantFlowModel(String modelKey, Long tenantId) {
+        if (flowModelService == null || isBlank(modelKey) || tenantId == null || tenantId <= 0) {
+            return null;
+        }
+        return flowModelService.getModelByKeyAndTenant(modelKey, tenantId);
+    }
+
+    private ProcessDefinition findProcessDefinitionById(String processDefinitionId) {
+        if (isBlank(processDefinitionId) || processEngine == null
+                || processEngine.getRepositoryService() == null) {
+            return null;
+        }
+        return processEngine.getRepositoryService()
+                .createProcessDefinitionQuery()
+                .processDefinitionId(processDefinitionId)
+                .singleResult();
+    }
+
     private ProcessDefinition deployModelOnDemand(String modelKey, Long tenantId) {
         if (flowModelService == null || isBlank(modelKey)) {
             return null;
         }
         try {
-            FlowModel model = flowModelService.getOne(new LambdaQueryWrapper<FlowModel>()
-                    .eq(FlowModel::getTenantId, tenantId)
-                    .eq(FlowModel::getModelKey, modelKey)
-                    .eq(FlowModel::getDelFlag, 0)
-                    .last("LIMIT 1"));
+            FlowModel model = loadTenantFlowModel(modelKey, tenantId);
             if (model == null || isBlank(model.getBpmnXml())) {
+                return null;
+            }
+            if (FlowModelStatus.SUSPENDED.matches(model.getStatus())
+                    || FlowModelStatus.DISABLED.matches(model.getStatus())) {
                 return null;
             }
             log.warn("[流程启动] 流程定义不存在，尝试从模型自动部署: tenantId={}, modelKey={}, modelId={}",
                     tenantId, modelKey, model.getId());
             flowModelService.deployModel(model.getId(), "流程启动时自动部署缺失定义");
-            return processEngine.getRepositoryService()
-                    .createProcessDefinitionQuery()
-                    .processDefinitionKey(modelKey)
-                    .latestVersion()
-                    .singleResult();
+            FlowModel deployed = loadTenantFlowModel(modelKey, tenantId);
+            return deployed == null ? null : findProcessDefinitionById(deployed.getProcessDefinitionId());
         } catch (Exception e) {
             log.error("[流程启动] 自动部署流程模型失败: tenantId={}, modelKey={}", tenantId, modelKey, e);
             return null;

@@ -2,6 +2,16 @@
 
 > 从 `code-copilot/memory/pitfalls.md` 按主题拆出。新条目追加到本文件。共 68 条。
 
+## 流程启动不能按 modelKey 取 Flowable latestVersion
+
+**发现日期**: 2026-12-24
+
+**问题描述**:
+`sys_flow_model` 的唯一键是 `(tenant_id, model_key)`，但部署时没有写入 Flowable tenantId。`startProcess` 若按 `processDefinitionKey(modelKey).latestVersion()` 取定义，租户 B 发布同名流程后，租户 A 再发起会跑到 B 的 BPMN；A 挂起自己的模型也挡不住，因为 latest 可能已是 B 的活动定义。市场样例包使用固定 Key（如 `market_expense_approval`），多租户导入后更容易触发。
+
+**解决方案**:
+启动时用当前租户模型上保存的 `processDefinitionId` 绑定定义；挂起/禁用直接拒绝。自动补部署后也要回读本租户模型的定义 ID，不能再取全局 latestVersion。
+
 ## 超时 auto_pass/auto_reject 不能只 complete，且 DELETED 会覆盖终态
 
 **发现日期**: 2026-10-16

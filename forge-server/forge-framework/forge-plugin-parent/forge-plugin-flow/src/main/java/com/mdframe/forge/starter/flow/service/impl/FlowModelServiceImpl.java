@@ -626,7 +626,11 @@ public class FlowModelServiceImpl extends ServiceImpl<FlowModelMapper, FlowModel
 
     @Override
     public FlowModel getModelByKey(String modelKey) {
-        Long tenantId = SessionHelper.getTenantId();
+        return getModelByKeyAndTenant(modelKey, SessionHelper.getTenantId());
+    }
+
+    @Override
+    public FlowModel getModelByKeyAndTenant(String modelKey, Long tenantId) {
         if (tenantId == null || tenantId <= 0 || modelKey == null || modelKey.isBlank()) {
             return null;
         }
