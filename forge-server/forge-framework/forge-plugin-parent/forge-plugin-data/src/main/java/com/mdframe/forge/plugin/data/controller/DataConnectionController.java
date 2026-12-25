@@ -1,10 +1,12 @@
 package com.mdframe.forge.plugin.data.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.mdframe.forge.plugin.data.dto.DataConnectionSaveDTO;
 import com.mdframe.forge.plugin.data.dto.DataConnectionTestDTO;
 import com.mdframe.forge.plugin.data.entity.DataConnection;
 import com.mdframe.forge.plugin.data.service.DataConnectionService;
+import com.mdframe.forge.plugin.data.support.DataConnectionSecurityValidator;
 import com.mdframe.forge.plugin.data.support.DbDialectFactory;
 import com.mdframe.forge.plugin.data.support.JdbcDataSourceProvider;
 import com.mdframe.forge.plugin.data.support.JdbcUrlSchemaExtractor;
@@ -16,6 +18,7 @@ import com.mdframe.forge.starter.core.annotation.crypto.ApiEncrypt;
 import com.mdframe.forge.starter.core.domain.RespInfo;
 import com.mdframe.forge.starter.core.exception.BusinessException;
 import com.mdframe.forge.starter.core.annotation.log.OperationLog;
+import com.mdframe.forge.starter.core.session.SessionHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
@@ -40,8 +43,10 @@ public class DataConnectionController {
     private final DataConnectionService connectionService;
     private final JdbcDataSourceProvider dataSourceProvider;
     private final DbDialectFactory dialectFactory;
+    private final DataConnectionSecurityValidator securityValidator;
 
     @GetMapping("/page")
+    @SaCheckPermission("data:connection:list")
     public RespInfo<IPage<DataConnection>> page(
             @RequestParam(required = false) String connectionName,
             @RequestParam(required = false) String dbType,
@@ -54,6 +59,7 @@ public class DataConnectionController {
     }
 
     @GetMapping("/list")
+    @SaCheckPermission("data:connection:list")
     public RespInfo<List<DataConnection>> list() {
         List<DataConnection> list = connectionService.listAll();
         list.forEach(this::maskSensitive);
@@ -61,6 +67,7 @@ public class DataConnectionController {
     }
 
     @GetMapping("/{id}")
+    @SaCheckPermission("data:connection:query")
     public RespInfo<DataConnectionDetailVO> getById(@PathVariable Long id) {
         DataConnection connection = connectionService.getById(id);
         if (connection == null) {
@@ -70,6 +77,7 @@ public class DataConnectionController {
     }
 
     @PostMapping
+    @SaCheckPermission("data:connection:add")
     @OperationLog(module = "数据资产", desc = "新增数据连接：{{#dto.connectionName}}")
     public RespInfo<Void> add(@Validated @RequestBody DataConnectionSaveDTO dto) {
         validateConnection(dto);
@@ -78,6 +86,7 @@ public class DataConnectionController {
     }
 
     @PutMapping
+    @SaCheckPermission("data:connection:edit")
     @OperationLog(module = "数据资产", desc = "修改数据连接：{{#dto.connectionName}}")
     public RespInfo<Void> edit(@Validated @RequestBody DataConnectionSaveDTO dto) {
         if (dto.getId() == null) {
@@ -90,6 +99,7 @@ public class DataConnectionController {
     }
 
     @DeleteMapping("/{id}")
+    @SaCheckPermission("data:connection:remove")
     @OperationLog(module = "数据资产", desc = "删除数据连接")
     public RespInfo<Void> remove(@PathVariable Long id) {
         if (connectionService.hasDatasetReference(id)) {
@@ -101,8 +111,10 @@ public class DataConnectionController {
     }
 
     @PostMapping("/{id}/test")
+    @SaCheckPermission("data:connection:test")
     @OperationLog(module = "数据资产", desc = "测试数据连接")
     public RespInfo<Boolean> testSaved(@PathVariable Long id) {
+        SessionHelper.assertAdmin("仅超级管理员可以测试已保存的数据连接");
         DataConnection connection = connectionService.getById(id);
         if (connection == null) {
             throw new BusinessException("数据连接不存在或已删除");
@@ -110,23 +122,37 @@ public class DataConnectionController {
         if (!EnableStatus.ENABLED.matches(connection.getStatus())) {
             throw new BusinessException("数据连接已禁用");
         }
+        validateStoredConnection(connection);
         boolean success = doTestConnection(connection);
         return RespInfo.success(success);
     }
 
     @PostMapping("/test")
+    @SaCheckPermission("data:connection:test")
+    @OperationLog(module = "数据资产", desc = "测试临时数据连接")
     public RespInfo<Boolean> testTemp(@RequestBody DataConnectionTestDTO dto) {
+        SessionHelper.assertAdmin("仅超级管理员可以测试临时数据连接");
+        if (dto == null) {
+            throw new BusinessException("连接参数不能为空");
+        }
+        String dbType = dto.getDbType();
+        String driverClassName = dto.getDriverClassName();
+        String jdbcUrl = dto.getJdbcUrl();
+        // 临时连接测试固定使用 SELECT 1，禁止请求体指定任意 SQL。
+        securityValidator.validate(dbType, driverClassName, jdbcUrl, "SELECT 1", true);
         DataConnection connection = new DataConnection();
-        connection.setDriverClassName(dto.getDriverClassName());
-        connection.setJdbcUrl(dto.getJdbcUrl());
+        connection.setDbType(dbType);
+        connection.setDriverClassName(driverClassName);
+        connection.setJdbcUrl(jdbcUrl);
         connection.setUsername(dto.getUsername());
         connection.setPasswordCipher(dto.getPassword());
-        connection.setTestSql(dto.getTestSql() != null ? dto.getTestSql() : "SELECT 1");
+        connection.setTestSql("SELECT 1");
         boolean success = doTestConnectionTemp(connection);
         return RespInfo.success(success);
     }
 
     @GetMapping("/{id}/tables")
+    @SaCheckPermission("data:connection:query")
     public RespInfo<List<DataConnectionTableVO>> getTables(
             @PathVariable Long id,
             @RequestParam(required = false) String keyword,
@@ -139,11 +165,13 @@ public class DataConnectionController {
         if (!EnableStatus.ENABLED.matches(connection.getStatus())) {
             throw new BusinessException("数据连接已禁用");
         }
+        validateStoredConnection(connection);
         List<DataConnectionTableVO> tables = queryTables(connection, keyword);
         return RespInfo.success(tables);
     }
 
     @GetMapping("/{id}/tables/{tableName}/fields")
+    @SaCheckPermission("data:connection:query")
     public RespInfo<List<DataConnectionFieldVO>> getFields(
             @PathVariable Long id,
             @PathVariable String tableName) {
@@ -154,6 +182,7 @@ public class DataConnectionController {
         if (!EnableStatus.ENABLED.matches(connection.getStatus())) {
             throw new BusinessException("数据连接已禁用");
         }
+        validateStoredConnection(connection);
         List<DataConnectionFieldVO> fields = queryFields(connection, tableName);
         return RespInfo.success(fields);
     }
@@ -177,6 +206,15 @@ public class DataConnectionController {
         if (dto.getId() == null && (dto.getPassword() == null || dto.getPassword().isEmpty())) {
             throw new BusinessException("密码不能为空");
         }
+        dto.setTestSql("SELECT 1");
+        securityValidator.validate(dto.getDbType(), dto.getDriverClassName(), dto.getJdbcUrl(),
+                dto.getTestSql(), SessionHelper.isAdmin());
+    }
+
+    private void validateStoredConnection(DataConnection connection) {
+        connection.setTestSql("SELECT 1");
+        securityValidator.validate(connection.getDbType(), connection.getDriverClassName(),
+                connection.getJdbcUrl(), connection.getTestSql(), SessionHelper.isAdmin());
     }
 
     private DataConnectionDetailVO convertToDetailVO(DataConnection connection) {

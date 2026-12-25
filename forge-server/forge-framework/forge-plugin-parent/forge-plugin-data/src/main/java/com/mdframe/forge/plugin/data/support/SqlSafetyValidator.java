@@ -1,63 +1,25 @@
 package com.mdframe.forge.plugin.data.support;
 
 import lombok.extern.slf4j.Slf4j;
+import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.statement.Statement;
+import net.sf.jsqlparser.statement.Statements;
+import net.sf.jsqlparser.statement.select.Select;
 import org.springframework.stereotype.Component;
 
-import java.util.Arrays;
-import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 @Slf4j
 @Component
 public class SqlSafetyValidator {
 
-    private static final List<String> FORBIDDEN_KEYWORDS = Arrays.asList(
-            "INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "CREATE", 
-            "TRUNCATE", "MERGE", "CALL", "EXEC", "EXECUTE"
-    );
-
-    private static final List<String> FORBIDDEN_FUNCTIONS = Arrays.asList(
-            "LOAD_FILE", "INTO OUTFILE", "INTO DUMPFILE"
-    );
-
-    private static final Pattern MULTI_STATEMENT_PATTERN = Pattern.compile(";.*;");
-    private static final Pattern UNION_ATTACK_PATTERN = Pattern.compile("UNION\\s+SELECT", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NAMED_PARAM_PATTERN = Pattern.compile(":([a-zA-Z_][a-zA-Z0-9_]*)");
 
     public void validate(String sql) {
-        if (sql == null || sql.trim().isEmpty()) {
-            throw new IllegalArgumentException("SQL不能为空");
-        }
-
-        String normalizedSql = sql.toUpperCase().trim();
-
-        for (String keyword : FORBIDDEN_KEYWORDS) {
-            if (normalizedSql.startsWith(keyword) || normalizedSql.contains(" " + keyword + " ")) {
-                log.warn("SQL contains forbidden keyword: {}", keyword);
-                throw new IllegalArgumentException("SQL仅允许单条查询语句");
-            }
-        }
-
-        for (String function : FORBIDDEN_FUNCTIONS) {
-            if (normalizedSql.contains(function.toUpperCase())) {
-                log.warn("SQL contains forbidden function: {}", function);
-                throw new IllegalArgumentException("SQL包含不允许的危险函数");
-            }
-        }
-
-        if (MULTI_STATEMENT_PATTERN.matcher(sql).find()) {
-            log.warn("SQL contains multiple statements");
-            throw new IllegalArgumentException("SQL仅允许单条查询语句");
-        }
-
-        if (!normalizedSql.startsWith("SELECT") && !normalizedSql.startsWith("WITH")) {
-            log.warn("SQL is not a SELECT or WITH statement");
-            throw new IllegalArgumentException("SQL仅允许SELECT或WITH查询语句");
-        }
-
-        if (UNION_ATTACK_PATTERN.matcher(sql).find()) {
-            log.warn("SQL contains UNION SELECT");
-            throw new IllegalArgumentException("SQL不允许UNION注入攻击");
-        }
+        String withoutScopePlaceholder = requireSingleStatementSql(sql);
+        parseSingleSelect(withoutScopePlaceholder);
+        rejectDangerousSelectTargets(withoutScopePlaceholder);
     }
 
     public boolean isSafe(String sql) {
@@ -66,6 +28,53 @@ public class SqlSafetyValidator {
             return true;
         } catch (IllegalArgumentException e) {
             return false;
+        }
+    }
+
+    private String requireSingleStatementSql(String sql) {
+        if (sql == null || sql.trim().isEmpty()) {
+            throw new IllegalArgumentException("SQL不能为空");
+        }
+        String withoutScopePlaceholder = sql.trim().replace("/*DATA_SCOPE*/", " ");
+        if (containsForbiddenSqlSyntax(withoutScopePlaceholder)) {
+            log.warn("SQL contains multiple statements or comments");
+            throw new IllegalArgumentException("SQL仅允许单条查询语句");
+        }
+        return withoutScopePlaceholder;
+    }
+
+    private boolean containsForbiddenSqlSyntax(String sql) {
+        return sql.contains(";")
+                || sql.contains("--")
+                || sql.contains("/*")
+                || sql.contains("*/")
+                || sql.contains("#")
+                || sql.indexOf('\0') >= 0;
+    }
+
+    private void parseSingleSelect(String sql) {
+        String parsableSql = NAMED_PARAM_PATTERN.matcher(sql).replaceAll("?");
+        Statements statements;
+        try {
+            statements = CCJSqlParserUtil.parseStatements(parsableSql);
+        } catch (Exception exception) {
+            log.warn("SQL parse failed");
+            throw new IllegalArgumentException("SQL仅允许单条查询语句");
+        }
+        if (statements == null || statements.size() != 1) {
+            throw new IllegalArgumentException("SQL仅允许单条查询语句");
+        }
+        Statement statement = statements.get(0);
+        if (!(statement instanceof Select)) {
+            throw new IllegalArgumentException("SQL仅允许SELECT或WITH查询语句");
+        }
+    }
+
+    private void rejectDangerousSelectTargets(String sql) {
+        String normalized = sql.toUpperCase(Locale.ROOT);
+        if (normalized.contains("INTO OUTFILE") || normalized.contains("INTO DUMPFILE")
+                || normalized.contains("LOAD_FILE")) {
+            throw new IllegalArgumentException("SQL包含不允许的危险函数");
         }
     }
 }

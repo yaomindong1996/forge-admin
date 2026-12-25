@@ -7,6 +7,7 @@
  */
 import hljs from 'highlight.js'
 import { marked } from 'marked'
+import { sanitizeHtml as sanitizeAllowlistHtml } from '@/utils/sanitize-html'
 
 // HTML 转义：代码高亮失败兜底 + 整篇解析失败兜底
 export function escapeHtml(s) {
@@ -40,14 +41,11 @@ marked.use({
   },
 })
 
-// 轻量 XSS 清洗（marked 默认转义 raw HTML，这里兜底）
+// Markdown 渲染后强制 allowlist 清洗
 export function sanitizeHtml(html) {
   if (!html)
     return html
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/javascript:/gi, '')
-    .replace(/on\w+\s*=/gi, '')
+  return sanitizeAllowlistHtml(html)
 }
 
 // renderMarkdown：全量解析（历史回放 / 流结束 flush 用，保证最终渲染一致），带 LRU 上限缓存

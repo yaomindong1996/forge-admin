@@ -11,7 +11,6 @@ import type { RequestGlobalConfigType, RequestConfigType } from '@/store/modules
 import { resolveDynamicRequestParams } from '@/utils/requestDynamicParams'
 import type { DynamicPageContext, DynamicParamComponent } from '@/utils/requestDynamicParams'
 import { queryDataDataset } from './data/dataset'
-import { assertSafeFilterScript } from '@/utils/utils'
 
 export const get = (url: string, params?: object) => {
   return axiosInstance({
@@ -106,20 +105,7 @@ const mergeDefinedObjects = (...items: Record<string, unknown>[]) => {
 // 对输入字符进行转义处理
 export const translateStr = (target: string | object) => {
   if (typeof target === 'string') {
-    if (target.startsWith(prefix)) {
-      const funcStr = target.split(prefix)[1]
-      let result;
-      try {
-        assertSafeFilterScript(funcStr)
-        result = new Function(`${funcStr}`)()
-      } catch (error) {
-        console.log(error)
-        window['$message'].error('js内容解析有误！')
-      }
-      return result
-    } else {
-      return target
-    }
+    return target
   }
   for (const key in target) {
     if (Object.prototype.hasOwnProperty.call(target, key)) {
@@ -276,8 +262,7 @@ export const customizeHttp = async (
 
   try {
     const urlTemplate = `${requestOriginUrl}${requestUrl}`.trim()
-    assertSafeFilterScript(urlTemplate)
-    const url = (new Function('return `' + urlTemplate + '`'))()
+    const url = urlTemplate
     return axiosInstance({
         url,
         method: requestHttpType,

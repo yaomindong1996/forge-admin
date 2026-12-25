@@ -25,13 +25,16 @@ public class UsernamePasswordAuthStrategy extends AbstractAuthStrategy {
 
     @Override
     protected LoginUser doAuthenticate(LoginRequest request) {
+        checkUsernameLocked(request.getUsername());
         String rawPassword = loginPasswordDecoder.decode(request.getPassword());
-        LoginUser loginUser = userLoadService.authenticateByUsernamePassword(
-                request.getUsername(), rawPassword, request.getTenantId());
-        checkAccountLocked(loginUser);
-        if (loginUser == null) {
-            recordLoginFailure(null, "用户名或密码错误");
+        LoginUser loginUser;
+        try {
+            loginUser = userLoadService.authenticateByUsernamePassword(
+                    request.getUsername(), rawPassword, request.getTenantId());
+        } catch (RuntimeException exception) {
+            throw translatePasswordFailure(request.getUsername(), exception);
         }
+        checkAccountLocked(loginUser);
         applyPasswordExpiration(loginUser);
         return loginUser;
     }

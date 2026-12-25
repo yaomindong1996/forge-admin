@@ -9,7 +9,7 @@
 #   cd docker-forge-admin
 #   cp .env.example .env   # 修改配置
 #   docker compose up -d   # 拉取镜像并启动（无需 --build）
-#   访问 http://localhost/forge  默认账号: admin/123456
+#   访问 http://localhost/forge  默认账号: admin/123456（仅本地演示，生产必须修改）
 #
 # 架构注意：公开镜像当前为 linux/arm64（Mac Docker Desktop 构建）。
 # amd64 服务器需自行 buildx --platform linux/amd64 重编推送，或在 arm64 机器上运行。
@@ -37,6 +37,7 @@ services:
     container_name: forge-mysql
     restart: unless-stopped
     environment:
+      # 默认弱口令仅用于本地开发，生产必须通过环境变量覆盖
       MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-forge123456}
       MYSQL_DATABASE: ${MYSQL_DB:-forge_admin}
       TZ: ${TZ:-Asia/Shanghai}

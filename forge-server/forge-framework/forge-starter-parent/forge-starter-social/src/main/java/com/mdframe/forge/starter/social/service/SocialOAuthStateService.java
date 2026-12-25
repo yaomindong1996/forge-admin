@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 
@@ -107,7 +108,7 @@ public class SocialOAuthStateService {
         payload.setVerifiedAt(identity.verifiedAt() != null ? identity.verifiedAt().toEpochMilli() : System.currentTimeMillis());
         payload.setUserClient(client != null ? client.userClient() : null);
 
-        String ticket = IdUtil.fastSimpleUUID() + IdUtil.fastSimpleUUID();
+        String ticket = randomTicket();
         cacheService.set(TICKET_KEY_PREFIX + ticket, JSON.toJSONString(payload), TICKET_TTL_SECONDS, TimeUnit.SECONDS);
         return ticket;
     }
@@ -161,6 +162,16 @@ public class SocialOAuthStateService {
                 payload.getEmail(),
                 payload.getPhone(),
                 Instant.ofEpochMilli(payload.getVerifiedAt()));
+    }
+
+    private static String randomTicket() {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        StringBuilder builder = new StringBuilder(64);
+        for (byte value : bytes) {
+            builder.append(String.format("%02x", value));
+        }
+        return builder.toString();
     }
 
     /**

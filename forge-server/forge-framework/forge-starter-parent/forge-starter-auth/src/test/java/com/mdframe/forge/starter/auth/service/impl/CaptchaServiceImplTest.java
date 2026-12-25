@@ -83,6 +83,23 @@ class CaptchaServiceImplTest {
     }
 
     @Test
+    void wrongCaptchaShouldAccumulateFailureAndInvalidateAfterThreshold() {
+        ICacheService cacheService = mock(ICacheService.class);
+        when(cacheService.get("captcha:code-1")).thenReturn("ABCD");
+        when(cacheService.increment("captcha:fail:code-1", 1)).thenReturn(1L, 2L, 3L, 4L, 5L);
+
+        CaptchaServiceImpl captchaService = service(cacheService, false, "prod", Optional.empty());
+        for (int i = 0; i < 4; i++) {
+            assertThat(captchaService.validate("code-1", "ZZZZ")).isFalse();
+        }
+        verify(cacheService, never()).delete("captcha:code-1");
+
+        assertThat(captchaService.validate("code-1", "ZZZZ")).isFalse();
+        verify(cacheService).delete("captcha:code-1");
+        verify(cacheService).delete("captcha:fail:code-1");
+    }
+
+    @Test
     void shouldFailClosedWhenSmsSenderIsUnavailable() {
         ICacheService cacheService = mock(ICacheService.class);
 

@@ -3,6 +3,7 @@ package com.mdframe.forge.plugin.generator.util;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mdframe.forge.starter.core.exception.BusinessException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 
@@ -37,6 +38,11 @@ public class DynamicQueryGenerator {
     private static final Pattern SQL_INJECTION_PATTERN = Pattern.compile(
         ".*(?:\\b(?:insert|update|delete|drop|truncate|exec|execute|union|select|into|from|where|and|or)\\b|--|;|'|\"|\\\\).*",
         Pattern.CASE_INSENSITIVE
+    );
+
+    /** 排序字段白名单映射后的列名：仅允许普通标识符或 tN.column 形式的表别名限定列 */
+    private static final Pattern SAFE_ORDER_COLUMN_PATTERN = Pattern.compile(
+        "^(?:[a-zA-Z_][a-zA-Z0-9_]{0,63})(?:\\.[a-zA-Z_][a-zA-Z0-9_]{0,63})?$"
     );
 
     /**
@@ -221,11 +227,14 @@ public class DynamicQueryGenerator {
     }
 
     /**
-     * 构建排序子句
-     * 
-     * @param orderByColumn 排序字段（camelCase）
-     * @param isAsc 是否升序
-     * @param columnMapping 字段映射
+     * 构建排序子句。
+     *
+     * <p>排序字段只允许来自模型/表字段映射白名单，排序方向只允许 asc/desc，
+     * 拒绝把用户输入直接拼进 ORDER BY，避免表达式型 SQL 注入。</p>
+     *
+     * @param orderByColumn 排序字段（camelCase 或 snake_case）
+     * @param isAsc 是否升序：asc / desc（空值按 desc）
+     * @param columnMapping 字段映射（别名 -> 数据库列）
      * @return ORDER BY子句（不含ORDER BY关键字）
      */
     public static String buildOrderByClause(String orderByColumn, String isAsc, Map<String, String> columnMapping) {
@@ -236,6 +245,7 @@ public class DynamicQueryGenerator {
         // 多字段排序支持：column1,column2
         String[] columns = orderByColumn.split(COMMA);
         List<String> orderClauses = new ArrayList<>();
+        Map<String, String> safeMapping = columnMapping == null ? Collections.emptyMap() : columnMapping;
 
         for (String col : columns) {
             String trimmedCol = col.trim();
@@ -243,15 +253,13 @@ public class DynamicQueryGenerator {
                 continue;
             }
 
-            // 转换为snake_case
-            String columnName = columnMapping.getOrDefault(trimmedCol, camelToSnake(trimmedCol));
-            
-            // SQL注入检测
-            if (containsSqlInjection(columnName)) {
-                log.warn("[DynamicQueryGenerator] 检测到排序字段SQL注入, column={}", trimmedCol);
-                continue;
+            String columnName = safeMapping.get(trimmedCol);
+            if (StringUtils.isBlank(columnName)
+                    || !SAFE_ORDER_COLUMN_PATTERN.matcher(columnName).matches()
+                    || containsSqlInjection(columnName)) {
+                log.warn("[DynamicQueryGenerator] 拒绝非法排序字段, column={}", trimmedCol);
+                throw new BusinessException("非法排序字段: " + trimmedCol);
             }
-
             orderClauses.add(columnName);
         }
 
@@ -259,8 +267,24 @@ public class DynamicQueryGenerator {
             return "id DESC";
         }
 
-        String direction = "asc".equalsIgnoreCase(isAsc) ? "ASC" : "DESC";
-        return String.join(", ", orderClauses) + " " + direction;
+        return String.join(", ", orderClauses) + " " + resolveOrderDirection(isAsc);
+    }
+
+    /**
+     * 排序方向只接受 asc / desc（空值按 desc），其余值直接拒绝。
+     */
+    public static String resolveOrderDirection(String isAsc) {
+        if (StringUtils.isBlank(isAsc)) {
+            return "DESC";
+        }
+        String normalized = isAsc.trim().toLowerCase(Locale.ROOT);
+        if ("asc".equals(normalized)) {
+            return "ASC";
+        }
+        if ("desc".equals(normalized)) {
+            return "DESC";
+        }
+        throw new BusinessException("非法排序方向: " + isAsc);
     }
 
     /**

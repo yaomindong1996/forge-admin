@@ -96,13 +96,16 @@ public class UsernamePasswordCaptchaAuthStrategy extends AbstractAuthStrategy {
             }
         }
 
+        checkUsernameLocked(username);
         String rawPassword = loginPasswordDecoder.decode(request.getPassword());
-        LoginUser loginUser = userLoadService.authenticateByUsernamePassword(
-                username, rawPassword, request.getTenantId());
-        checkAccountLocked(loginUser);
-        if (loginUser == null) {
-            recordLoginFailure(null, "用户名或密码错误");
+        LoginUser loginUser;
+        try {
+            loginUser = userLoadService.authenticateByUsernamePassword(
+                    username, rawPassword, request.getTenantId());
+        } catch (RuntimeException exception) {
+            throw translatePasswordFailure(username, exception);
         }
+        checkAccountLocked(loginUser);
         applyPasswordExpiration(loginUser);
         return loginUser;
     }

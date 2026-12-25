@@ -74,6 +74,7 @@
       <template #form-connectionProbe="{ formData }">
         <div class="connection-probe-bar">
           <n-button
+            v-if="userStore.isAdmin"
             size="small"
             :loading="connectionProbeLoading"
             @click="handleProbeConnection(formData)"
@@ -149,8 +150,9 @@ import { AiCrudPage } from '@/components/ai-form'
 import SystemTableCell from '@/components/common/SystemTableCell.vue'
 import DictTag from '@/components/DictTag.vue'
 import { useDict } from '@/composables/useDict'
-import { toNumberDictOptions } from '@/utils/dict-options'
+import { useUserStore } from '@/store'
 import { createAutoCodeSync } from '@/utils/code-from-label'
+import { toNumberDictOptions } from '@/utils/dict-options'
 import {
   applyDbTypeDefaults,
   DRIVER_CLASS_MAP,
@@ -164,6 +166,7 @@ import {
 defineOptions({ name: 'DataConnection' })
 
 const { dict } = useDict('data_db_type', 'sys_enable_disable')
+const userStore = useUserStore()
 
 const connectionCodeAuto = createAutoCodeSync({
   scene: 'connectionCode',
@@ -184,7 +187,20 @@ const fieldLoading = ref(false)
 const fieldRows = ref([])
 const testingConnectionIds = ref(new Set())
 
+const SUPPORTED_DB_TYPES = new Set(['MYSQL', 'POSTGRESQL', 'SQLSERVER'])
 const dbTypeOptions = computed(() => dict.value.data_db_type || [])
+const editDbTypeOptions = computed(() => {
+  const supported = dbTypeOptions.value.filter(item => SUPPORTED_DB_TYPES.has(String(item.value || '').toUpperCase()))
+  const current = String(currentEditingConnection.value?.dbType || '').toUpperCase()
+  if (!current || SUPPORTED_DB_TYPES.has(current)) {
+    return supported
+  }
+  const existing = dbTypeOptions.value.find(item => String(item.value || '').toUpperCase() === current)
+  if (existing) {
+    return [...supported, existing]
+  }
+  return [...supported, { label: current, value: currentEditingConnection.value.dbType }]
+})
 const statusOptions = computed(() => toNumberDictOptions(dict.value.sys_enable_disable))
 
 function setRowTesting(id, loading) {
@@ -296,6 +312,7 @@ const tableColumns = computed(() => {
           key: 'test',
           type: 'info',
           onClick: handleTest,
+          visible: () => userStore.isAdmin,
           disabled: row => testingIds.has(row?.id),
           disabledReason: '正在测试，请稍候…',
         },
@@ -417,7 +434,7 @@ const editSchema = computed(() => [
     },
     props: {
       placeholder: '请选择数据库类型',
-      options: dbTypeOptions.value,
+      options: editDbTypeOptions.value,
     },
     onChange: ({ value, formData }) => handleDbTypeChange(formData, value),
   },
@@ -507,13 +524,6 @@ const editSchema = computed(() => [
     props: { placeholder: '多数情况可留空' },
   },
   {
-    field: 'testSql',
-    label: '测试语句',
-    type: 'input',
-    defaultValue: 'SELECT 1',
-    props: { placeholder: 'SELECT 1' },
-  },
-  {
     field: 'description',
     label: '说明',
     type: 'textarea',
@@ -556,6 +566,7 @@ function beforeSubmit(formData) {
   delete payload.jdbcExtra
   delete payload.connectionPreview
   delete payload.connectionProbe
+  delete payload.testSql
   return payload
 }
 
@@ -666,7 +677,6 @@ async function handleProbeConnection(formData) {
         jdbcUrl: formData.jdbcUrl,
         username: formData.username,
         password: formData.password,
-        testSql: formData.testSql || 'SELECT 1',
       })
     }
 

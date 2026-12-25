@@ -169,6 +169,7 @@ import { h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { sessionDelete, sessionExperienceMetrics, sessionMessages, sessionPage, sessionStatistics } from '@/api/ai'
 import AuthImage from '@/components/common/AuthImage.vue'
 import { getEChartsTheme } from '@/utils/echarts-theme'
+import { sanitizeHtml } from '@/utils/sanitize-html'
 
 defineOptions({ name: 'AiSession' })
 
@@ -245,7 +246,7 @@ marked.setOptions({
 function renderMarkdown(content) {
   if (!content)
     return ''
-  return marked.parse(content)
+  return sanitizeHtml(marked.parse(content))
 }
 
 function formatRelativeTime(time) {

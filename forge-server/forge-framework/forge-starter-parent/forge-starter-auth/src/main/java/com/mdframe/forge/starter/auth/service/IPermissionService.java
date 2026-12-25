@@ -24,6 +24,9 @@ public interface IPermissionService {
      */
     boolean isApiPermissionConfigured(String apiUrl, String method);
 
+    /** 请求路径是否与已登记 API 资源完全一致，用于精确授权优先于兄弟通配。 */
+    boolean isExactApiPermissionConfigured(String apiUrl, String method);
+
     /**
      * 检查当前用户是否有访问指定API的权限
      *
@@ -32,12 +35,6 @@ public interface IPermissionService {
      */
     boolean hasApiPermission(String apiUrl);
 
-    /**
-     * 检查当前用户是否有访问指定API的权限。
-     *
-     * @param apiUrl API地址，如：/system/user/add
-     * @param method HTTP方法，如：GET/POST
-     * @return 是否有权限
-     */
+    /** 按 HTTP 方法检查当前用户是否拥有该 API 授权。 */
     boolean hasApiPermission(String apiUrl, String method);
 }

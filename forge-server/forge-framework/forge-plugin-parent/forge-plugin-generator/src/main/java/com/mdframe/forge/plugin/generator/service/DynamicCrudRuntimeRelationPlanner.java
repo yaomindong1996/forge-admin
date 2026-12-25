@@ -13,6 +13,7 @@ import com.mdframe.forge.plugin.generator.dto.lowcode.LowcodeRelationSchema;
 import com.mdframe.forge.plugin.generator.service.lowcode.runtime.LowcodeRuntimeDataSourceContextHolder;
 import com.mdframe.forge.plugin.generator.util.DynamicQueryGenerator;
 import com.mdframe.forge.starter.core.domain.PageQuery;
+import com.mdframe.forge.starter.core.exception.BusinessException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 
@@ -30,12 +31,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.regex.Pattern;
 
 /** 编译低代码模型关系，并生成分页、自定义查询和导出的 Join 查询计划。 */
 @Slf4j
 final class DynamicCrudRuntimeRelationPlanner {
 
     private static final String MASTER_DETAIL_LAYOUT = "master-detail-crud";
+    private static final Pattern SAFE_JOIN_ORDER_COLUMN = Pattern.compile(
+            "^(?:[a-zA-Z_][a-zA-Z0-9_]{0,63})(?:\\.[a-zA-Z_][a-zA-Z0-9_]{0,63})?$");
 
     private final DynamicCrudRepository repository;
     private final ObjectMapper objectMapper;
@@ -382,17 +386,23 @@ final class DynamicCrudRuntimeRelationPlanner {
         if (StringUtils.isBlank(orderByColumn)) {
             return primaryKeyOrderBy("t0", "DESC");
         }
-        List<String> columns = Arrays.stream(orderByColumn.split(","))
-                .map(String::trim)
-                .filter(StringUtils::isNotBlank)
-                .map(column -> joinContext.fieldColumnMapping().get(column))
-                .filter(StringUtils::isNotBlank)
-                .toList();
+        List<String> columns = new ArrayList<>();
+        for (String rawColumn : orderByColumn.split(",")) {
+            String column = StringUtils.trimToNull(rawColumn);
+            if (column == null) {
+                continue;
+            }
+            String mapped = joinContext.fieldColumnMapping().get(column);
+            if (StringUtils.isBlank(mapped) || !SAFE_JOIN_ORDER_COLUMN.matcher(mapped).matches()) {
+                log.warn("[DynamicCrudRuntimeRelationPlanner] 拒绝非法排序字段, column={}", column);
+                throw new BusinessException("非法排序字段: " + column);
+            }
+            columns.add(mapped);
+        }
         if (columns.isEmpty()) {
             return primaryKeyOrderBy("t0", "DESC");
         }
-        String direction = "asc".equalsIgnoreCase(isAsc) ? "ASC" : "DESC";
-        return String.join(", ", columns) + " " + direction;
+        return String.join(", ", columns) + " " + DynamicQueryGenerator.resolveOrderDirection(isAsc);
     }
 
     boolean requiresJoinedPageQuery(AiCrudConfig config,

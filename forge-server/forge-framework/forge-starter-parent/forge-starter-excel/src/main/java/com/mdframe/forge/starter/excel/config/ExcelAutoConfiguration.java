@@ -7,6 +7,8 @@ import com.mdframe.forge.starter.excel.service.AsyncExportService;
 import com.mdframe.forge.starter.excel.service.ExcelImportService;
 import com.mdframe.forge.starter.excel.service.impl.AsyncExportServiceImpl;
 import com.mdframe.forge.starter.excel.service.impl.ExcelImportServiceImpl;
+import com.mdframe.forge.starter.tenant.datasource.TenantBusinessDataSourceTaskDecorator;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,8 +29,9 @@ public class ExcelAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public AsyncExportService asyncExportService(DynamicExportEngine dynamicExportEngine) {
-        return new AsyncExportServiceImpl(dynamicExportEngine);
+    public AsyncExportService asyncExportService(DynamicExportEngine dynamicExportEngine,
+                                                 ObjectProvider<TenantBusinessDataSourceTaskDecorator> dataSourceTaskDecorator) {
+        return new AsyncExportServiceImpl(dynamicExportEngine, dataSourceTaskDecorator.getIfAvailable());
     }
 
     @Bean

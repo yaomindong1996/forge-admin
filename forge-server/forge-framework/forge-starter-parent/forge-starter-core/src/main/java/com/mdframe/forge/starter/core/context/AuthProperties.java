@@ -78,5 +78,5 @@ public class AuthProperties {
      * 是否允许读取历史明文客户端密钥。
      * 完成存量盘点和机会式升级后应关闭。
      */
-    private Boolean enableLegacyClientSecretRead = true;
+    private Boolean enableLegacyClientSecretRead = false;
 }

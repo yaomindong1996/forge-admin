@@ -4,6 +4,7 @@ import com.mdframe.forge.plugin.generator.controller.DynamicCrudController;
 import com.mdframe.forge.plugin.generator.manager.DynamicCrudCreateManager;
 import com.mdframe.forge.plugin.generator.service.DynamicCrudService;
 import com.mdframe.forge.plugin.generator.service.businessapp.BusinessEventPublisher;
+import com.mdframe.forge.plugin.generator.support.DynamicCrudPermissionGuard;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
@@ -44,7 +45,7 @@ class LowcodeFormCreateChainTest {
 
     @Test
     void ordinaryPostCreateUsesSharedLogicAndReturnsOriginalData() {
-        var controller = new DynamicCrudController(records, null, events, create);
+        var controller = new DynamicCrudController(records, null, events, create, mock(DynamicCrudPermissionGuard.class));
         assertThat(controller.create("form", input).getData()).isSameAs(output);
         verify(records).insert("form", input);
         verify(events).publishRecordCreated("form", output);

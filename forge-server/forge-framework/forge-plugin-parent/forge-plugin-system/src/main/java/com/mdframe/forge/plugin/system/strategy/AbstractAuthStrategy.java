@@ -3,8 +3,10 @@ package com.mdframe.forge.plugin.system.strategy;
 import cn.hutool.core.util.StrUtil;
 import com.mdframe.forge.plugin.system.auth.PasswordPolicySupport;
 import com.mdframe.forge.plugin.system.service.IUserLoadService;
+import com.mdframe.forge.starter.auth.constant.AuthResultCodes;
 import com.mdframe.forge.starter.core.context.AuthProperties;
 import com.mdframe.forge.starter.auth.domain.LoginRequest;
+import com.mdframe.forge.starter.core.exception.BusinessException;
 import com.mdframe.forge.starter.core.session.LoginUser;
 import com.mdframe.forge.starter.auth.exception.AccountLockedException;
 import com.mdframe.forge.starter.auth.service.ILoginLockService;
@@ -94,7 +96,21 @@ public abstract class AbstractAuthStrategy implements IAuthStrategy {
 
         if (loginLockService.isLocked(loginUser)) {
             long remainingTime = loginLockService.getLockRemainingTime(loginUser);
-            long minutes = remainingTime / 60;
+            long minutes = Math.max(1, remainingTime / 60);
+            throw new AccountLockedException(
+                    String.format("账号已被锁定，请在 %d 分钟后重试", minutes),
+                    remainingTime
+            );
+        }
+    }
+
+    protected void checkUsernameLocked(String username) {
+        if (!isLoginLockEnabled() || StrUtil.isBlank(username)) {
+            return;
+        }
+        if (loginLockService.isUsernameLocked(username)) {
+            long remainingTime = loginLockService.getUsernameLockRemainingTime(username);
+            long minutes = Math.max(1, remainingTime / 60);
             throw new AccountLockedException(
                     String.format("账号已被锁定，请在 %d 分钟后重试", minutes),
                     remainingTime
@@ -109,17 +125,34 @@ public abstract class AbstractAuthStrategy implements IAuthStrategy {
      * @param errorMessage 错误信息
      */
     protected void recordLoginFailure(LoginUser loginUser, String errorMessage) {
-        if (!isLoginLockEnabled() || loginUser == null) {
+        if (loginUser == null) {
             throw new RuntimeException(errorMessage);
         }
+        recordLoginFailure(loginUser.getUsername(), loginUser.getUserId(), errorMessage);
+    }
 
-        int remaining = loginLockService.recordLoginFailure(loginUser);
-        if (remaining > 0) {
-            throw new RuntimeException(String.format("%s，还剩 %d 次尝试机会", errorMessage, remaining));
-        } else {
-            long lockMinutes = authProperties.getLockDuration();
-            throw new RuntimeException(String.format("%s，账号已被锁定 %d 分钟", errorMessage, lockMinutes));
+    protected void recordLoginFailure(String username, Long userId, String errorMessage) {
+        if (!isLoginLockEnabled() || StrUtil.isBlank(username)) {
+            throw new BusinessException(AuthResultCodes.INVALID_CREDENTIALS, errorMessage);
         }
+
+        int remaining = loginLockService.recordLoginFailure(username, userId);
+        if (remaining > 0) {
+            throw new BusinessException(AuthResultCodes.INVALID_CREDENTIALS,
+                    String.format("%s，还剩 %d 次尝试机会", errorMessage, remaining));
+        }
+        long lockMinutes = authProperties.getLockDuration();
+        throw new BusinessException(AuthResultCodes.INVALID_CREDENTIALS,
+                String.format("%s，账号已被锁定 %d 分钟", errorMessage, lockMinutes));
+    }
+
+    protected RuntimeException translatePasswordFailure(String username, RuntimeException exception) {
+        if (exception instanceof BusinessException businessException
+                && businessException.getCode() != null
+                && businessException.getCode() == AuthResultCodes.INVALID_CREDENTIALS) {
+            recordLoginFailure(username, null, "用户名或密码错误");
+        }
+        return exception;
     }
 
     /**
@@ -145,7 +178,7 @@ public abstract class AbstractAuthStrategy implements IAuthStrategy {
     protected void handleLoginSuccess(LoginUser loginUser) {
         // 清除登录失败记录
         if (isLoginLockEnabled() && loginUser != null) {
-            loginLockService.clearLoginFailure(loginUser.getUserId());
+            loginLockService.clearLoginFailure(loginUser.getUsername(), loginUser.getUserId());
         }
 
         log.info("{}认证成功: username={}, userId={}",

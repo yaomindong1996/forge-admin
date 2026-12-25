@@ -6,6 +6,7 @@ import com.mdframe.forge.starter.collaboration.model.VerifiedSocialIdentity;
 import com.mdframe.forge.starter.core.exception.BusinessException;
 import com.mdframe.forge.starter.social.community.GiteeCommunityLoginSupport;
 import com.mdframe.forge.starter.social.community.GiteeStarCheckService;
+import com.mdframe.forge.starter.social.context.SocialProperties;
 import com.mdframe.forge.starter.social.domain.entity.SysSocialAppConfig;
 import com.mdframe.forge.starter.social.domain.entity.SysSocialConfig;
 import com.mdframe.forge.starter.social.factory.SocialAuthRequestFactory;
@@ -36,6 +37,7 @@ public class SocialOAuthLoginService {
     private final ISocialAppConfigService appConfigService;
     private final GiteeCommunityLoginSupport giteeCommunityLoginSupport;
     private final GiteeStarCheckService giteeStarCheckService;
+    private final SocialProperties socialProperties;
 
     /**
      * 使用授权码向平台换取身份并映射为已验证身份
@@ -123,7 +125,8 @@ public class SocialOAuthLoginService {
                 }
             }
         }
-        if (StrUtil.isBlank(connection.getClientSecret())) {
+        if (!Boolean.TRUE.equals(socialProperties.getAllowLegacyPlaintextSecret())
+                || StrUtil.isBlank(connection.getClientSecret())) {
             throw new BusinessException("连接未配置登录凭据，请在连接下绑定 LOGIN 能力应用");
         }
         return authRequestFactory.createRequest(connection, loginApp, null);

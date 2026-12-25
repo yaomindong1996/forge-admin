@@ -18,6 +18,4 @@ public class DataConnectionTestDTO {
     private String password;
 
     private String schemaName;
-
-    private String testSql;
 }

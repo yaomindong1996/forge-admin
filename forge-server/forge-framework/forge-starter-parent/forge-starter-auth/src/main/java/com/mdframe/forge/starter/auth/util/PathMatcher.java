@@ -104,4 +104,22 @@ public class PathMatcher {
                 || matchAny(grants, path)
                 || (StrUtil.isNotBlank(method) && matchAny(grants, method.toUpperCase(Locale.ROOT) + " " + path));
     }
+
+    /**
+     * 与运行时 API 鉴权一致：请求路径已登记为精确 API 时，只接受该精确授权，避免被兄弟通配覆盖。
+     */
+    public static boolean matchesRegisteredApiPermission(List<String> grants, String path, String method,
+                                                         boolean exactApiConfigured) {
+        if (grants == null || grants.isEmpty() || StrUtil.isBlank(path)) {
+            return false;
+        }
+        if (grants.contains("/**") || grants.contains("*") || grants.contains("*:*:*")) {
+            return true;
+        }
+        if (exactApiConfigured) {
+            String methodPath = StrUtil.isBlank(method) ? path : method.trim().toUpperCase(Locale.ROOT) + " " + path;
+            return grants.contains(path) || grants.contains(methodPath);
+        }
+        return matchesApiPermission(grants, path, method);
+    }
 }

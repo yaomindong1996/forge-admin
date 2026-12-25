@@ -30,13 +30,13 @@ public class AsyncExportTask {
     /**
      * 任务状态：0-处理中，1-完成，2-失败
      */
-    private Integer status;
+    private volatile Integer status;
     
     /**
      * 文件路径（完成后填充）
      */
     @JsonIgnore
-    private String filePath;
+    private volatile String filePath;
     
     /**
      * 文件大小（字节）
@@ -57,6 +57,11 @@ public class AsyncExportTask {
      * 创建人 ID
      */
     private Long createBy;
+
+    /**
+     * 创建租户 ID
+     */
+    private Long tenantId;
     
     /**
      * 创建时间

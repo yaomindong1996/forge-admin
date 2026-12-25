@@ -5,6 +5,7 @@ import com.mdframe.forge.starter.auth.domain.*;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import com.mdframe.forge.starter.auth.service.IAuthService;
 import com.mdframe.forge.starter.auth.service.IMenuService;
+import com.mdframe.forge.starter.core.annotation.api.ApiPermissionIgnore;
 import com.mdframe.forge.starter.core.annotation.crypto.ApiDecrypt;
 import com.mdframe.forge.starter.core.domain.RespInfo;
 import com.mdframe.forge.starter.core.session.LoginUser;
@@ -49,6 +50,7 @@ public class AuthController {
      * 申请一次性 SSO 票据
      */
     @ApiDecrypt
+    @ApiPermissionIgnore
     @IgnoreTenant
     @PostMapping("/sso/ticket")
     public RespInfo<SsoTicketResult> createSsoTicket(@RequestBody SsoTicketRequest request) {
@@ -82,6 +84,7 @@ public class AuthController {
     /**
      * 获取当前登录用户信息（每次按已认证用户ID从DB重建，与登录时 buildLoginUser 逻辑一致）
      */
+    @ApiPermissionIgnore
     @GetMapping("/userInfo")
     public RespInfo<LoginUser> getUserInfo() {
         LoginUser loginUser = SessionHelper.getLoginUser();
@@ -115,6 +118,7 @@ public class AuthController {
     /**
      * 修改密码
      */
+    @ApiPermissionIgnore
     @PostMapping("/changePassword")
     public RespInfo<Void> changePassword(@RequestParam String oldPassword,
                                           @RequestParam String newPassword) {
@@ -202,6 +206,7 @@ public class AuthController {
     /**
      * 刷新Token
      */
+    @ApiPermissionIgnore
     @PostMapping("/refreshToken")
     public RespInfo<LoginResult> refreshToken() {
         LoginResult result = authService.refreshToken();
@@ -211,6 +216,7 @@ public class AuthController {
     /**
      * 查询当前用户的资源树（含菜单和按钮权限）
      */
+    @ApiPermissionIgnore
     @GetMapping("/current/tree")
     public RespInfo<List<UserResourceTreeVO>> getCurrentUserResourceTree() {
         return RespInfo.success(menuService.selectCurrentUserResourceTree());
@@ -219,6 +225,7 @@ public class AuthController {
     /**
      * 查询当前用户的菜单树（仅目录和菜单，不含按钮）
      */
+    @ApiPermissionIgnore
     @GetMapping("/current/menu")
     public RespInfo<List<UserResourceTreeVO>> getCurrentUserMenuTree() {
         return RespInfo.success(menuService.selectCurrentUserMenuTree());
@@ -227,6 +234,7 @@ public class AuthController {
     /**
      * 查询当前用户的权限标识列表
      */
+    @ApiPermissionIgnore
     @GetMapping("/current/permissions")
     public RespInfo<List<String>> getCurrentUserPermissions() {
         return RespInfo.success(menuService.selectCurrentUserPermissions());

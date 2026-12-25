@@ -33,4 +33,10 @@ public class SocialProperties {
      * 新用户默认角色ID列表
      */
     private Long[] defaultRoleIds = new Long[0];
+
+    /**
+     * 是否允许回退读取连接上的历史明文 client_secret。
+     * 默认关闭；存量未迁移环境可显式打开该升级开关。
+     */
+    private Boolean allowLegacyPlaintextSecret = false;
 }

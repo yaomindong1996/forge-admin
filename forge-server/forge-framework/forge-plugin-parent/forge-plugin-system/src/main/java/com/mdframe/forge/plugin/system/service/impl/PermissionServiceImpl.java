@@ -105,7 +105,15 @@ public class PermissionServiceImpl implements IPermissionService {
 
     @Override
     public boolean hasApiPermission(String apiUrl, String method) {
-        return PathMatcher.matchesApiPermission(getCurrentUserApiPermissions(), apiUrl, method);
+        List<String> grants = getCurrentUserApiPermissions();
+        return PathMatcher.matchesRegisteredApiPermission(
+                grants, apiUrl, method, isExactApiPermissionConfigured(apiUrl, method));
+    }
+
+    @Override
+    public boolean isExactApiPermissionConfigured(String apiUrl, String method) {
+        List<String> configuredApiUrls = getConfiguredApiUrls(method);
+        return CollUtil.isNotEmpty(configuredApiUrls) && configuredApiUrls.contains(apiUrl);
     }
 
     private record CacheEntry<T>(T value, long expiresAt) {

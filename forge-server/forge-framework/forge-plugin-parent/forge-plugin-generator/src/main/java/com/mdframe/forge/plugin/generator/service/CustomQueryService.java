@@ -11,6 +11,7 @@ import com.mdframe.forge.plugin.generator.dto.CustomQueryExecuteDTO;
 import com.mdframe.forge.plugin.generator.dto.CustomQuerySchemeDTO;
 import com.mdframe.forge.plugin.generator.dto.CustomQuerySchemeVO;
 import com.mdframe.forge.plugin.generator.mapper.CustomQuerySchemeMapper;
+import com.mdframe.forge.plugin.generator.util.DynamicQueryGenerator;
 import com.mdframe.forge.starter.core.exception.BusinessException;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import lombok.RequiredArgsConstructor;
@@ -117,10 +118,17 @@ public class CustomQueryService extends ServiceImpl<CustomQuerySchemeMapper, Cus
     private Map<String, Object> buildSortConfig(CustomQuerySchemeDTO dto) {
         Map<String, Object> sort = new LinkedHashMap<>();
         if (StringUtils.hasText(dto.getOrderByColumn())) {
-            sort.put("orderByColumn", dto.getOrderByColumn().trim());
+            String orderByColumn = dto.getOrderByColumn().trim();
+            if (!orderByColumn.matches("[A-Za-z_][A-Za-z0-9_]*(,[A-Za-z_][A-Za-z0-9_]*)*")) {
+                throw new BusinessException("非法排序字段: " + orderByColumn);
+            }
+            sort.put("orderByColumn", orderByColumn);
         }
         if (StringUtils.hasText(dto.getIsAsc())) {
-            sort.put("isAsc", dto.getIsAsc().trim());
+            String direction = dto.getIsAsc().trim();
+            // 排序方向仅允许 asc/desc，非法值在保存阶段即拒绝。
+            DynamicQueryGenerator.resolveOrderDirection(direction);
+            sort.put("isAsc", direction);
         }
         return sort;
     }

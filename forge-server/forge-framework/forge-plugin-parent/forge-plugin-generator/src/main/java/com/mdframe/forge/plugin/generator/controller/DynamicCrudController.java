@@ -12,6 +12,7 @@ import com.mdframe.forge.plugin.generator.service.DynamicCrudExcelService;
 import com.mdframe.forge.plugin.generator.service.DynamicCrudService;
 import com.mdframe.forge.plugin.generator.manager.DynamicCrudCreateManager;
 import com.mdframe.forge.plugin.generator.service.businessapp.BusinessEventPublisher;
+import com.mdframe.forge.plugin.generator.support.DynamicCrudPermissionGuard;
 import com.mdframe.forge.starter.core.annotation.crypto.ApiDecrypt;
 import com.mdframe.forge.starter.core.annotation.crypto.ApiEncrypt;
 import com.mdframe.forge.starter.core.domain.PageQuery;
@@ -41,6 +42,7 @@ public class DynamicCrudController {
     private final DynamicCrudExcelService dynamicCrudExcelService;
     private final BusinessEventPublisher businessEventPublisher;
     private final DynamicCrudCreateManager createManager;
+    private final DynamicCrudPermissionGuard permissionGuard;
 
     @ApiEncrypt
     @GetMapping("/page")
@@ -48,6 +50,7 @@ public class DynamicCrudController {
                                                      PageQuery pageQuery,
                                                      DynamicCrudQuery query,
                                                      @RequestParam Map<String, Object> requestParams) {
+        permissionGuard.assertAccess(configKey);
         Page<Map<String, Object>> data = dynamicCrudService.selectPage(
                 configKey, pageQuery, buildQuery(query, requestParams));
         if (log.isDebugEnabled()) {
@@ -65,6 +68,7 @@ public class DynamicCrudController {
                                                     @RequestParam(required = false) String loadMode,
                                                     @RequestParam(required = false) String orderByColumn,
                                                     @RequestParam(required = false) String isAsc) {
+        permissionGuard.assertAccess(configKey);
         return RespInfo.success(dynamicCrudService.selectTree(configKey, parentValue, parentId, loadMode, orderByColumn, isAsc));
     }
 
@@ -72,6 +76,7 @@ public class DynamicCrudController {
     @GetMapping("/{id}")
     public RespInfo<Map<String, Object>> getById(@PathVariable String configKey,
                                                   @PathVariable String id) {
+        permissionGuard.assertAccess(configKey);
         return RespInfo.success(dynamicCrudService.selectById(configKey, id));
     }
 
@@ -80,6 +85,7 @@ public class DynamicCrudController {
     @PostMapping
     public RespInfo<Map<String, Object>> create(@PathVariable String configKey,
                                                 @RequestBody Map<String, Object> data) {
+        permissionGuard.assertAccess(configKey);
         return RespInfo.success(createManager.create(configKey, data));
     }
 
@@ -88,6 +94,7 @@ public class DynamicCrudController {
     @PutMapping
     public RespInfo<Void> update(@PathVariable String configKey,
                                   @RequestBody Map<String, Object> data) {
+        permissionGuard.assertAccess(configKey);
         // 获取更新前的数据用于变更检测
         Map<String, Object> previousData = null;
         Object recordId = dynamicCrudService.resolveRecordId(configKey, data);
@@ -108,6 +115,7 @@ public class DynamicCrudController {
     @DeleteMapping("/{id}")
     public RespInfo<Void> delete(@PathVariable String configKey,
                                   @PathVariable String id) {
+        permissionGuard.assertAccess(configKey);
         dynamicCrudService.deleteById(configKey, id);
         // 发布记录删除事件
         businessEventPublisher.publishRecordDeleted(configKey, String.valueOf(id));
@@ -119,6 +127,7 @@ public class DynamicCrudController {
     @PostMapping("/remove")
     public RespInfo<Integer> remove(@PathVariable String configKey,
                                     @RequestBody DataAuditRemoveDTO dto) {
+        permissionGuard.assertAccess(configKey);
         int affected = dynamicCrudService.removeWithAudit(configKey, dto);
         if (dto != null && dto.getIds() != null) {
             for (String id : dto.getIds()) {
@@ -133,6 +142,7 @@ public class DynamicCrudController {
     @DeleteMapping("/batch")
     public RespInfo<Integer> batchDelete(@PathVariable String configKey,
                                           @RequestBody List<String> ids) {
+        permissionGuard.assertAccess(configKey);
         if (ids == null || ids.isEmpty()) {
             return RespInfo.error("请选择要删除的数据");
         }
@@ -146,6 +156,7 @@ public class DynamicCrudController {
     @PostMapping("/import")
     public RespInfo<DynamicCrudImportResult> importExcel(@PathVariable String configKey,
                                                          @RequestParam("file") MultipartFile file) {
+        permissionGuard.assertAccess(configKey);
         return RespInfo.success(dynamicCrudExcelService.importExcel(configKey, file));
     }
 
@@ -153,6 +164,7 @@ public class DynamicCrudController {
     public RespInfo<DynamicCrudExportResult> exportExcel(@PathVariable String configKey,
                                                          @RequestBody(required = false) Map<String, Object> requestBody,
                                                          HttpServletResponse response) {
+        permissionGuard.assertAccess(configKey);
         DynamicCrudExportResult result = dynamicCrudExcelService.exportExcel(
                 configKey, buildQueryFromBody(requestBody), response);
         return Boolean.TRUE.equals(result.getAsync()) ? RespInfo.success(result) : null;
@@ -161,18 +173,21 @@ public class DynamicCrudController {
     @GetMapping("/export/tasks")
     public RespInfo<Page<AiCrudExportTask>> exportTasks(@PathVariable String configKey,
                                                         PageQuery pageQuery) {
+        permissionGuard.assertAccess(configKey);
         return RespInfo.success(dynamicCrudExcelService.selectExportTaskPage(configKey, pageQuery));
     }
 
     @GetMapping("/export/tasks/{taskId}")
     public RespInfo<AiCrudExportTask> exportTask(@PathVariable String configKey,
                                                  @PathVariable Long taskId) {
+        permissionGuard.assertAccess(configKey);
         return RespInfo.success(dynamicCrudExcelService.selectExportTask(configKey, taskId));
     }
 
     @GetMapping("/import-template")
     public void downloadImportTemplate(@PathVariable String configKey,
                                        HttpServletResponse response) {
+        permissionGuard.assertAccess(configKey);
         dynamicCrudExcelService.downloadImportTemplate(configKey, response);
     }
 

@@ -162,7 +162,7 @@ sms:
 forge:
   auth:
     # 存量机密客户端全部升级为 BCrypt 后关闭。
-    enable-legacy-client-secret-read: ${FORGE_AUTH_LEGACY_CLIENT_SECRET_READ_ENABLED:true}
+    enable-legacy-client-secret-read: ${FORGE_AUTH_LEGACY_CLIENT_SECRET_READ_ENABLED:false}
   captcha:
     # 仅 dev/local Profile 可生效；生产即使误配为 true 也不回显
     dev-echo-code: ${FORGE_CAPTCHA_DEV_ECHO_CODE:false}
@@ -187,8 +187,8 @@ forge:
       # 仅发布固定 search/describe/invoke 元工具；业务动作仍需 USER 委托、grant、字段白名单与 elicitation
       enabled: ${FORGE_CAPABILITY_SECURE_ACTIONS_ENABLED:${FORGE_CAPABILITY_OPEN_GATEWAY_ENABLED:${FORGE_MCP_ENABLED:false}}}
     flow-actions:
-      # 开放已发布业务对象的 SUBMIT/START/APPROVE/REJECT 受控流程能力
-      enabled: ${FORGE_CAPABILITY_FLOW_ACTIONS_ENABLED:${FORGE_CAPABILITY_OPEN_GATEWAY_ENABLED:${FORGE_MCP_ENABLED:true}}}
+      # 开放已发布业务对象的 SUBMIT/START/APPROVE/REJECT 受控流程能力，默认关闭
+      enabled: ${FORGE_CAPABILITY_FLOW_ACTIONS_ENABLED:${FORGE_CAPABILITY_OPEN_GATEWAY_ENABLED:${FORGE_MCP_ENABLED:false}}}
     high-risk:
       # HIGH 动作默认关闭；启用前必须通过环境变量提供版本化 256-bit KEK
       enabled: ${FORGE_CAPABILITY_HIGH_RISK_ENABLED:false}
@@ -223,7 +223,7 @@ forge:
           organization-claim: ${FORGE_CAPABILITY_OIDC_ORG_CLAIM:forge_org_id}
     open-gateway:
       # 统一能力开放网关，默认关闭（失败关闭）；防重放窗口/nonce/幂等锁参数复用 forge.openapi.security.*
-      enabled: ${FORGE_CAPABILITY_OPEN_GATEWAY_ENABLED:true}
+      enabled: ${FORGE_CAPABILITY_OPEN_GATEWAY_ENABLED:false}
       # 读/写能力限流：每分钟每客户端许可数
       read-permits-per-minute: ${FORGE_CAPABILITY_OPEN_GATEWAY_READ_PERMITS:120}
       write-permits-per-minute: ${FORGE_CAPABILITY_OPEN_GATEWAY_WRITE_PERMITS:20}

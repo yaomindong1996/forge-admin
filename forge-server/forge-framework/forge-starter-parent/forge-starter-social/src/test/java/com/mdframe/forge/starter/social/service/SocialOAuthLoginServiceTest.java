@@ -37,6 +37,9 @@ class SocialOAuthLoginServiceTest {
     @Mock
     private com.mdframe.forge.starter.social.community.GiteeStarCheckService giteeStarCheckService;
 
+    @Mock
+    private com.mdframe.forge.starter.social.context.SocialProperties socialProperties;
+
     @InjectMocks
     private SocialOAuthLoginService service;
 

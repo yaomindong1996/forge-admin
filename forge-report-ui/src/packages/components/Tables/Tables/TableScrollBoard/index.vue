@@ -15,8 +15,9 @@
         width: ${status.widths[i]}px;
       `"
         :align="status.aligns[i]"
-        v-html="headerItem"
-      />
+      >
+        {{ headerItem }}
+      </div>
     </div>
 
     <div
@@ -40,8 +41,14 @@
           :key="`${ceil}${ri}${ci}`"
           :style="`width: ${status.widths[ci]}px;`"
           :align="status.aligns[ci]"
-          v-html="ceil"
-        />
+        >
+          <span
+            v-if="status.mergedConfig.index && ci === 0"
+            class="index"
+            :style="{ backgroundColor: status.mergedConfig.headerBGC }"
+          >{{ ceil }}</span>
+          <template v-else>{{ ceil }}</template>
+        </div>
       </div>
     </div>
   </div>
@@ -208,14 +215,11 @@ const calcHeaderData = () => {
 }
 
 const calcRowsData = () => {
-  let { dataset, index, headerBGC, rowNum } = status.mergedConfig
+  let { dataset, index, rowNum } = status.mergedConfig
   if (index) {
     dataset = dataset.map((row: any, i: number) => {
       row = [...row]
-      const indexTag = `<span class="index" style="background-color: ${headerBGC};border-radius: 3px;padding: 0px 3px;">${
-        i + 1
-      }</span>`
-      row.unshift(indexTag)
+      row.unshift(i + 1)
       return row
     })
   }
@@ -388,6 +392,11 @@ onUnmounted(() => {
       transition: all 0.3s;
       overflow: hidden;
     }
+  }
+
+  .index {
+    border-radius: 3px;
+    padding: 0 3px;
   }
 }
 </style>

@@ -1,6 +1,7 @@
 package com.mdframe.forge.starter.social.controller;
 
 import com.mdframe.forge.starter.collaboration.model.VerifiedSocialIdentity;
+import com.mdframe.forge.starter.core.annotation.api.ApiPermissionIgnore;
 import com.mdframe.forge.starter.core.domain.RespInfo;
 import com.mdframe.forge.starter.core.session.SessionHelper;
 import com.mdframe.forge.starter.social.domain.dto.SocialBindRequest;
@@ -25,6 +26,7 @@ import com.mdframe.forge.starter.core.enums.EnableStatus;
 @RestController
 @RequestMapping("/social")
 @RequiredArgsConstructor
+@ApiPermissionIgnore
 public class SocialUserController {
 
     private final ISocialUserService socialUserService;

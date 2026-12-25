@@ -224,15 +224,11 @@ export const newFunctionHandle = (
 ) => {
   try {
     if (!funcStr) return data
-    assertSafeFilterScript(funcStr)
-    const fn = new Function('data', 'res', funcStr)
-    const fnRes = fn(cloneDeep(data), cloneDeep(res))
-    const resHandle = isToString ? toString(fnRes) : fnRes
-    // 成功回调
+    // 大屏过滤器不再执行任意脚本，保留原始数据以保证预览可用。
+    const resHandle = isToString ? toString(data) : data
     successCallBack && successCallBack(resHandle)
     return resHandle
   } catch (error) {
-    // 失败回调
     errorCallBack && errorCallBack(error)
     return '函数执行错误'
   }
@@ -384,8 +380,7 @@ export const JSONStringify = <T>(data: T) => {
 }
 
 export const evalFn = (fn: string) => {
-  var Fun = Function // 一个变量指向Function，防止前端编译工具报错
-  return new Fun('return ' + fn)()
+  return fn
 }
 
 /**

@@ -17,6 +17,17 @@
             <groupId>com.mdframe.forge</groupId>
             <artifactId>forge-starter-core</artifactId>
         </dependency>
+
+        <dependency>
+            <groupId>com.mdframe.forge</groupId>
+            <artifactId>forge-starter-tenant</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.mdframe.forge</groupId>
+            <artifactId>forge-starter-orm</artifactId>
+            <optional>true</optional>
+        </dependency>
         
         <!-- 翻译字典支持（可选） -->
         <dependency>

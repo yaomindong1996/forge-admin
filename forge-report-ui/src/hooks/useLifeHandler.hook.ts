@@ -58,37 +58,24 @@ export const useLifeHandler = (
   chartConfig?: CreateComponentType | CreateComponentGroupType,
   pageContext: Record<string, any> = {}
 ) {
-  try {
-    const customHandler = fnStr
-      ? new Function(`
-        return (
-          async function(components,mouseEvent){
-            ${fnStr}
-          }
-        )`)().bind(undefined, components)
-      : undefined
-
-    return async (mouseEvent: MouseEvent) => {
-      if (customHandler) {
-        await customHandler(mouseEvent)
+  return async (mouseEvent: MouseEvent) => {
+    if (fnStr) {
+      console.warn('大屏自定义事件脚本已禁用，仅执行结构化动作')
+    }
+    for (const action of actions || []) {
+      if (action.type === ComponentActionType.GO_PAGE && action.targetPageId) {
+        const drillParams = resolveDrillParams(action.params || [], { mouseEvent, component: chartConfig }, pageContext)
+        await switchPreviewPage(action.targetPageId, { ...pageContext, ...drillParams }, action.transition)
       }
-      for (const action of actions || []) {
-        if (action.type === ComponentActionType.GO_PAGE && action.targetPageId) {
-          const drillParams = resolveDrillParams(action.params || [], { mouseEvent, component: chartConfig }, pageContext)
-          await switchPreviewPage(action.targetPageId, { ...pageContext, ...drillParams }, action.transition)
-        }
-        if (action.type === ComponentActionType.OPEN_MODAL && action.targetPageId) {
-          const chartEditStore = useChartEditStore()
-          const drillParams = resolveDrillParams(action.params || [], { mouseEvent, component: chartConfig }, pageContext)
-          chartEditStore.openModal(action.targetPageId, { ...pageContext, ...drillParams })
-        }
-        if (action.type === ComponentActionType.CLOSE_MODAL) {
-          useChartEditStore().closeModal()
-        }
+      if (action.type === ComponentActionType.OPEN_MODAL && action.targetPageId) {
+        const chartEditStore = useChartEditStore()
+        const drillParams = resolveDrillParams(action.params || [], { mouseEvent, component: chartConfig }, pageContext)
+        chartEditStore.openModal(action.targetPageId, { ...pageContext, ...drillParams })
+      }
+      if (action.type === ComponentActionType.CLOSE_MODAL) {
+        useChartEditStore().closeModal()
       }
     }
-  } catch (error) {
-    console.error(error)
   }
 }
 
@@ -98,17 +85,6 @@ export const useLifeHandler = (
  * @param e 执行生命周期的动态组件实例
  */
 function generateFunc(fnStr: string, e: any) {
-  try {
-    // npmPkgs 便于拷贝 echarts 示例时设置option 的formatter等相关内容
-    Function(`
-      "use strict";
-      return (
-        async function(e, components, node_modules){
-          const {${Object.keys(npmPkgs).join()}} = node_modules;
-          ${fnStr}
-        }
-      )`)().bind(e?.component)(e, components, npmPkgs)
-  } catch (error) {
-    console.error(error)
-  }
+  if (fnStr)
+    console.warn('大屏生命周期自定义脚本已禁用')
 }

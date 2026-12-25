@@ -2,7 +2,6 @@ package com.mdframe.forge.starter.auth.service.impl;
 
 import cn.hutool.captcha.CaptchaUtil;
 import cn.hutool.captcha.LineCaptcha;
-import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import com.mdframe.forge.starter.auth.config.CaptchaProperties;
 import com.mdframe.forge.starter.auth.domain.CaptchaResult;
@@ -35,8 +34,6 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Optional;
-import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -107,6 +104,12 @@ public class CaptchaServiceImpl implements ICaptchaService {
      */
     private static final int SMS_SEND_INTERVAL = 60;
 
+    private static final int MAX_VALIDATE_FAILURES = 5;
+
+    private static final int MAX_GENERATE_PER_MINUTE = 30;
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
     /**
      * 滑块验证码容错范围（像素）
      */
@@ -152,12 +155,12 @@ public class CaptchaServiceImpl implements ICaptchaService {
         // 生成验证码字符串
         StringBuilder code = new StringBuilder();
         for (int i = 0; i < length; i++) {
-            code.append(CAPTCHA_CHARS.charAt(RandomUtil.randomInt(CAPTCHA_CHARS.length())));
+            code.append(CAPTCHA_CHARS.charAt(SECURE_RANDOM.nextInt(CAPTCHA_CHARS.length())));
         }
         String codeStr = code.toString();
         
         // 生成唯一key
-        String key = UUID.randomUUID().toString().replace("-", "");
+        String key = randomKey();
         
         // 存入缓存
         String cacheKey = CAPTCHA_KEY_PREFIX + key;
@@ -191,6 +194,9 @@ public class CaptchaServiceImpl implements ICaptchaService {
         // 忽略大小写比较
         boolean match = code.equalsIgnoreCase(cacheCode);
         log.debug("验证码校验: key={}, result={}", key, match);
+        if (!match) {
+            registerValidateFailure(CAPTCHA_KEY_PREFIX + key, CAPTCHA_KEY_PREFIX + "fail:" + key);
+        }
         return match;
     }
 
@@ -199,6 +205,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
         boolean valid = validate(key, code);
         if (valid) {
             deleteCaptcha(key);
+            cacheService.delete(CAPTCHA_KEY_PREFIX + "fail:" + key);
         }
         return valid;
     }
@@ -228,10 +235,11 @@ public class CaptchaServiceImpl implements ICaptchaService {
      * @return 验证码结果，包含key、code（开发环境）和base64图片
      */
     public CaptchaResult generateGraphicCaptcha(int length, Duration duration) {
+        enforceGenerateRateLimit("graphic");
         // 先生成验证码字符串
         StringBuilder code = new StringBuilder();
         for (int i = 0; i < length; i++) {
-            code.append(CAPTCHA_CHARS.charAt(RandomUtil.randomInt(CAPTCHA_CHARS.length())));
+            code.append(CAPTCHA_CHARS.charAt(SECURE_RANDOM.nextInt(CAPTCHA_CHARS.length())));
         }
         String codeStr = code.toString();
         
@@ -251,7 +259,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
         String imageBase64 = captcha.getImageBase64Data();
         
         // 生成唯一key
-        String key = UUID.randomUUID().toString().replace("-", "");
+        String key = randomKey();
         
         // 存入缓存（使用实际生成的验证码）
         String actualCode = captcha.getCode();
@@ -278,6 +286,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
 
     @Override
     public SliderCaptchaResult generateSliderCaptcha(Duration duration) {
+        enforceGenerateRateLimit("slider");
         try {
             Duration challengeDuration = normalizeSliderDuration(duration);
             // 1. 生成随机位置（滑块缺口位置）
@@ -288,8 +297,8 @@ public class CaptchaServiceImpl implements ICaptchaService {
             int minY = 40;
             int maxY = SLIDER_BG_HEIGHT - SLIDER_HEIGHT - 40;
 
-            int x = ThreadLocalRandom.current().nextInt(minX, maxX);
-            int y = ThreadLocalRandom.current().nextInt(minY, maxY);
+            int x = minX + SECURE_RANDOM.nextInt(Math.max(1, maxX - minX));
+            int y = minY + SECURE_RANDOM.nextInt(Math.max(1, maxY - minY));
 
             // 2. 生成验证码图片（使用更现代化的设计）
             BufferedImage bgImage = generateModernSliderBackground();
@@ -303,7 +312,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
             String sliderBase64 = imageToBase64(sliderImage);
 
             // 5. 生成唯一key
-            String key = UUID.randomUUID().toString().replace("-", "");
+            String key = randomKey();
 
             // 6. 存储正确答案到缓存（存储x坐标）
             // 注意：这里的x是相对于背景图的绝对位置
@@ -378,6 +387,9 @@ public class CaptchaServiceImpl implements ICaptchaService {
             // 允许一定的误差范围
             boolean match = Math.abs(moveX - expectedX) <= SLIDER_TOLERANCE;
             log.debug("滑块验证码校验: key={}, result={}", key, match);
+            if (!match) {
+                registerValidateFailure(cacheKey, SLIDER_CAPTCHA_KEY_PREFIX + "fail:" + key);
+            }
             return match;
         } catch (NumberFormatException e) {
             log.warn("滑块验证码缓存格式无效: key={}", key);
@@ -508,19 +520,19 @@ public class CaptchaServiceImpl implements ICaptchaService {
         g2d.setColor(new Color(226, 232, 240, 100));
         // 绘制一些圆点
         for (int i = 0; i < 15; i++) {
-            int cx = RandomUtil.randomInt(20, SLIDER_BG_WIDTH - 20);
-            int cy = RandomUtil.randomInt(20, SLIDER_BG_HEIGHT - 20);
-            int r = RandomUtil.randomInt(3, 8);
+            int cx = 20 + SECURE_RANDOM.nextInt(SLIDER_BG_WIDTH - 40);
+            int cy = 20 + SECURE_RANDOM.nextInt(SLIDER_BG_HEIGHT - 40);
+            int r = 3 + SECURE_RANDOM.nextInt(5);
             g2d.fillOval(cx - r, cy - r, r * 2, r * 2);
         }
 
         // 绘制一些线条
         g2d.setStroke(new BasicStroke(1.5f));
         for (int i = 0; i < 8; i++) {
-            int x1 = RandomUtil.randomInt(SLIDER_BG_WIDTH);
-            int y1 = RandomUtil.randomInt(SLIDER_BG_HEIGHT);
-            int x2 = x1 + RandomUtil.randomInt(-60, 60);
-            int y2 = y1 + RandomUtil.randomInt(-60, 60);
+            int x1 = SECURE_RANDOM.nextInt(SLIDER_BG_WIDTH);
+            int y1 = SECURE_RANDOM.nextInt(SLIDER_BG_HEIGHT);
+            int x2 = x1 + SECURE_RANDOM.nextInt(121) - 60;
+            int y2 = y1 + SECURE_RANDOM.nextInt(121) - 60;
             g2d.drawLine(x1, y1, x2, y2);
         }
 
@@ -660,7 +672,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
         }
 
         String code = generateSmsCode();
-        String key = UUID.randomUUID().toString().replace("-", "");
+        String key = randomKey();
         String cacheKey = SMS_CAPTCHA_KEY_PREFIX + phone;
         boolean developmentEcho = isDevelopmentEchoEnabled();
 
@@ -713,6 +725,9 @@ public class CaptchaServiceImpl implements ICaptchaService {
 
         boolean match = code.equals(cacheCode);
         log.debug("短信验证码校验: phone={}, result={}", SensitiveDataUtil.maskPhone(phone), match);
+        if (!match) {
+            registerValidateFailure(cacheKey, SMS_CAPTCHA_KEY_PREFIX + "fail:" + phone);
+        }
         return match;
     }
 
@@ -722,6 +737,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
         if (valid) {
             String cacheKey = SMS_CAPTCHA_KEY_PREFIX + phone;
             cacheService.delete(cacheKey);
+            cacheService.delete(SMS_CAPTCHA_KEY_PREFIX + "fail:" + phone);
         }
         return valid;
     }
@@ -755,7 +771,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
         }
 
         String code = generateSmsCode();
-        String key = UUID.randomUUID().toString().replace("-", "");
+        String key = randomKey();
         String cacheKey = EMAIL_CAPTCHA_KEY_PREFIX + email;
         boolean developmentEcho = isDevelopmentEchoEnabled();
 
@@ -808,6 +824,9 @@ public class CaptchaServiceImpl implements ICaptchaService {
 
         boolean match = code.equals(cacheCode);
         log.debug("邮箱验证码校验: email={}, result={}", SensitiveDataUtil.maskEmail(email), match);
+        if (!match) {
+            registerValidateFailure(cacheKey, EMAIL_CAPTCHA_KEY_PREFIX + "fail:" + email);
+        }
         return match;
     }
 
@@ -817,6 +836,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
         if (valid) {
             String cacheKey = EMAIL_CAPTCHA_KEY_PREFIX + email;
             cacheService.delete(cacheKey);
+            cacheService.delete(EMAIL_CAPTCHA_KEY_PREFIX + "fail:" + email);
         }
         return valid;
     }
@@ -829,9 +849,42 @@ public class CaptchaServiceImpl implements ICaptchaService {
     private String generateSmsCode() {
         StringBuilder code = new StringBuilder(SMS_CODE_LENGTH);
         for (int i = 0; i < SMS_CODE_LENGTH; i++) {
-            code.append(RandomUtil.randomInt(10));
+            code.append(SECURE_RANDOM.nextInt(10));
         }
         return code.toString();
+    }
+
+    private String randomKey() {
+        byte[] bytes = new byte[16];
+        SECURE_RANDOM.nextBytes(bytes);
+        StringBuilder builder = new StringBuilder(32);
+        for (byte value : bytes) {
+            builder.append(String.format("%02x", value));
+        }
+        return builder.toString();
+    }
+
+    private void enforceGenerateRateLimit(String channel) {
+        String rateKey = CAPTCHA_KEY_PREFIX + "rate:" + channel + ":" + requestBinding();
+        long count = cacheService.increment(rateKey, 1);
+        if (count == 1) {
+            cacheService.expire(rateKey, 1, TimeUnit.MINUTES);
+        }
+        if (count > MAX_GENERATE_PER_MINUTE) {
+            throw new com.mdframe.forge.starter.core.exception.BusinessException("验证码获取过于频繁，请稍后再试");
+        }
+    }
+
+    private void registerValidateFailure(String cacheKey, String failKey) {
+        long failures = cacheService.increment(failKey, 1);
+        if (failures == 1) {
+            cacheService.expire(failKey, 5, TimeUnit.MINUTES);
+        }
+        if (failures >= MAX_VALIDATE_FAILURES) {
+            cacheService.delete(cacheKey);
+            cacheService.delete(failKey);
+            log.warn("验证码校验失败次数达到阈值，已作废: failKey={}", failKey);
+        }
     }
 
     private void rollbackSmsCaptcha(String cacheKey, String phone) {

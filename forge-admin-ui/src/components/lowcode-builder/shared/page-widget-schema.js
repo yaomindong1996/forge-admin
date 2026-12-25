@@ -4,6 +4,7 @@
  *   其余运行时函数（createPageWidgetDefaultProps、createWidgetDataBinding 等）保留本地。
  */
 import { toPageWidgetCatalog, toPageWidgetComponentKeys } from '@/components/lowcode-builder/designer-core'
+import { sanitizeHtml } from '@/utils/sanitize-html'
 
 export const pageWidgetComponentKeys = toPageWidgetComponentKeys()
 
@@ -405,12 +406,7 @@ export function safeJsonParseObject(value = '', fallback = {}) {
 }
 
 export function safeHtml(value = '') {
-  return String(value || '')
-    .replace(/<script\b[^>]*>/gi, '&lt;script&gt;')
-    .replace(/<\/script>/gi, '&lt;/script&gt;')
-    .replace(/\son\w+="[^"]*"/gi, '')
-    .replace(/\son\w+='[^']*'/gi, '')
-    .replace(/javascript:/gi, '')
+  return sanitizeHtml(value)
 }
 
 // 模板占位符统一支持三种写法：{{ 字段 }}、${字段}、$form.字段（与 AiFormItem 的动态参数语法保持一致）

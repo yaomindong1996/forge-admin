@@ -1,5 +1,8 @@
 package com.mdframe.forge.starter.auth.interceptor;
 
+import cn.dev33.satoken.annotation.SaCheckOr;
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.annotation.SaCheckRole;
 import cn.dev33.satoken.annotation.SaIgnore;
 import cn.dev33.satoken.exception.NotPermissionException;
 import cn.dev33.satoken.stp.StpUtil;
@@ -15,6 +18,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -43,73 +47,102 @@ public class ApiPermissionInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        // 1. 只拦截Controller方法
-        if (!(handler instanceof HandlerMethod)) {
+        if (!(handler instanceof HandlerMethod handlerMethod)) {
             return true;
         }
 
-        HandlerMethod handlerMethod = (HandlerMethod) handler;
+        boolean anonymousExempt = isAnonymousExempt(handlerMethod, request);
+        boolean apiAnnotationExempt = anonymousExempt || hasApiPermissionIgnore(handlerMethod);
+        if (!anonymousExempt) {
+            enforcePasswordChange(request);
+        }
 
-        // 2. 先检查注解豁免（@SaIgnore / @ApiPermissionIgnore），豁免接口不受改密拦截
+        if (isApiPermissionDisabled()) {
+            log.debug("API权限校验已禁用");
+            return true;
+        }
+        if (isAnonymousApiConfig(request)) {
+            log.debug("匿名访问接口: {}", request.getRequestURI());
+            return true;
+        }
+        if (apiAnnotationExempt) {
+            log.debug("注解豁免接口: {}", request.getRequestURI());
+            return true;
+        }
+        return authorizeConfiguredOrDefault(stripContextPath(request), request.getMethod(), handlerMethod);
+    }
+
+    private boolean authorizeConfiguredOrDefault(String requestUri, String method, HandlerMethod handlerMethod) {
+        if (permissionService.isApiPermissionConfigured(requestUri, method)) {
+            return requireApiPermission(requestUri, method, handlerMethod);
+        }
+        if (hasSaAuthorizationAnnotation(handlerMethod)) {
+            log.debug("接口未配置API权限资源，交由 Sa-Token 注解鉴权: {}", requestUri);
+            return true;
+        }
+        if (permissionService.hasApiPermission(requestUri, method)) {
+            log.debug("接口未配置API权限资源，但当前主体拥有通配授权: uri={}, method={}",
+                    requestUri, method);
+            return true;
+        }
+        log.warn("接口未配置API权限资源，默认拒绝: uri={}, method={}, handler={}",
+                requestUri, method, handlerMethod.getMethod().getName());
+        throw new NotPermissionException("接口未配置API权限资源: " + requestUri);
+    }
+
+    private boolean requireApiPermission(String requestUri, String method, HandlerMethod handlerMethod) {
+        if (permissionService.hasApiPermission(requestUri, method)) {
+            log.debug("接口权限校验通过: uri={}", requestUri);
+            return true;
+        }
+        log.warn("接口权限校验失败: uri={}, method={}, handler={}",
+                requestUri, method, handlerMethod.getMethod().getName());
+        throw new NotPermissionException("无权限访问该接口: " + requestUri);
+    }
+
+    private boolean isAnonymousExempt(HandlerMethod handlerMethod, HttpServletRequest request) {
         SaIgnore anonymous = handlerMethod.getMethodAnnotation(SaIgnore.class);
         if (anonymous == null) {
             anonymous = handlerMethod.getBeanType().getAnnotation(SaIgnore.class);
         }
+        return anonymous != null || request.getRequestURI().startsWith("/ws");
+    }
+
+    private boolean hasApiPermissionIgnore(HandlerMethod handlerMethod) {
         ApiPermissionIgnore apiPermissionIgnore = handlerMethod.getMethodAnnotation(ApiPermissionIgnore.class);
         if (apiPermissionIgnore == null) {
             apiPermissionIgnore = handlerMethod.getBeanType().getAnnotation(ApiPermissionIgnore.class);
         }
-        boolean annotationExempt = anonymous != null || apiPermissionIgnore != null
-                || request.getRequestURI().startsWith("/ws");
+        return apiPermissionIgnore != null;
+    }
 
-        // 3. 强制改密拦截（仅对非豁免接口生效）
-        if (!annotationExempt) {
-            enforcePasswordChange(request);
-        }
+    private boolean isApiPermissionDisabled() {
+        return authProperties.getEnableApiPermission() == null || !authProperties.getEnableApiPermission();
+    }
 
+    private boolean isAnonymousApiConfig(HttpServletRequest request) {
         ApiConfigInfo apiConfig = apiConfigManager.getApiConfig(request.getRequestURI(), request.getMethod());
+        return apiConfig != null && !apiConfig.getNeedAuth();
+    }
 
-        // 检查是否启用API权限校验。
-        if (authProperties.getEnableApiPermission() == null || !authProperties.getEnableApiPermission()) {
-            log.debug("API权限校验已禁用");
-            return true;
-        }
-        if (apiConfig != null && !apiConfig.getNeedAuth()) {
-            log.debug("匿名访问接口: {}", request.getRequestURI());
-            return true;
-        }
-
-        // 注解豁免直接放行
-        if (annotationExempt) {
-            log.debug("注解豁免接口: {}", request.getRequestURI());
-            return true;
-        }
-
-        // 3. 获取请求的URI
+    private String stripContextPath(HttpServletRequest request) {
         String requestUri = request.getRequestURI();
-        
-        // 移除contextPath（如果存在）
         String contextPath = request.getContextPath();
         if (StrUtil.isNotBlank(contextPath)) {
             requestUri = requestUri.substring(contextPath.length());
         }
+        return requestUri;
+    }
 
-        if (!permissionService.isApiPermissionConfigured(requestUri, request.getMethod())) {
-            log.debug("接口未配置API权限资源，跳过权限校验: uri={}, method={}", requestUri, request.getMethod());
-            return true;
-        }
+    private boolean hasSaAuthorizationAnnotation(HandlerMethod handlerMethod) {
+        return hasAnnotation(handlerMethod, SaCheckPermission.class)
+                || hasAnnotation(handlerMethod, SaCheckRole.class)
+                || hasAnnotation(handlerMethod, SaCheckOr.class);
+    }
 
-        // 4. 校验接口权限
-        boolean hasPermission = permissionService.hasApiPermission(requestUri, request.getMethod());
-        
-        if (!hasPermission) {
-            log.warn("接口权限校验失败: uri={}, method={}, handler={}",
-                    requestUri, request.getMethod(), handlerMethod.getMethod().getName());
-            throw new NotPermissionException("无权限访问该接口: " + requestUri);
-        }
-
-        log.debug("接口权限校验通过: uri={}", requestUri);
-        return true;
+    private boolean hasAnnotation(HandlerMethod handlerMethod, Class<? extends java.lang.annotation.Annotation> type) {
+        return AnnotatedElementUtils.hasAnnotation(handlerMethod.getMethod(), type)
+                || AnnotatedElementUtils.hasAnnotation(handlerMethod.getBeanType(), type);
     }
 
     private void enforcePasswordChange(HttpServletRequest request) {
@@ -124,12 +157,7 @@ public class ApiPermissionInterceptor implements HandlerInterceptor {
             return;
         }
 
-        String requestUri = request.getRequestURI();
-        String contextPath = request.getContextPath();
-        if (StrUtil.isNotBlank(contextPath)) {
-            requestUri = requestUri.substring(contextPath.length());
-        }
-
+        String requestUri = stripContextPath(request);
         if (PASSWORD_CHANGE_ALLOW_PATHS.contains(requestUri)) {
             return;
         }

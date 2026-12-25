@@ -2,7 +2,6 @@ import { generateCodeFromLabel } from '@/utils/code-from-label'
 
 export const DRIVER_CLASS_MAP = {
   MYSQL: 'com.mysql.cj.jdbc.Driver',
-  ORACLE: 'oracle.jdbc.OracleDriver',
   POSTGRESQL: 'org.postgresql.Driver',
   SQLSERVER: 'com.microsoft.sqlserver.jdbc.SQLServerDriver',
 }
@@ -12,13 +11,6 @@ export const DEFAULT_PORT_MAP = {
   ORACLE: '1521',
   POSTGRESQL: '5432',
   SQLSERVER: '1433',
-}
-
-export const DEFAULT_TEST_SQL_MAP = {
-  MYSQL: 'SELECT 1',
-  ORACLE: 'SELECT 1 FROM DUAL',
-  POSTGRESQL: 'SELECT 1',
-  SQLSERVER: 'SELECT 1',
 }
 
 const MYSQL_DEFAULT_QUERY = 'useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai'
@@ -132,9 +124,6 @@ export function applyDbTypeDefaults(formData, dbType) {
   formData.dbType = type
   formData.driverClassName = DRIVER_CLASS_MAP[type] || formData.driverClassName
   formData.port = DEFAULT_PORT_MAP[type] || formData.port
-  const currentTestSql = String(formData.testSql || '').trim()
-  if (!currentTestSql || Object.values(DEFAULT_TEST_SQL_MAP).includes(currentTestSql))
-    formData.testSql = DEFAULT_TEST_SQL_MAP[type] || 'SELECT 1'
   syncAccessToJdbcUrl(formData)
 }
 
@@ -166,7 +155,6 @@ export function hydrateConnectionForm(formData = {}) {
     username: '',
     password: '',
     status: 1,
-    testSql: DEFAULT_TEST_SQL_MAP.MYSQL,
     driverClassName: DRIVER_CLASS_MAP.MYSQL,
     ...formData,
   }

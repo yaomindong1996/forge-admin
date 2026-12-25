@@ -1,11 +1,9 @@
 package com.mdframe.forge.plugin.system.service.impl;
 
-import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.mdframe.forge.plugin.system.auth.LoginCaptchaPolicy;
@@ -38,9 +36,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -174,7 +174,7 @@ public class SystemAuthServiceImpl implements IAuthService {
         // 密码登录会校验 allowedClients；SSO 出票是另一条登录入口，不能绕过客户端限制。
         validateUserClientAccess(currentUser, targetClient.getClientCode());
         String redirectPath = normalizeRedirectPath(request.getRedirectPath());
-        String ticket = IdUtil.fastSimpleUUID();
+        String ticket = newSsoTicket();
 
         SsoTicketPayload payload = new SsoTicketPayload();
         payload.setTicket(ticket);
@@ -319,15 +319,23 @@ public class SystemAuthServiceImpl implements IAuthService {
         }
     }
     
-    private void applyClientTokenConfig(SysClient client) {
-        cn.dev33.satoken.config.SaTokenConfig config = cn.dev33.satoken.SaManager.getConfig();
-        config.setTimeout(client.getTokenTimeout());
-        config.setActiveTimeout(client.getTokenActivityTimeout());
-        config.setIsConcurrent(client.getConcurrentLogin());
-        config.setIsShare(client.getShareToken());
-        SaManager.setConfig(config);
+    private SaLoginParameter buildLoginParameter(SysClient client, String device) {
+        SaLoginParameter parameter = new SaLoginParameter().setDevice(device);
+        if (client.getTokenTimeout() != null) {
+            parameter.setTimeout(client.getTokenTimeout());
+        }
+        if (client.getTokenActivityTimeout() != null) {
+            parameter.setActiveTimeout(client.getTokenActivityTimeout());
+        }
+        if (client.getConcurrentLogin() != null) {
+            parameter.setIsConcurrent(client.getConcurrentLogin());
+        }
+        if (client.getShareToken() != null) {
+            parameter.setIsShare(client.getShareToken());
+        }
         log.debug("应用客户端Token配置: client={}, timeout={}s, concurrent={}",
             client.getClientCode(), client.getTokenTimeout(), client.getConcurrentLogin());
+        return parameter;
     }
 
     private LoginResult issueTokenForUser(LoginUser loginUser, SysClient client, String userClient) {
@@ -337,12 +345,10 @@ public class SystemAuthServiceImpl implements IAuthService {
         }
         executeWithRequiredTenant(loginUser.getTenantId(),
                 () -> handleSameAccountLogin(loginUser.getUserId(), client, resolvedClient));
-        applyClientTokenConfig(client);
-
         loginUser.setLoginTime(System.currentTimeMillis());
         loginUser.setUserClient(resolvedClient);
 
-        StpUtil.login(loginUser.getUserId(), new SaLoginParameter().setDevice(resolvedClient));
+        StpUtil.login(loginUser.getUserId(), buildLoginParameter(client, resolvedClient));
         SessionHelper.setLoginUser(loginUser);
         try {
             onlineUserService.addOnlineUser(StpUtil.getTokenValue(), loginUser.getUserId());
@@ -869,6 +875,12 @@ public class SystemAuthServiceImpl implements IAuthService {
             return;
         }
         tokenValues.forEach(onlineUserService::kickoutUser);
+    }
+
+    private static String newSsoTicket() {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
     }
 
     private void executeWithRequiredTenant(Long tenantId, Runnable action) {

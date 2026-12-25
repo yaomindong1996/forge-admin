@@ -1,5 +1,6 @@
 package com.mdframe.forge.starter.excel.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.mdframe.forge.starter.excel.enums.AsyncExportStatus;
 import com.mdframe.forge.starter.excel.model.AsyncExportTask;
 import com.mdframe.forge.starter.excel.model.GenericRowData;
@@ -38,6 +39,7 @@ public class ExcelEnhancedController {
      * 下载导入模板
      */
     @GetMapping("/template/{configKey}")
+    @SaCheckPermission("system:excel:import")
     public void downloadTemplate(@PathVariable String configKey, HttpServletResponse response) {
         try {
             byte[] template = importService.downloadTemplate(configKey);
@@ -60,6 +62,7 @@ public class ExcelEnhancedController {
      * 导入 Excel 数据
      */
     @PostMapping("/import/{configKey}")
+    @SaCheckPermission("system:excel:import")
     public ResponseEntity<ImportResult<?>> importData(
             @PathVariable String configKey,
             @RequestParam("file") MultipartFile file) {
@@ -86,6 +89,7 @@ public class ExcelEnhancedController {
      * 下载导入错误报告
      */
     @GetMapping("/error-report/{taskId}")
+    @SaCheckPermission("system:excel:import")
     public void downloadErrorReport(@PathVariable String taskId, HttpServletResponse response) {
         try {
             byte[] report = importService.downloadErrorReport(taskId);
@@ -110,6 +114,7 @@ public class ExcelEnhancedController {
      * 提交异步导出任务
      */
     @PostMapping("/async-export/{configKey}")
+    @SaCheckPermission("system:excel:export")
     public ResponseEntity<Map<String, Object>> submitAsyncExport(
             @PathVariable String configKey,
             @RequestBody(required = false) Map<String, Object> queryParams) {
@@ -139,6 +144,7 @@ public class ExcelEnhancedController {
      * 查询异步导出任务状态
      */
     @GetMapping("/async-export/status/{taskId}")
+    @SaCheckPermission("system:excel:export")
     public ResponseEntity<AsyncExportTask> getExportTaskStatus(@PathVariable String taskId) {
         AsyncExportTask task = exportService.getTaskStatus(taskId);
         
@@ -153,6 +159,7 @@ public class ExcelEnhancedController {
      * 下载异步导出文件
      */
     @GetMapping("/async-export/download/{taskId}")
+    @SaCheckPermission("system:excel:export")
     public void downloadAsyncExportFile(@PathVariable String taskId, HttpServletResponse response) {
         try {
             byte[] fileContent = exportService.downloadFile(taskId);
@@ -178,6 +185,7 @@ public class ExcelEnhancedController {
      * 轮询导出状态并自动下载（前端友好）
      */
     @GetMapping("/async-export/{taskId}")
+    @SaCheckPermission("system:excel:export")
     public ResponseEntity<Map<String, Object>> getExportResult(@PathVariable String taskId) {
         AsyncExportTask task = exportService.getTaskStatus(taskId);
         

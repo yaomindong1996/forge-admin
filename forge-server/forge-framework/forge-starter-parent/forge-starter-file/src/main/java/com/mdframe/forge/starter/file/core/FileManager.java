@@ -375,6 +375,7 @@ public class FileManager {
         if (metadata == null) {
             return null;
         }
+        assertReadPermission(fileId, metadata);
         FileStorage storage = getStorage(metadata.getStorageType());
         if (storage == null) {
             return null;

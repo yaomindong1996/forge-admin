@@ -1,5 +1,6 @@
 package com.mdframe.forge.starter.idempotent.controller;
 
+import com.mdframe.forge.starter.core.annotation.api.ApiPermissionIgnore;
 import com.mdframe.forge.starter.core.domain.RespInfo;
 import com.mdframe.forge.starter.idempotent.dto.TokenInfoDTO;
 import com.mdframe.forge.starter.idempotent.service.TokenService;
@@ -12,6 +13,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/idempotent/token")
 @RequiredArgsConstructor
+@ApiPermissionIgnore
 public class IdempotentTokenController {
     
     private final TokenService tokenService;

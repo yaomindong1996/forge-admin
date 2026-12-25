@@ -187,14 +187,6 @@ public class ExcelWatermarkWriteHandler implements SheetWriteHandler {
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
             ImageIO.write(image, "png", baos);
             byte[] bytes = baos.toByteArray();
-            // 调试：落盘一份，可直接打开确认图片内容
-            try {
-                java.nio.file.Files.write(java.nio.file.Paths.get("/tmp/forge-watermark-debug.png"), bytes);
-                log.info("水印PNG已落盘: /tmp/forge-watermark-debug.png, {}字节, {}x{}px, 底色RGB({},{},{}), 文字RGB({},{},{})",
-                        bytes.length, width, height,
-                        NEAR_WHITE_BG.getRed(), NEAR_WHITE_BG.getGreen(), NEAR_WHITE_BG.getBlue(), r, gg, b);
-            } catch (Exception ignored) {
-            }
             return bytes;
         } catch (Exception e) {
             log.error("水印图片生成失败", e);
