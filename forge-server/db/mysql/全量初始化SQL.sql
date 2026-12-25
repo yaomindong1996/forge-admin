@@ -3605,29 +3605,6 @@ CREATE TABLE `sys_auth_online_user` (
 ) ENGINE=InnoDB AUTO_INCREMENT=4696 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='在线用户表';
 
 
--- forge_admin_new.sys_auth_online_user_history definition
-
-CREATE TABLE `sys_auth_online_user_history` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `user_id` bigint NOT NULL COMMENT '用户ID',
-  `username` varchar(100) NOT NULL COMMENT '用户名',
-  `ip_address` varchar(50) DEFAULT NULL COMMENT '登录IP地址',
-  `login_location` varchar(100) DEFAULT NULL COMMENT '登录地点',
-  `browser` varchar(50) DEFAULT NULL COMMENT '浏览器类型',
-  `os` varchar(50) DEFAULT NULL COMMENT '操作系统',
-  `login_time` datetime NOT NULL COMMENT '登录时间',
-  `logout_time` datetime DEFAULT NULL COMMENT '登出时间',
-  `online_duration` int DEFAULT NULL COMMENT '在线时长(秒)',
-  `logout_type` tinyint DEFAULT NULL COMMENT '登出类型: 1-主动登出, 2-被踢下线, 3-被顶下线, 4-Token过期',
-  `tenant_id` bigint DEFAULT NULL COMMENT '租户ID',
-  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  PRIMARY KEY (`id`),
-  KEY `idx_user_id` (`user_id`),
-  KEY `idx_login_time` (`login_time`),
-  KEY `idx_tenant_id` (`tenant_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='在线用户历史表';
-
-
 -- forge_admin_new.sys_client definition
 
 CREATE TABLE `sys_client` (
@@ -4730,30 +4707,6 @@ CREATE TABLE `sys_flow_spel_template` (
 ) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='流程SPEL表达式模板';
 
 
--- forge_admin_new.sys_flow_statistics definition
-
-CREATE TABLE `sys_flow_statistics` (
-  `id` varchar(64) NOT NULL COMMENT '主键',
-  `tenant_id` bigint NOT NULL DEFAULT '1' COMMENT '租户ID',
-  `process_def_key` varchar(100) NOT NULL COMMENT '流程定义KEY',
-  `stat_date` date NOT NULL COMMENT '统计日期',
-  `total_instances` int DEFAULT '0' COMMENT '总实例数',
-  `running_instances` int DEFAULT '0' COMMENT '运行中实例数',
-  `completed_instances` int DEFAULT '0' COMMENT '已完成实例数',
-  `terminated_instances` int DEFAULT '0' COMMENT '已终止实例数',
-  `avg_duration` bigint DEFAULT NULL COMMENT '平均耗时(毫秒)',
-  `max_duration` bigint DEFAULT NULL COMMENT '最大耗时',
-  `min_duration` bigint DEFAULT NULL COMMENT '最小耗时',
-  `total_tasks` int DEFAULT '0' COMMENT '总任务数',
-  `avg_task_duration` bigint DEFAULT NULL COMMENT '平均任务耗时',
-  `timeout_tasks` int DEFAULT '0' COMMENT '超时任务数',
-  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_flow_statistics_tenant_date` (`tenant_id`,`process_def_key`,`stat_date`),
-  KEY `idx_stat_date` (`stat_date`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='流程监控统计表';
-
-
 -- forge_admin_new.sys_flow_task definition
 
 CREATE TABLE `sys_flow_task` (
@@ -5792,31 +5745,6 @@ CREATE TABLE `sys_social_tag_member` (
   UNIQUE KEY `uk_social_tag_member` (`tenant_id`,`tag_id`,`member_type`,`external_member_id`),
   KEY `idx_social_tag_member_conn` (`tenant_id`,`connection_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='企业协同标签成员关系表（可重建）';
-
-
--- forge_admin_new.sys_social_todo_link definition
-
-CREATE TABLE `sys_social_todo_link` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `tenant_id` bigint NOT NULL DEFAULT '1' COMMENT '租户编号',
-  `connection_id` bigint NOT NULL COMMENT '企业协同连接ID',
-  `task_id` varchar(64) NOT NULL COMMENT 'Flowable任务ID',
-  `user_id` bigint NOT NULL COMMENT 'Forge用户ID',
-  `external_user_id` varchar(100) DEFAULT NULL COMMENT '外部用户ID',
-  `desired_state` varchar(32) NOT NULL COMMENT '期望状态：ACTIVE/CLOSED',
-  `delivery_state` varchar(32) NOT NULL DEFAULT 'PENDING' COMMENT '投递状态：PENDING/SENT/FAILED/CLOSED',
-  `version` bigint NOT NULL DEFAULT '0' COMMENT '状态版本号（CAS）',
-  `external_id` varchar(200) DEFAULT NULL COMMENT '外部待办/卡片ID',
-  `idempotency_key` varchar(128) DEFAULT NULL COMMENT '幂等键',
-  `retry_at` datetime DEFAULT NULL COMMENT '下次重试时间',
-  `last_error_code` varchar(64) DEFAULT NULL COMMENT '最近错误码',
-  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `del_flag` bigint NOT NULL DEFAULT '0' COMMENT '逻辑删除标记：0正常，删除后写主键',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_social_todo_link_active` (`tenant_id`,`connection_id`,`task_id`,`user_id`,`del_flag`),
-  KEY `idx_social_todo_link_retry` (`delivery_state`,`retry_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='企业协同待办投影表';
 
 
 -- forge_admin_new.sys_tenant definition
@@ -24216,7 +24144,7 @@ INSERT INTO sys_resource (id,tenant_id,resource_name,parent_id,resource_type,sor
 	 (49,1,'模板配置',48,2,1,'/message/template-list','message/template-list',0,0,NULL,'_self',0,1,1,NULL,'ionicons5:AddCircleSharp','GET',NULL,0,0,NULL,NULL,1,'2026-01-31 20:19:59',1,'2026-06-07 09:27:17',2,'pc',2,0),
 	 (50,1,'消息列表',48,2,2,'/message/message-list','message/message-list',0,0,NULL,'_self',0,1,1,NULL,'ionicons5:TabletLandscape','GET',NULL,0,0,NULL,NULL,1,'2026-01-31 20:20:39',1,'2026-06-07 09:27:17',2,'pc',2,0);
 INSERT INTO sys_resource (id,tenant_id,resource_name,parent_id,resource_type,sort,`path`,component,is_external,sso_enabled,sso_target_client,open_target,is_public,menu_status,visible,perms,icon,api_method,api_url,keep_alive,always_show,redirect,remark,create_by,create_time,update_by,update_time,create_dept,client_code,min_user_type,del_flag) VALUES
-	 (53,1,'测试222',52,2,0,'/test/template','test/template',0,0,NULL,'_self',0,0,0,NULL,NULL,'GET',NULL,0,0,NULL,NULL,1,'2026-02-03 17:25:57',1,'2026-06-07 09:27:17',2,'pc',2,0),
+	 (53,1,'测试222',52,2,0,'/test/template','test/template',0,0,NULL,'_self',0,0,0,NULL,NULL,'GET',NULL,0,0,NULL,NULL,1,'2026-02-03 17:25:57',1,'2026-06-07 09:27:17',2,'pc',2,53),
 	 (54,1,'运维监控',1,1,70,'/platform/monitor',NULL,0,0,NULL,'_self',0,1,1,NULL,'ionicons5:PulseOutline','GET',NULL,0,0,NULL,NULL,1,'2026-02-04 11:52:09',1,'2026-06-07 09:27:17',2,'pc',2,0),
 	 (55,1,'定时任务配置',54,2,6,'/system/job-config','system/job-config',0,0,NULL,'_self',0,1,1,NULL,'ionicons5:TimeSharp','GET',NULL,0,0,NULL,NULL,1,'2026-02-04 11:52:50',1,'2026-06-07 09:27:17',2,'pc',2,0),
 	 (56,1,'登录日志',54,2,4,'/system/login-log','system/login-log',0,0,NULL,'_self',0,1,1,NULL,'ionicons5:LogoFirebase','GET',NULL,0,0,NULL,NULL,1,'2026-02-04 14:40:48',1,'2026-06-10 15:22:06',2,'pc',0,0),
@@ -24309,8 +24237,8 @@ INSERT INTO sys_resource (id,tenant_id,resource_name,parent_id,resource_type,sor
 	 (9085,1,'AI表单生成',39,2,900,'/ai/crud-config','ai/crud-config',0,0,NULL,'_self',0,0,1,'ai:crud-config:list','ionicons5:ColorWand',NULL,NULL,0,0,NULL,'CRUD配置管理；统一低代码代码生成后隐藏旧入口；已收敛到开发者工具或隐藏普通菜单入口；已收敛到开发者工具或隐藏普通菜单入口',NULL,'2026-04-20 17:46:45',1,'2026-06-14 21:37:11',NULL,'pc',2,0),
 	 (9088,1,'模版市场',39,2,900,'/ai/page-template','ai/page-template',0,0,NULL,'_self',0,0,0,'ai:page-template:list','mdi:puzzle-outline',NULL,NULL,0,0,NULL,'AI页面模板管理；统一低代码代码生成后隐藏旧入口；已收敛到开发者工具或隐藏普通菜单入口；已收敛到开发者工具或隐藏普通菜单入口',NULL,'2026-04-26 17:09:26',1,'2026-06-14 21:18:18',NULL,'pc',2,0),
 	 (9091,1,'行政区划',44,2,5,'/system/region','system/region',0,0,NULL,'_self',0,1,1,NULL,'ionicons5:TriangleSharp','GET',NULL,0,0,NULL,NULL,1,'2026-04-28 13:06:30',1,'2026-06-07 09:27:17',2,'pc',2,0),
-	 (9092,1,'APP测试',0,1,0,'/app',NULL,0,0,NULL,'_self',0,1,1,NULL,NULL,'GET',NULL,0,1,NULL,NULL,1,'2026-04-29 16:25:30',1,'2026-04-29 17:10:21',2,'app',2,0),
-	 (9093,1,'测试APP菜单',9092,2,2,'/cac','/cac',0,0,NULL,'_self',0,1,1,NULL,NULL,'GET',NULL,0,0,NULL,NULL,1,'2026-04-29 16:33:05',1,'2026-04-29 16:33:05',2,'app',2,0),
+	 (9092,1,'APP测试',0,1,0,'/app',NULL,0,0,NULL,'_self',0,1,1,NULL,NULL,'GET',NULL,0,1,NULL,NULL,1,'2026-04-29 16:25:30',1,'2026-04-29 17:10:21',2,'app',2,9092),
+	 (9093,1,'测试APP菜单',9092,2,2,'/cac','/cac',0,0,NULL,'_self',0,1,1,NULL,NULL,'GET',NULL,0,0,NULL,NULL,1,'2026-04-29 16:33:05',1,'2026-04-29 16:33:05',2,'app',2,9093),
 	 (9094,1,'流程表达式',79,2,3,'/flow/spelTemplate','flow/spelTemplate',0,0,NULL,'_self',0,1,1,NULL,'ionicons5:GitCompare','GET',NULL,0,1,NULL,NULL,1,'2026-05-05 17:43:05',1,'2026-06-07 09:27:16',2,'pc',2,0),
 	 (9095,1,'版本历史',79,2,91,'/flow/version','flow/version',0,0,NULL,'_self',0,1,0,NULL,NULL,'GET',NULL,0,0,NULL,NULL,1,'2026-05-09 11:18:18',1,'2026-06-07 09:27:16',2,'pc',2,0),
 	 (9097,1,'服务接口代理',44,2,22,'/external/system','external/system',0,0,NULL,'_self',0,1,1,NULL,'ionicons5:LogoElectron','GET',NULL,0,0,NULL,NULL,1,'2026-05-10 20:53:38',1,'2026-06-07 09:27:17',2,'pc',2,0);
@@ -24439,7 +24367,7 @@ INSERT INTO sys_resource (id,tenant_id,resource_name,parent_id,resource_type,sor
 	 (9296,1,'测试',9269,2,0,'/ai/crud-page/in_out_crm_follow_record','ai/crud-page',0,0,NULL,'_self',0,1,1,'ai:crud:in_out_crm_follow_record',NULL,NULL,NULL,0,0,NULL,NULL,1,'2026-06-10 10:26:52',1,'2026-06-20 21:56:42',2,'pc',2,0),
 	 (9299,0,'待办',0,2,0,'/pages/todo','',0,0,'','_self',0,1,1,NULL,'ionicons5:Alarm',NULL,NULL,0,0,NULL,NULL,1,'2026-06-11 10:41:51',1,'2026-06-11 10:41:51',2,'h5',2,0),
 	 (9300,0,'协同办公',0,1,0,'','',0,0,'','_self',0,1,1,NULL,NULL,NULL,NULL,0,0,NULL,NULL,1,'2026-06-11 10:57:16',1,'2026-06-11 10:57:16',2,'h5',2,0),
-	 (9301,0,'联系方式',9300,2,0,'/pages/test','',0,0,'','_self',0,1,1,NULL,'ionicons5:Airplane',NULL,NULL,0,0,NULL,NULL,1,'2026-06-11 10:57:58',1,'2026-07-14 10:10:25',2,'h5',2,0),
+	 (9301,0,'联系方式',9300,2,0,'/pages/test','',0,0,'','_self',0,1,1,NULL,'ionicons5:Airplane',NULL,NULL,0,0,NULL,NULL,1,'2026-06-11 10:57:58',1,'2026-07-14 10:10:25',2,'h5',2,9301),
 	 (9371,1,'出入管理',9372,1,0,'/app-center/suite-menu/IN_OUT',NULL,0,0,NULL,'_self',0,1,1,'ai:business:suite-menu:IN_OUT','ionicons5:Accessibility',NULL,NULL,0,1,NULL,NULL,1,'2026-06-14 11:36:10',1,'2026-06-23 10:51:05',2,'pc',2,0),
 	 (9372,1,'InOutHistory',9371,2,0,'/ai/crud-page/in_out_history?appId=2063913897860308994&runtimeOpenMode=LIST','ai/crud-page',0,0,NULL,'_self',0,1,1,'ai:businessApp:open:in_out_in_out_history_runtime','ionicons5:AppsOutline',NULL,NULL,0,0,NULL,NULL,1,'2026-06-14 11:36:10',1,'2026-06-22 12:43:21',2,'pc',2,0),
 	 (9374,1,'设置功能代码',9217,3,46,NULL,NULL,0,0,NULL,'_self',0,1,1,'ai:businessApp:code',NULL,NULL,NULL,0,0,NULL,'维护访问入口代码包设置',1,'2026-06-14 21:18:18',1,'2026-06-14 21:18:18',1,'pc',2,0),
@@ -24645,7 +24573,7 @@ INSERT INTO sys_resource (id,tenant_id,resource_name,parent_id,resource_type,sor
 	 (9607,1,'出站白名单修改接口',44,4,194,NULL,NULL,0,0,NULL,'_self',0,1,1,'system:outboundWhitelist:api:edit',NULL,'PUT','/system/outbound-whitelist',0,0,NULL,'修改出站白名单接口',1,'2026-07-21 16:03:04',1,'2026-07-21 16:03:04',1,'pc',2,0),
 	 (9608,1,'出站白名单删除接口',44,4,195,NULL,NULL,0,0,NULL,'_self',0,1,1,'system:outboundWhitelist:api:remove',NULL,'DELETE','/system/outbound-whitelist/*',0,0,NULL,'删除出站白名单接口',1,'2026-07-21 16:03:04',1,'2026-07-21 16:03:04',1,'pc',2,0);
 INSERT INTO sys_resource (id,tenant_id,resource_name,parent_id,resource_type,sort,`path`,component,is_external,sso_enabled,sso_target_client,open_target,is_public,menu_status,visible,perms,icon,api_method,api_url,keep_alive,always_show,redirect,remark,create_by,create_time,update_by,update_time,create_dept,client_code,min_user_type,del_flag) VALUES
-	 (9616,1,'运行应用',9516,2,92,'/app-center/application/:applicationCode/runtime','app-center/application-runtime.[applicationCode]',0,0,NULL,'_self',0,1,0,'ai:businessApplication:runtime','ionicons5:AppsOutline',NULL,NULL,0,0,NULL,'业务应用运行页隐藏路由，仅进入授权树，不显示在侧边菜单',1,'2026-07-21 22:20:00',1,'2026-07-21 22:20:00',1,'pc',2,0);
+	 (9616,1,'运行应用',9516,2,92,'/app-center/application/:applicationCode/runtime','app-center/application-runtime.[applicationCode]',0,0,NULL,'_self',0,1,0,'ai:businessApplication:runtime','ionicons5:AppsOutline',NULL,NULL,0,0,NULL,'业务应用运行页隐藏路由，仅进入授权树，不显示在侧边菜单',1,'2026-07-21 22:20:00',1,'2026-07-21 22:20:00',1,'pc',2,0),(9617,1,'生成图片',9160,3,90,NULL,NULL,0,0,NULL,'_self',0,1,1,'ai:image:generate',NULL,NULL,NULL,0,0,NULL,'智能体对话图片生成',1,'2026-12-25 09:40:00',1,'2026-12-25 09:40:00',1,'pc',2,0);
 INSERT INTO sys_resource_0607 (id,tenant_id,resource_name,parent_id,resource_type,sort,`path`,component,is_external,sso_enabled,sso_target_client,open_target,is_public,menu_status,visible,perms,icon,api_method,api_url,keep_alive,always_show,redirect,remark,create_by,create_time,update_by,update_time,create_dept,client_code) VALUES
 	 (1,1,'系统管理',0,1,1,'/system',NULL,0,0,'','_self',0,1,1,NULL,'local-image:icon01.png',NULL,NULL,0,1,NULL,'系统管理目录',NULL,'2025-11-12 17:41:18',1,'2026-06-03 17:22:12',NULL,'pc'),
 	 (2,1,'用户管理',1,2,1,'/system/user','system/user',0,0,NULL,'_self',0,1,1,'system:user:list','ionicons5:AccessibilityOutline',NULL,NULL,1,0,NULL,'用户管理菜单',NULL,'2025-11-12 17:41:18',1,'2026-05-26 14:24:03',NULL,'pc'),
@@ -25246,9 +25174,7 @@ INSERT INTO sys_role_resource (id,tenant_id,role_id,resource_id,create_time) VAL
 	 (1434,1,10,9213,'2026-06-10 15:27:14'),
 	 (1435,1,10,9214,'2026-06-10 15:27:14'),
 	 (1439,1,12,9299,'2026-06-11 15:37:50');
-INSERT INTO sys_role_resource (id,tenant_id,role_id,resource_id,create_time) VALUES
-	 (1440,1,12,9300,'2026-06-11 15:37:50'),
-	 (1441,1,12,9301,'2026-06-11 15:37:50'),
+INSERT INTO sys_role_resource (id,tenant_id,role_id,resource_id,create_time) VALUES (1440,1,12,9300,'2026-06-11 15:37:50'),
 	 (1522,1,1,9284,'2026-06-12 14:26:35'),
 	 (1524,1,1,9285,'2026-06-12 14:26:35'),
 	 (1527,1,1,9286,'2026-06-12 14:26:35'),
@@ -25752,12 +25678,8 @@ INSERT INTO sys_role_resource (id,tenant_id,role_id,resource_id,create_time) VAL
 	 (2316,1,10,9616,'2026-07-21 22:20:00'),
 	 (2318,1,18,9616,'2026-07-21 22:20:00'),
 	 (2319,1,2,9616,'2026-07-21 22:20:00');
-INSERT INTO sys_role_resource (id,tenant_id,role_id,resource_id,create_time) VALUES
-	 (2679,1,1,9299,'2026-07-21 22:46:38'),
+INSERT INTO sys_role_resource (id,tenant_id,role_id,resource_id,create_time) VALUES (2679,1,1,9299,'2026-07-21 22:46:38'),
 	 (2680,1,1,9300,'2026-07-21 22:46:38'),
-	 (2681,1,1,9301,'2026-07-21 22:46:38'),
-	 (2682,1,1,9092,'2026-07-21 22:46:44'),
-	 (2683,1,1,9093,'2026-07-21 22:46:44'),
 	 (2684,1,1,9217,'2026-07-21 22:46:53'),
 	 (2685,1,1,1,'2026-07-21 22:46:53'),
 	 (2686,1,1,2,'2026-07-21 22:46:53'),

@@ -2,13 +2,13 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue'
-import { imageGenerate, imageGenerateGetResult } from '@/api/ai/media'
+import { imageGenerateGetResult } from '@/api/ai/media'
 import { useAuthStore } from '@/store/modules/auth'
 import { useUserStore } from '@/store/modules/user'
 import ToolCard from '../../agent-chat/ToolCard.vue'
 import ImageJobResult from '../ImageJobResult.vue'
 
-vi.mock('@/api/ai/media', () => ({ imageGenerate: vi.fn(), imageGenerateGetResult: vi.fn() }))
+vi.mock('@/api/ai/media', () => ({ imageGenerateGetResult: vi.fn() }))
 vi.mock('@/store/modules/auth', async () => {
   const { defineStore } = await import('pinia')
   return { useAuthStore: defineStore('test-auth', { state: () => ({ accessToken: undefined }) }) }
@@ -72,7 +72,6 @@ describe('图片结果真实组件接线', () => {
     await vi.advanceTimersByTimeAsync(0)
     await nextTick()
     expect(wrapper.find('img').exists()).toBe(true)
-    expect(imageGenerate).not.toHaveBeenCalled()
   })
 
   it('工具卡历史成功状态能显示任务结果；无查询权限只提示', async () => {

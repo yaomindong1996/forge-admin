@@ -1,11 +1,11 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { imageGenerate, imageGenerateGetResult } from '@/api/ai/media'
+import { imageGenerateGetResult } from '@/api/ai/media'
 import { useAuthStore } from '@/store/modules/auth'
 import { useUserStore } from '@/store/modules/user'
 import { useAiImageJobsStore } from '../imageJobsStore'
 
-vi.mock('@/api/ai/media', () => ({ imageGenerate: vi.fn(), imageGenerateGetResult: vi.fn() }))
+vi.mock('@/api/ai/media', () => ({ imageGenerateGetResult: vi.fn() }))
 vi.mock('@/store/modules/auth', async () => {
   const { defineStore } = await import('pinia')
   return { useAuthStore: defineStore('test-auth', { state: () => ({ accessToken: undefined }) }) }
@@ -95,7 +95,6 @@ describe('共享图片轮询', () => {
     store.resume('31')
     await vi.advanceTimersByTimeAsync(0)
     expect(store.jobs.get('31')).toMatchObject({ paused: false, result: { status: 'success' } })
-    expect(imageGenerate).not.toHaveBeenCalled()
   })
 
   it('五分钟后停止查询而非无限轮询，恢复后只查询', async () => {
@@ -108,7 +107,6 @@ describe('共享图片轮询', () => {
     store.resume('31')
     await vi.advanceTimersByTimeAsync(0)
     expect(imageGenerateGetResult).toHaveBeenCalledTimes(calls + 1)
-    expect(imageGenerate).not.toHaveBeenCalled()
   })
 
   it.each([

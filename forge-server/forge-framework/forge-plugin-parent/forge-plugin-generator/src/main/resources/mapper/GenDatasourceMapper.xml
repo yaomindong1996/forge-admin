@@ -91,13 +91,6 @@
                AND runtime_datasource_code = #{datasourceCode})
 
         UNION ALL
-        SELECT '低代码发布任务' AS refLabel, COUNT(*) AS refCount
-        FROM ai_lowcode_publish_task
-        WHERE runtime_datasource_id = #{datasourceId}
-           OR (#{datasourceCode} IS NOT NULL AND #{datasourceCode} != ''
-               AND runtime_datasource_code = #{datasourceCode})
-
-        UNION ALL
         SELECT '代码生成表' AS refLabel, COUNT(*) AS refCount
         FROM gen_table
         WHERE datasource_id = #{datasourceId}
