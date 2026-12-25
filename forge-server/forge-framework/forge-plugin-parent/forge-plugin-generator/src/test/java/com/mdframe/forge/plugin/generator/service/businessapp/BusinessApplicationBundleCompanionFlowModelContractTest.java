@@ -26,6 +26,8 @@ class BusinessApplicationBundleCompanionFlowModelContractTest {
                 "importer may still fall back to createModel");
         assertTrue(source.contains("无法恢复软删") || source.contains("已存在"),
                 "must surface actionable warning when restore fails");
+        assertTrue(source.contains("已保留现有设计且不自动发布"),
+                "existing models must not be auto-deployed on import");
     }
 
     private static String readJava(String relativePath) throws IOException {
